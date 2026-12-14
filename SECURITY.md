@@ -1,7 +1,82 @@
 # Security
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.14 |
+| Last edited | 2026-12-14T11:18:50+00:00 |
+| External edition | Not assigned |
+
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
 
 Do not publish secrets, MFA seeds, private keys, recovery codes, personal data or internal deployment configuration. Never log secret-containing values or expose them through diagnostic formatting. All credential operations require a separately reviewed authorization and data protection boundary.
 
 Before release: exact dependency and source review, threat model, isolation, negative authorization, cryptographic and recovery verification, reproducible builds, and independent vulnerability assessment. No vulnerability-report destination is claimed until an authorized private intake is verified.
+
+## Threat model and pre-secret admission gates (design, not implemented)
+
+Assets: credential contents, MFA seeds, private passkey material, recovery keys, record metadata and relationship edges, session state, backups and audit events. Assume a lost or compromised client, malicious imports, compromised synchronization storage, untrusted callers, supply-chain changes and accidental data loss. A fully compromised unlocked client may access material already available to that client; do not promise protection beyond the reviewed boundary.
+
+| Boundary | Required design and evidence before use |
+| --- | --- |
+| Local unlock and key handling | Select maintained reviewed libraries and platform key storage. Establish independent unlock and recovery semantics, memory handling, lock and restart tests. No custom cryptographic primitives. |
+| Record and chamber authorization | Deny by default; verify authenticated principal, session, operation and chamber scope at the authoritative core. Test allowed, denied, expired, revoked and wrong-chamber operations before exposing metadata or secrets. |
+| Credential Nexus | Treat both endpoints and link existence as sensitive. Require both endpoint permissions before disclosure or mutation; do not infer permission from a relationship. Test deletion, revocation and non-disclosure. |
+| Persistence and sync | Select a reviewed encrypted storage design with authenticated integrity, atomic updates, durable identity continuity and explicit enrollment. Test interrupted writes, corrupt inputs, replay, conflicts, restore and unauthorized access. |
+| Browser and native credential providers | Use supported platform contracts and verified relying-party/origin binding; explicit user consent and synthetic positive/negative interoperability tests. |
+| Imports and recovery | Bound input size and parsing, validate provenance, avoid plaintext temporary copies, preserve existing data on failure; verify restore using disposable fixtures. |
+| Telemetry, AI and support | No secret-bearing diagnostic formatting or payloads. Minimize metadata, disable external telemetry by default, and require explicit opt-in for any allowed sharing. |
+| Dependencies and release | Pin selected graph, inspect licenses and advisories, verify exact revision tests and artifact provenance, and obtain required security review before distribution. |
+
+The current catalog is metadata-only and is not an authorization boundary. UI, Mesh, Identity, Open Sync, Wardveil and GoreeShield contracts remain unverified. No real credentials may enter this development component.
+
+## Storage handoff requirements (design)
+
+Structural consistency validation is available in the catalog candidate. It must not be used as evidence of origin, authorization, freshness or completeness of retired identity history. A future persistence boundary must authenticate records and metadata using reviewed libraries, limit decoding before allocation, commit state and identity history atomically, preserve the previous valid state on failure, and test restart, interrupted writes, restoration, malformed input and rollback handling. A recovered snapshot must not grant an unlocked session or silently overwrite a newer state. No file serializer or cryptographic storage is admitted by this change.
+
+## In-memory checkpoint boundary
+
+The typed checkpoint and reconstruction candidate checks metadata structure and caller-selected capacity bounds only. No credential contents, byte parser, persistence, cryptography, session or authorization data is included. Checkpoints contain sensitive metadata and may duplicate the source in memory. Never treat them as proof of freshness, complete historical identity issuance or authority to restore. An authenticated persistent format, anti-rollback policy, bounded decoding, atomic writes and explicit restoration authorization remain required before real use.
+
+## Summary disclosure
+
+Counts and record-kind distributions can reveal sensitive information even without identifiers or secret values. Chamber summaries must remain internal until the caller is independently authorized for the relevant disclosure. A summary is point-in-time metadata and does not establish authorization, freshness, or a consistent cross-chamber snapshot.
+
+## Extended credential and generation requirements (not implemented)
+
+Private keys, access tokens, OAuth refresh tokens and MFA material are secret-bearing payloads; even their metadata may be sensitive. Before accepting them, qualify encrypted storage, explicit unlock, chamber scope, redacted output, narrowly scoped use, recovery and rotation. Never infer provider validity from local generation. External issuance, registration, rotation and revocation require explicit authorization and independent provider readback. Nonexportable keys must remain provider-backed. Generators must fail closed on unavailable entropy, unsupported policy or cryptographic provider failure; no predictable fallback or secret telemetry.
+
+## Generator qualification limitations
+
+The standalone reference component refuses invalid policies, insufficient alphabets, invalid wordlist structure or digest, unsupported encodings, entropy errors and exhausted sampling budgets. A redacted display wrapper rejects implicit pickle serialization; explicit reveal exists for synthetic qualification only. Python strings and byte buffers are not guaranteed to be wiped, and the wrapper is not an access-control or secure-memory boundary. A wordlist digest checks byte identity, not provenance, rights or suitability. Short PINs require independent attempt limits. No generated value may be enrolled or stored until the production secret lifecycle is qualified.
+
+## Credential reference and use-versus-reveal boundary
+
+Reference aliases are sensitive metadata, not proof of authority. The offline review model is not an authenticator or authorization engine; its caller-supplied fixture identifiers and times are not verified identity or trusted clock readings. A match grants nothing and cannot be used to execute a request. Future live operation requires independently reviewed identity, authorization, consent, destination binding, revocation, recovery, redacted auditing and protection against confused deputies. Legacy environment injection exposes values to the receiving process and is not equivalent to non-disclosure. AI and support contexts must not receive secrets.
+
+## Alias lifecycle requirements
+
+Never silently reassign a retired reference to another resource. The offline review fixture verifies bounded identity pairing and retirement in one instance. Its synthetic labels and comparisons grant nothing; it is not linked to the catalog, policy evaluator or authoritative identity. Durable identity and revocation, transactional state, stale restore detection and authorization require separate qualification.
+
+## Binding reconstruction limits
+
+Reconstruction validates bounded synthetic identity consistency only. An earlier checkpoint can reconstruct an earlier state, including a binding that has since retired. Never use this fixture to infer freshness, current authorization or a complete retirement history. Production persistence requires independent authenticated freshness, atomicity and recovery controls.
+
+## Storage qualification boundary
+
+Do not treat relative continuity or database transaction success as authenticated freshness. An attacker or failure affecting both compared histories may defeat the relative check. The disposable SQLite fixture is unencrypted and must never receive private data; actual encrypted storage, key custody, platform security and recovery require separate qualification.
+
+## WAL snapshot qualification limits
+
+The synthetic in-memory snapshot tests check transaction visibility, not secret protection. A consistent detached snapshot can be stale; it must not be treated as current authorization or restored into a live credential service. Production recovery requires independently qualified freshness, encryption, key custody and atomic state handoff.
+
+## Installed-provider fixture boundary
+
+The local authenticated encryption tests use fixed synthetic messages and disposable randomly generated keys, not real credentials. They do not establish protected memory, durable freshness, database-wide encryption, real key custody or an authorization boundary. No application dependency or new cryptographic protocol is admitted.
+
+## Independent chamber key fixture limits
+
+Cross-key rejection and transactional consistency are tested on fixed synthetic data, with ephemeral test keys and in-memory snapshots. Old keys and ciphertext can still be used together. This does not enforce retirement, authorization, authenticated freshness, key custody or actual recovery. Keep Keyring as the provider authority.
+
+## Cross-component review limitations
+
+Structural agreement is not identity authentication, authorization, freshness or complete historical proof. Neither the catalog nor binding registry may expose review findings as a public credential lookup. Removed-record chamber association remains unverified; do not substitute the binding's own assertion for independent history.
