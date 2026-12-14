@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod admin_inventory;
 pub mod reference_review;
 
 use std::collections::{BTreeMap, BTreeSet};
