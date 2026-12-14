@@ -34,5 +34,26 @@ jobs:
         run: python3 -I -B -m unittest discover -s qualification/storage -p test_transaction_recovery.py
       - name: Test synthetic admin inventory and preview
         run: python3 -I -B qualification/admin/test_admin_inventory.py
+      - name: Verify runnable native admin preview
+        working-directory: core/catalog
+        run: |
+          set -eu
+          work=$(mktemp -d)
+          trap 'rm -f "$work/expected" "$work/actual" "$work/refused" "$work/stderr"; rmdir "$work"' EXIT
+          printf '%s\n' \
+            'Vault Admin - synthetic inventory only' \
+            'Live credential operations unavailable.' \
+            'Total fixtures: 3' \
+            'Service classes: identity 1, application 1, infrastructure 1' \
+            'Readiness: not enrolled 1, contract unverified 1, synthetic only 1' \
+            'Fixture health: unknown 2, review due 0, reviewed 1' > "$work/expected"
+          cargo +1.99.1 run --locked --offline --example admin_preview > "$work/actual"
+          diff -u "$work/expected" "$work/actual"
+          if cargo +1.99.1 run --locked --offline --example admin_preview -- unexpected > "$work/refused" 2> "$work/stderr"; then
+            echo 'Unexpected argument was accepted' >&2
+            exit 1
+          fi
+          test ! -s "$work/refused"
+          grep -Fx 'This synthetic preview accepts no arguments.' "$work/stderr"
       - name: Lint original metadata catalog
         run: cargo +1.99.1 clippy --manifest-path core/catalog/Cargo.toml --locked --offline --all-targets -- -D warnings
