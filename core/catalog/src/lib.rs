@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! In-memory credential metadata catalog. Not an authentication or encryption boundary.
-//! Deliberately contains no names, account data, secrets, persistence or network APIs.
+//! Deliberately contains no account data, secrets, persistence or network APIs.
+//! The separate reference review module handles synthetic aliases only.
 
 #![forbid(unsafe_code)]
+
+pub mod reference_review;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;

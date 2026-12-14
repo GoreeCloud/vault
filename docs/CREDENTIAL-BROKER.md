@@ -1,0 +1,28 @@
+# Credential references and broker — approved product direction
+
+Status: requirements approved; offline reference parser and policy-review model implemented. No live credential broker, resolver, lease authority, agent, injection service, or encrypted store.
+
+## Product capabilities
+
+| Capability | Required behavior |
+| --- | --- |
+| Vault References | Stable, non-authorizing aliases instead of plaintext configuration; resolve only at an authenticated, authorized boundary |
+| Vault Broker | Approved, narrowly scoped credential-backed operations without returning secret values to the requester |
+| Vault Inject | Separately consented, bounded delivery to a compatible legacy process only when necessary; disclose the plaintext exposure limitation |
+| Vault Agent | Approved local authentication and cryptographic provider interoperability without exporting private keys where supported |
+| Vault Leases | Time-bound, revocable operation permissions; revalidate at use and reject stale or revoked authority |
+| Vault Workload | Explicit workload enrollment and identity, narrow purpose and destination scope; no implicit authority from device or account enrollment |
+
+These belong to the existing Vault product. Keyring owns provider-backed cryptographic operations. A reference is neither a capability nor proof of identity; knowledge of an alias gives no access. Do not place secret values in references, source, logs, command arguments, AI context or telemetry.
+
+## Initial offline component
+
+Example synthetic reference: `vault://example-chamber/sample-record`. The parser accepts exactly two lowercase ASCII aliases, each 1–48 characters, beginning with a letter, ending with a letter or digit, with digits and single hyphens allowed internally. It rejects extra components, encodings, queries, fragments, authority syntax and normalization. No network interpretation or resolution. This is candidate syntax, not a durable schema.
+
+The review model compares a synthetic request and at most 256 synthetic rows. The actions Use, Reveal, Copy, Export, Modify and Delegate are independent. Exact scope includes reference, principal, workload and destination; the review time must be inside the start-inclusive/end-exclusive window, and the rule cannot be revoked. Missing, invalid or ambiguous matches cannot produce a review match. A positive finding is explicitly review-only and grants nothing. No authenticated identity, trusted clock, resource resolution, approval receipt, cryptographic token, usage counter or real secret is present. Nine synthetic tests cover parsing, scope, action separation, expiry, revocation and ambiguity.
+
+## Admission and acceptance
+
+Deny by default; qualify authoritative identity and operation-level permissions, explicit user consent, verified application/destination identity, independent unlock, encrypted storage and recovery, non-disclosing operations, revocation, concurrency, and failure handling. Treat a legacy receiving process as able to inspect any plaintext delivered to it; no blanket non-disclosure claim. Prefer established provider-native and operating-system mechanisms. Prohibit unbounded AI or automation authority, secret-bearing outputs and arbitrary forwarding. Require independent review and synthetic negative tests before any live integration.
+
+All six product MIPS apply: UI for selection and consent; Mesh for scoped interfaces; Identity for authenticated identity; Open Sync for encrypted state; Wardveil for security enforcement; GoreeShield for privacy protection. None is qualified by this offline component. UCLI owns shared terminal workflows and Keyring owns provider-backed key handles. No migration from the current credential authority, deployment or real credential enrollment.

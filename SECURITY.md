@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.6 |
-| Last edited | 2026-12-14T10:03:29+00:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-14T10:21:59+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -48,3 +48,7 @@ Private keys, access tokens, OAuth refresh tokens and MFA material are secret-be
 ## Generator qualification limitations
 
 The standalone reference component refuses invalid policies, insufficient alphabets, invalid wordlist structure or digest, unsupported encodings, entropy errors and exhausted sampling budgets. A redacted display wrapper rejects implicit pickle serialization; explicit reveal exists for synthetic qualification only. Python strings and byte buffers are not guaranteed to be wiped, and the wrapper is not an access-control or secure-memory boundary. A wordlist digest checks byte identity, not provenance, rights or suitability. Short PINs require independent attempt limits. No generated value may be enrolled or stored until the production secret lifecycle is qualified.
+
+## Credential reference and use-versus-reveal boundary
+
+Reference aliases are sensitive metadata, not proof of authority. The offline review model is not an authenticator or authorization engine; its caller-supplied fixture identifiers and times are not verified identity or trusted clock readings. A match grants nothing and cannot be used to execute a request. Future live operation requires independently reviewed identity, authorization, consent, destination binding, revocation, recovery, redacted auditing and protection against confused deputies. Legacy environment injection exposes values to the receiving process and is not equivalent to non-disclosure. AI and support contexts must not receive secrets.

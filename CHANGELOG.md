@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2026-12-14T10:03:29+00:00 |
+| Internal revision | rev.11 |
+| Last edited | 2026-12-14T10:21:59+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -38,3 +38,5 @@ No release or deployment.
 - Expand the metadata catalog from six to 24 distinct credential kinds, including SSH and API keys; extend summary coverage and checkpoint/lifecycle regressions (46 tests passed). Document planned generator families and their trust boundaries. No new dependencies or secret payload handling.
 
 - Add a synthetic-only standard-library local generator reference covering passwords, PINs, encoded random values and digest-pinned passphrases. Fourteen tests passed; no dependency packages, bundled wordlist, CLI, native core integration or credential storage.
+
+- Add canonical reference parsing and a synthetic-only permission review model with nine additional tests (55 Rust tests passed). Document approved credential broker architecture. No runtime resolution, authorization or credential delivery.

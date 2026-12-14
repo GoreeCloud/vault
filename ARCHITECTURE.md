@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2026-12-14T10:03:29+00:00 |
+| Internal revision | rev.11 |
+| Last edited | 2026-12-14T10:21:59+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are implemented development components; a separate local-generation qualification component exercises four generator families. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -41,3 +41,7 @@ The metadata catalog labels 24 record kinds without storing values. Its internal
 ## Local generator qualification boundary
 
 The standalone Python reference component under qualification/generation uses standard-library secrets for local sampling, bounded rejection for password character-class coverage, fixed numeric PIN limits, random byte encoding, and independently sampled words from a caller-supplied digest-pinned list. It is not part of the Rust core or an exposed service. It has no file, network, provider, clipboard or persistence interface. It does not replace the pending reviewed imported generator. Native backend selection, dependency admission, protected memory and authorization remain future work.
+
+## Credential use without disclosure (approved direction)
+
+Vault References, Broker, Inject, Agent, Leases and Workload are coordinated capabilities of Vault. The current offline reference-review module is isolated from payload access, uses synthetic labels and returns review findings only. A reference is not a bearer token or destination URL. The future architecture must enforce distinct use and reveal permissions at an authoritative boundary, prefer brokered operations and nonexportable key handles, and explicitly qualify any plaintext delivery to a legacy process. See [credential broker requirements](docs/CREDENTIAL-BROKER.md).
