@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-14T08:04:18+00:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-14T09:24:47+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -32,3 +32,7 @@ The current catalog is metadata-only and is not an authorization boundary. UI, M
 ## Storage handoff requirements (design)
 
 Structural consistency validation is available in the catalog candidate. It must not be used as evidence of origin, authorization, freshness or completeness of retired identity history. A future persistence boundary must authenticate records and metadata using reviewed libraries, limit decoding before allocation, commit state and identity history atomically, preserve the previous valid state on failure, and test restart, interrupted writes, restoration, malformed input and rollback handling. A recovered snapshot must not grant an unlocked session or silently overwrite a newer state. No file serializer or cryptographic storage is admitted by this change.
+
+## In-memory checkpoint boundary
+
+The typed checkpoint and reconstruction candidate checks metadata structure and caller-selected capacity bounds only. No credential contents, byte parser, persistence, cryptography, session or authorization data is included. Checkpoints contain sensitive metadata and may duplicate the source in memory. Never treat them as proof of freshness, complete historical identity issuance or authority to restore. An authenticated persistent format, anti-rollback policy, bounded decoding, atomic writes and explicit restoration authorization remain required before real use.

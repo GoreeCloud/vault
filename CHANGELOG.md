@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.6 |
-| Last edited | 2026-12-14T09:19:39+00:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-14T09:24:47+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -30,3 +30,5 @@ No release or deployment.
 - Add a 32-cycle synthetic catalog lifecycle regression, align README with the candidate, and introduce scoped repository engineering instructions.
 
 - Add bounded chamber-local record pagination and restrict Nexus lookup traversal to the selected chamber. Four additional catalog tests passed; no dependencies added.
+
+- Add bounded typed in-memory metadata checkpoint and reconstruction, preserving issued identity history and rebuilding indexes. Six additional synthetic regression tests passed (39 total); no new dependencies.

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.6 |
-| Last edited | 2026-12-14T09:19:39+00:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-14T09:24:47+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are the implemented development components. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -25,3 +25,7 @@ The dependency-free catalog exposes an explicit structural validator for future 
 ## Bounded metadata traversal
 
 The catalog supports ascending record-ID pages (1–256 entries) using an exclusive cursor. Retired or absent cursors represent positions, not record lookups. Pages borrow in-memory state and are not consistent snapshots across intervening mutations. Nexus lookup uses the ordered link index to restrict traversal to one chamber; record deletion still scans the bounded link set. This is an internal data-model efficiency improvement, not a network API, access control, or privacy guarantee.
+
+## Typed in-memory reconstruction
+
+The opaque checkpoint holds only typed metadata, issued identity sets and canonical links. Capture validates the source and copies bounded collections. Reconstruction consumes the checkpoint, checks caller-supplied limits before rebuilding, refuses duplicate or orphan records and links, and validates the resulting indexes. The source catalog is unchanged; failed reconstruction yields no partial catalog. Checkpoints are sensitive metadata, not a file format, authenticated backup or stable state across concurrent mutation. They have no Debug or Clone implementation. Stale checkpoints and missing retired history cannot be authenticated or detected by structural checks alone. Durable state and authorization remain separate future boundaries.

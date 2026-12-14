@@ -54,13 +54,36 @@ pub enum CatalogError {
     InvalidPageLimit,
 }
 
+/// Caller-selected bounds for reconstructing an in-memory checkpoint.
+#[derive(Clone, Copy)]
+pub struct CatalogLimits {
+    pub chambers: usize,
+    pub records: usize,
+    pub issued_chambers: usize,
+    pub issued_records: usize,
+    pub links: usize,
+}
+
+/// Opaque typed metadata checkpoint for synthetic in-memory reconstruction.
+/// No byte encoding, file format, authentication, Debug or Clone implementation.
+/// Contains sensitive metadata; protect its lifetime and prevent stale restore
+/// separately. A checkpoint cannot prove freshness or authorize disclosure.
+pub struct CatalogCheckpoint {
+    chambers: Vec<ChamberId>,
+    records: Vec<(ChamberId, RecordId, RecordKind)>,
+    issued_chambers: Vec<ChamberId>,
+    issued_records: Vec<RecordId>,
+    links: Vec<(ChamberId, RecordId, RecordId)>,
+}
+
 /// An in-memory catalog with explicit chamber selection and bounded cardinality.
 /// Callers must separately authenticate and authorize every operation. Chamber
 /// selection is a consistency constraint, not proof of access permission.
 /// IDs are supplied by the caller. Issued IDs are retained for the lifetime
 /// of this catalog, even after removal. Explicit lifetime budgets bound the
 /// retained identity sets; removal never consumes additional budget.
-/// This guarantee does not extend across catalog instances or restarts.
+/// A validated in-memory checkpoint can carry this history to reconstruction.
+/// No durable, freshness or cross-device guarantee is provided.
 pub struct Catalog {
     chambers: BTreeSet<ChamberId>,
     records: BTreeMap<ChamberId, BTreeMap<RecordId, RecordKind>>,
@@ -96,6 +119,85 @@ impl Catalog {
             links: BTreeSet::new(),
             max_links,
         }
+    }
+
+    /// Capture only the validated in-memory metadata model.
+    /// Does not create a persistent backup or an authenticated snapshot.
+    pub fn checkpoint(&self) -> Result<CatalogCheckpoint, CatalogError> {
+        self.validate()?;
+        Ok(CatalogCheckpoint {
+            chambers: self.chambers.iter().copied().collect(),
+            records: self
+                .records
+                .iter()
+                .flat_map(|(&chamber, records)| {
+                    records.iter().map(move |(&id, &kind)| (chamber, id, kind))
+                })
+                .collect(),
+            issued_chambers: self.issued_chambers.iter().copied().collect(),
+            issued_records: self.issued_records.iter().copied().collect(),
+            links: self.links.iter().copied().collect(),
+        })
+    }
+
+    /// Consume a trusted typed checkpoint, rebuilding indexes without accepting
+    /// bounds from the checkpoint. Failure returns no partially restored catalog.
+    /// This is not an untrusted-input parser or a security boundary.
+    pub fn from_checkpoint(
+        checkpoint: CatalogCheckpoint,
+        limits: CatalogLimits,
+    ) -> Result<Self, CatalogError> {
+        if checkpoint.chambers.len() > limits.chambers || checkpoint.records.len() > limits.records
+        {
+            return Err(CatalogError::CapacityExceeded);
+        }
+        if checkpoint.issued_chambers.len() > limits.issued_chambers
+            || checkpoint.issued_records.len() > limits.issued_records
+        {
+            return Err(CatalogError::IdentityBudgetExceeded);
+        }
+        if checkpoint.links.len() > limits.links {
+            return Err(CatalogError::LinkCapacityExceeded);
+        }
+
+        let mut catalog = Self::new(
+            limits.chambers,
+            limits.records,
+            limits.issued_chambers,
+            limits.issued_records,
+            limits.links,
+        );
+        let invalid = CatalogError::InconsistentState;
+        for chamber in checkpoint.chambers {
+            catalog.add_chamber(chamber).map_err(|_| invalid)?;
+        }
+        for (chamber, id, kind) in checkpoint.records {
+            catalog.add_record(chamber, id, kind).map_err(|_| invalid)?;
+        }
+        let mut issued_chambers = BTreeSet::new();
+        for chamber in checkpoint.issued_chambers {
+            if !issued_chambers.insert(chamber) {
+                return Err(invalid);
+            }
+        }
+        let mut issued_records = BTreeSet::new();
+        for id in checkpoint.issued_records {
+            if !issued_records.insert(id) {
+                return Err(invalid);
+            }
+        }
+        catalog.issued_chambers = issued_chambers;
+        catalog.issued_records = issued_records;
+        for (chamber, first, second) in checkpoint.links {
+            if first >= second {
+                return Err(invalid);
+            }
+            catalog
+                .link_records(chamber, first, second)
+                .map_err(|_| invalid)?;
+        }
+        catalog.validate()?;
+        Ok(catalog)
     }
 
     /// Validate internal metadata consistency before future persistence handoff.
@@ -947,5 +1049,185 @@ mod tests {
             vec![record(3)]
         );
         assert_eq!(c.validate(), Ok(()));
+    }
+
+    fn checkpoint_limits() -> CatalogLimits {
+        CatalogLimits {
+            chambers: 2,
+            records: 4,
+            issued_chambers: 3,
+            issued_records: 5,
+            links: 2,
+        }
+    }
+
+    fn checkpoint_fixture() -> Catalog {
+        let mut c = Catalog::new(2, 4, 3, 5, 2);
+        c.add_chamber(chamber(1)).unwrap();
+        c.add_chamber(chamber(2)).unwrap();
+        c.add_record(chamber(2), record(3), RecordKind::Totp)
+            .unwrap();
+        c.remove_record(chamber(2), record(3)).unwrap();
+        c.remove_empty_chamber(chamber(2)).unwrap();
+        c.add_chamber(chamber(3)).unwrap();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.add_record(chamber(1), record(2), RecordKind::SecureNote)
+            .unwrap();
+        c.link_records(chamber(1), record(1), record(2)).unwrap();
+        c
+    }
+
+    #[test]
+    fn checkpoint_reconstructs_active_metadata_and_retired_history() {
+        let c = checkpoint_fixture();
+        let mut restored =
+            Catalog::from_checkpoint(c.checkpoint().unwrap(), checkpoint_limits()).unwrap();
+        assert_eq!(restored.validate(), Ok(()));
+        assert_eq!(
+            restored.records(chamber(1)).unwrap().collect::<Vec<_>>(),
+            c.records(chamber(1)).unwrap().collect::<Vec<_>>()
+        );
+        assert_eq!(restored.records(chamber(3)).unwrap().count(), 0);
+        assert_eq!(
+            restored
+                .linked_records(chamber(1), record(2))
+                .unwrap()
+                .collect::<Vec<_>>(),
+            vec![record(1)]
+        );
+        restored.remove_empty_chamber(chamber(3)).unwrap();
+        assert_eq!(
+            restored.add_chamber(chamber(2)),
+            Err(CatalogError::RetiredChamber)
+        );
+        assert_eq!(
+            restored.add_record(chamber(1), record(3), RecordKind::Password),
+            Err(CatalogError::RetiredRecord)
+        );
+        assert_eq!(
+            restored.add_chamber(chamber(4)),
+            Err(CatalogError::IdentityBudgetExceeded)
+        );
+        assert_eq!(restored.validate(), Ok(()));
+        assert_eq!(c.records(chamber(3)).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn checkpoint_reconstruction_enforces_all_caller_bounds() {
+        let c = checkpoint_fixture();
+        let bounds = checkpoint_limits();
+        for limit in [
+            CatalogLimits {
+                chambers: 1,
+                ..bounds
+            },
+            CatalogLimits {
+                records: 1,
+                ..bounds
+            },
+        ] {
+            assert!(matches!(
+                Catalog::from_checkpoint(c.checkpoint().unwrap(), limit),
+                Err(CatalogError::CapacityExceeded)
+            ));
+        }
+        for limit in [
+            CatalogLimits {
+                issued_chambers: 2,
+                ..bounds
+            },
+            CatalogLimits {
+                issued_records: 2,
+                ..bounds
+            },
+        ] {
+            assert!(matches!(
+                Catalog::from_checkpoint(c.checkpoint().unwrap(), limit),
+                Err(CatalogError::IdentityBudgetExceeded)
+            ));
+        }
+        assert!(matches!(
+            Catalog::from_checkpoint(
+                c.checkpoint().unwrap(),
+                CatalogLimits { links: 0, ..bounds }
+            ),
+            Err(CatalogError::LinkCapacityExceeded)
+        ));
+    }
+
+    #[test]
+    fn checkpoint_rejects_duplicate_and_orphan_records() {
+        let c = checkpoint_fixture();
+        let mut malformed = c.checkpoint().unwrap();
+        malformed
+            .records
+            .push((chamber(3), record(1), RecordKind::Totp));
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, checkpoint_limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.records[0].0 = chamber(99);
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, checkpoint_limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+    }
+
+    #[test]
+    fn checkpoint_rejects_duplicate_chambers_and_missing_active_history() {
+        let c = checkpoint_fixture();
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.chambers[1] = malformed.chambers[0];
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, checkpoint_limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.issued_records.retain(|&id| id != record(1));
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, checkpoint_limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.issued_chambers[1] = malformed.issued_chambers[0];
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, checkpoint_limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+    }
+
+    #[test]
+    fn checkpoint_rejects_noncanonical_duplicate_and_missing_endpoint_links() {
+        let c = checkpoint_fixture();
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.links[0] = (chamber(1), record(2), record(1));
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, checkpoint_limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.links.push(malformed.links[0]);
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, checkpoint_limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.links[0] = (chamber(1), record(1), record(3));
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, checkpoint_limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+    }
+
+    #[test]
+    fn checkpoint_refuses_inconsistent_source() {
+        let mut c = checkpoint_fixture();
+        c.ids.clear();
+        assert!(matches!(
+            c.checkpoint(),
+            Err(CatalogError::InconsistentState)
+        ));
     }
 }
