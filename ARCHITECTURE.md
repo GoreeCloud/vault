@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.12 |
-| Last edited | 2026-12-14T10:31:47+00:00 |
+| Internal revision | rev.13 |
+| Last edited | 2026-12-14T10:42:33+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are implemented development components; a separate local-generation qualification component exercises four generator families. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -49,3 +49,7 @@ Vault References, Broker, Inject, Agent, Leases and Workload are coordinated cap
 ## Reference binding review
 
 A separate synthetic bounded registry retains immutable alias-to-target pairings and retired alias history, and compares expected targets without returning them. No authoritative binding, persisted mapping, secret resolver or policy enforcement is introduced. Catalog lifecycle integration and crash-consistent retirement remain future requirements.
+
+## Binding checkpoint handoff
+
+The isolated review registry can capture opaque typed state and reconstruct under independent bounds. This is an in-memory handoff, not durable persistence, authenticated metadata or rollback detection. Keep retirement history and actual storage admission separate.

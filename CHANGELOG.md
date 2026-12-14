@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.12 |
-| Last edited | 2026-12-14T10:31:47+00:00 |
+| Internal revision | rev.13 |
+| Last edited | 2026-12-14T10:42:33+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -42,3 +42,5 @@ No release or deployment.
 - Add canonical reference parsing and a synthetic-only permission review model with nine additional tests (55 Rust tests passed). Document approved credential broker architecture. No runtime resolution, authorization or credential delivery.
 
 - Add bounded synthetic alias binding and retirement review; seven additional Rust tests pass (62 total). No dependency, runtime credential resolution or authorization changes.
+
+- Add typed synthetic reference checkpoints and validated reconstruction (six new Rust tests, 68 total). No serialization, cryptography, storage or runtime credential access.

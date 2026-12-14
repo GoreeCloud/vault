@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-14T10:31:47+00:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-14T10:42:33+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -56,3 +56,7 @@ Reference aliases are sensitive metadata, not proof of authority. The offline re
 ## Alias lifecycle requirements
 
 Never silently reassign a retired reference to another resource. The offline review fixture verifies bounded identity pairing and retirement in one instance. Its synthetic labels and comparisons grant nothing; it is not linked to the catalog, policy evaluator or authoritative identity. Durable identity and revocation, transactional state, stale restore detection and authorization require separate qualification.
+
+## Binding reconstruction limits
+
+Reconstruction validates bounded synthetic identity consistency only. An earlier checkpoint can reconstruct an earlier state, including a binding that has since retired. Never use this fixture to infer freshness, current authorization or a complete retirement history. Production persistence requires independent authenticated freshness, atomicity and recovery controls.

@@ -37,6 +37,13 @@ struct Entry {
     retired: bool,
 }
 
+/// Opaque typed handoff for synthetic reconstruction. Contains sensitive
+/// metadata, including retired entries. Not a serialized or authenticated
+/// format, proof of history completeness, or freshness detector.
+pub struct BindingCheckpoint {
+    entries: Vec<(CredentialReference, ReviewTarget, bool)>,
+}
+
 /// Bounded in-memory review fixture. All ever-admitted aliases are retained
 /// for this instance, including retired ones. No persistence or authoritative
 /// identity resolution; caller labels and target IDs are synthetic.
@@ -54,6 +61,38 @@ impl BindingReview {
             entries: BTreeMap::new(),
             lifetime_limit,
         })
+    }
+
+    /// Capture all admitted identities, including retired aliases.
+    pub fn checkpoint(&self) -> BindingCheckpoint {
+        BindingCheckpoint {
+            entries: self
+                .entries
+                .iter()
+                .map(|(reference, entry)| (reference.clone(), entry.target, entry.retired))
+                .collect(),
+        }
+    }
+
+    /// Rebuild a synthetic review fixture using caller-selected bounds.
+    /// Duplicate and conflicting histories are refused, and no partial
+    /// registry is returned. A trusted source and freshness checks are
+    /// separate requirements before any durable storage integration.
+    pub fn from_checkpoint(
+        checkpoint: BindingCheckpoint,
+        lifetime_limit: usize,
+    ) -> Result<Self, BindingError> {
+        let mut restored = Self::new(lifetime_limit)?;
+        if checkpoint.entries.len() > lifetime_limit {
+            return Err(BindingError::CapacityExceeded);
+        }
+        for (reference, target, retired) in checkpoint.entries {
+            restored.bind(reference.clone(), target)?;
+            if retired {
+                restored.retire(&reference)?;
+            }
+        }
+        Ok(restored)
     }
 
     /// An alias can never be reassigned within this review instance. A chamber
@@ -243,6 +282,131 @@ mod tests {
         assert_eq!(
             r.compare(&b, target(1, 2)),
             BindingFinding::MatchesForReviewOnly
+        );
+    }
+
+    #[test]
+    fn checkpoint_preserves_active_and_retired_bindings() {
+        let mut r = BindingReview::new(4).unwrap();
+        let a = alias("example", "first");
+        let b = alias("example", "second");
+        r.bind(a.clone(), target(1, 1)).unwrap();
+        r.bind(b.clone(), target(1, 2)).unwrap();
+        r.retire(&a).unwrap();
+        let mut restored = BindingReview::from_checkpoint(r.checkpoint(), 4).unwrap();
+        assert_eq!(restored.compare(&a, target(1, 1)), BindingFinding::Retired);
+        assert_eq!(
+            restored.compare(&b, target(1, 2)),
+            BindingFinding::MatchesForReviewOnly
+        );
+        assert_eq!(
+            restored.bind(a.clone(), target(1, 3)),
+            Err(BindingError::RetiredAlias)
+        );
+        assert_eq!(
+            restored.bind(alias("other", "first"), target(2, 1)),
+            Err(BindingError::RecordConflict)
+        );
+    }
+
+    #[test]
+    fn checkpoint_counts_retired_history_against_new_bounds() {
+        let mut r = BindingReview::new(4).unwrap();
+        let a = alias("example", "first");
+        r.bind(a.clone(), target(1, 1)).unwrap();
+        r.retire(&a).unwrap();
+        r.bind(alias("example", "second"), target(1, 2)).unwrap();
+        assert!(matches!(
+            BindingReview::from_checkpoint(r.checkpoint(), 1),
+            Err(BindingError::CapacityExceeded)
+        ));
+        assert!(matches!(
+            BindingReview::from_checkpoint(r.checkpoint(), 0),
+            Err(BindingError::InvalidCapacity)
+        ));
+        let mut restored = BindingReview::from_checkpoint(r.checkpoint(), 2).unwrap();
+        assert_eq!(
+            restored.bind(alias("example", "third"), target(1, 3)),
+            Err(BindingError::CapacityExceeded)
+        );
+    }
+
+    #[test]
+    fn checkpoint_rejects_duplicate_entries_even_if_identical() {
+        let a = alias("example", "first");
+        let cp = BindingCheckpoint {
+            entries: vec![(a.clone(), target(1, 1), false), (a, target(1, 1), false)],
+        };
+        assert!(matches!(
+            BindingReview::from_checkpoint(cp, 4),
+            Err(BindingError::AlreadyBound)
+        ));
+        let a = alias("example", "first");
+        let cp = BindingCheckpoint {
+            entries: vec![(a.clone(), target(1, 1), true), (a, target(1, 2), false)],
+        };
+        assert!(matches!(
+            BindingReview::from_checkpoint(cp, 4),
+            Err(BindingError::RetiredAlias)
+        ));
+    }
+
+    #[test]
+    fn checkpoint_rejects_conflicting_chamber_and_record_history() {
+        let cp = BindingCheckpoint {
+            entries: vec![
+                (alias("example", "first"), target(1, 1), true),
+                (alias("example", "second"), target(2, 2), false),
+            ],
+        };
+        assert!(matches!(
+            BindingReview::from_checkpoint(cp, 4),
+            Err(BindingError::ChamberConflict)
+        ));
+        let cp = BindingCheckpoint {
+            entries: vec![
+                (alias("example", "first"), target(1, 1), true),
+                (alias("other", "second"), target(2, 1), false),
+            ],
+        };
+        assert!(matches!(
+            BindingReview::from_checkpoint(cp, 4),
+            Err(BindingError::RecordConflict)
+        ));
+    }
+
+    #[test]
+    fn checkpoint_is_detached_not_a_live_view_or_freshness_proof() {
+        let mut r = BindingReview::new(2).unwrap();
+        let a = alias("example", "first");
+        r.bind(a.clone(), target(1, 1)).unwrap();
+        let earlier = r.checkpoint();
+        r.retire(&a).unwrap();
+        let old = BindingReview::from_checkpoint(earlier, 2).unwrap();
+        assert_eq!(
+            old.compare(&a, target(1, 1)),
+            BindingFinding::MatchesForReviewOnly
+        );
+        assert_eq!(r.compare(&a, target(1, 1)), BindingFinding::Retired);
+    }
+
+    #[test]
+    fn repeated_reconstruction_preserves_retirement_and_capacity() {
+        let mut r = BindingReview::new(32).unwrap();
+        for n in 1..=32 {
+            let a = alias("example", &format!("record-{n}"));
+            r.bind(a.clone(), target(1, n)).unwrap();
+            r.retire(&a).unwrap();
+            r = BindingReview::from_checkpoint(r.checkpoint(), 32).unwrap();
+            assert_eq!(r.compare(&a, target(1, n)), BindingFinding::Retired);
+        }
+        for n in 1..=32 {
+            let a = alias("example", &format!("record-{n}"));
+            assert_eq!(r.bind(a, target(1, n)), Err(BindingError::RetiredAlias));
+        }
+        assert_eq!(
+            r.bind(alias("example", "overflow"), target(1, 33)),
+            Err(BindingError::CapacityExceeded)
         );
     }
 }
