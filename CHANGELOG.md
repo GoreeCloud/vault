@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-14T09:48:51+00:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-14T09:58:01+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -34,3 +34,5 @@ No release or deployment.
 - Add bounded typed in-memory metadata checkpoint and reconstruction, preserving issued identity history and rebuilding indexes. Six additional synthetic regression tests passed (39 total); no new dependencies.
 
 - Add chamber-local point-in-time record-kind counts and total, with fixed additional memory. Four new synthetic regression tests passed (43 total). No dependency or storage changes.
+
+- Expand the metadata catalog from six to 24 distinct credential kinds, including SSH and API keys; extend summary coverage and checkpoint/lifecycle regressions (46 tests passed). Document planned generator families and their trust boundaries. No new dependencies or secret payload handling.

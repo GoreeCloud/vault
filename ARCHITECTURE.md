@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-14T09:48:51+00:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-14T09:58:01+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are the implemented development components. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -32,4 +32,8 @@ The opaque checkpoint holds only typed metadata, issued identity sets and canoni
 
 ## Chamber summary
 
-The catalog computes a point-in-time count for each of the six record kinds in one selected chamber, using one scan and six counters. Unknown and retired chambers are rejected. The summary is a detached value, not a live view, and does not include IDs or contents. Authorization and disclosure policy remain outside the catalog; summaries are sensitive metadata. No persistent index, dependency, or network API is introduced.
+The catalog computes a point-in-time count for each of the 24 supported record kinds in one selected chamber, using one scan and a fixed-size counter array. Unknown and retired chambers are rejected. The summary is a detached value, not a live view, and does not include IDs or contents. Authorization and disclosure policy remain outside the catalog; summaries are sensitive metadata. No persistent index, dependency, or network API is introduced.
+
+## Credential families and generator boundaries
+
+The metadata catalog labels 24 record kinds without storing values. Its internal count indices are not a persistent schema or wire format. A future typed payload layer must validate each family independently, and must distinguish import, locally generated secrets, provider-issued credentials and nonexportable key handles. Local generation should use reviewed randomness and cryptographic providers; no custom cryptography. Keyring retains responsibility for provider-backed key operations and system trust. See [generator requirements](docs/GENERATORS.md).

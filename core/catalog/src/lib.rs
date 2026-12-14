@@ -33,9 +33,55 @@ pub enum RecordKind {
     Hotp,
     RecoveryCode,
     SecureNote,
+    Username,
+    Pin,
+    SshKey,
+    ApiKey,
+    AccessToken,
+    OAuthCredential,
+    WebhookSecret,
+    DatabaseCredential,
+    VpnCredential,
+    ServiceAccount,
+    SigningKey,
+    EncryptionKey,
+    Certificate,
+    RecoveryKey,
+    IdentityDocument,
+    PaymentRecord,
+    SoftwareLicense,
+    CustomRecord,
 }
 
 impl RecordKind {
+    /// Supported in-memory metadata kinds; not a stable storage or wire encoding.
+    pub const ALL: [Self; 24] = [
+        Self::Password,
+        Self::Passkey,
+        Self::Totp,
+        Self::Hotp,
+        Self::RecoveryCode,
+        Self::SecureNote,
+        Self::Username,
+        Self::Pin,
+        Self::SshKey,
+        Self::ApiKey,
+        Self::AccessToken,
+        Self::OAuthCredential,
+        Self::WebhookSecret,
+        Self::DatabaseCredential,
+        Self::VpnCredential,
+        Self::ServiceAccount,
+        Self::SigningKey,
+        Self::EncryptionKey,
+        Self::Certificate,
+        Self::RecoveryKey,
+        Self::IdentityDocument,
+        Self::PaymentRecord,
+        Self::SoftwareLicense,
+        Self::CustomRecord,
+    ];
+
     fn count_index(self) -> usize {
         match self {
             Self::Password => 0,
@@ -44,6 +90,24 @@ impl RecordKind {
             Self::Hotp => 3,
             Self::RecoveryCode => 4,
             Self::SecureNote => 5,
+            Self::Username => 6,
+            Self::Pin => 7,
+            Self::SshKey => 8,
+            Self::ApiKey => 9,
+            Self::AccessToken => 10,
+            Self::OAuthCredential => 11,
+            Self::WebhookSecret => 12,
+            Self::DatabaseCredential => 13,
+            Self::VpnCredential => 14,
+            Self::ServiceAccount => 15,
+            Self::SigningKey => 16,
+            Self::EncryptionKey => 17,
+            Self::Certificate => 18,
+            Self::RecoveryKey => 19,
+            Self::IdentityDocument => 20,
+            Self::PaymentRecord => 21,
+            Self::SoftwareLicense => 22,
+            Self::CustomRecord => 23,
         }
     }
 }
@@ -51,7 +115,7 @@ impl RecordKind {
 /// Point-in-time counts for one chamber. These counts are sensitive metadata.
 /// They grant no access and must not be exposed without separate authorization.
 pub struct ChamberSummary {
-    counts: [usize; 6],
+    counts: [usize; RecordKind::ALL.len()],
 }
 
 impl ChamberSummary {
@@ -344,7 +408,7 @@ impl Catalog {
             .records
             .get(&chamber)
             .ok_or(CatalogError::UnknownChamber)?;
-        let mut counts = [0; 6];
+        let mut counts = [0; RecordKind::ALL.len()];
         for kind in records.values() {
             counts[kind.count_index()] += 1;
         }
@@ -496,28 +560,21 @@ mod tests {
 
     #[test]
     fn chamber_summary_counts_all_kinds_and_excludes_other_chambers() {
-        let mut c = Catalog::new(2, 12, 2, 12, 0);
+        let count = RecordKind::ALL.len();
+        let mut c = Catalog::new(2, count + 2, 2, count + 2, 0);
         c.add_chamber(chamber(1)).unwrap();
         c.add_chamber(chamber(2)).unwrap();
-        let kinds = [
-            RecordKind::Password,
-            RecordKind::Passkey,
-            RecordKind::Totp,
-            RecordKind::Hotp,
-            RecordKind::RecoveryCode,
-            RecordKind::SecureNote,
-        ];
-        for (i, kind) in kinds.into_iter().enumerate() {
+        for (i, kind) in RecordKind::ALL.into_iter().enumerate() {
             c.add_record(chamber(1), record(i as u64 + 1), kind)
                 .unwrap();
         }
-        c.add_record(chamber(1), record(7), RecordKind::Password)
+        c.add_record(chamber(1), record(count as u64 + 1), RecordKind::Password)
             .unwrap();
-        c.add_record(chamber(2), record(8), RecordKind::Passkey)
+        c.add_record(chamber(2), record(count as u64 + 2), RecordKind::Passkey)
             .unwrap();
         let first = c.chamber_summary(chamber(1)).unwrap();
-        assert_eq!(first.total(), 7);
-        for kind in kinds {
+        assert_eq!(first.total(), count + 1);
+        for kind in RecordKind::ALL {
             assert_eq!(
                 first.count(kind),
                 if kind == RecordKind::Password { 2 } else { 1 }
@@ -583,6 +640,74 @@ mod tests {
         assert_eq!(summary.total(), 1);
         assert_eq!(summary.count(RecordKind::SecureNote), 1);
         assert_eq!(restored.chamber_summary(chamber(2)).unwrap().total(), 0);
+    }
+
+    #[test]
+    fn record_kind_indices_are_unique_and_complete() {
+        let indices: BTreeSet<_> = RecordKind::ALL
+            .iter()
+            .map(|kind| kind.count_index())
+            .collect();
+        assert_eq!(indices, (0..RecordKind::ALL.len()).collect());
+    }
+
+    #[test]
+    fn every_kind_survives_checkpoint_and_lookup() {
+        let count = RecordKind::ALL.len();
+        let mut c = Catalog::new(2, count, 2, count, 0);
+        c.add_chamber(chamber(1)).unwrap();
+        c.add_chamber(chamber(2)).unwrap();
+        for (i, kind) in RecordKind::ALL.into_iter().enumerate() {
+            c.add_record(chamber(1), record(i as u64 + 1), kind)
+                .unwrap();
+        }
+        let restored = Catalog::from_checkpoint(
+            c.checkpoint().unwrap(),
+            CatalogLimits {
+                chambers: 2,
+                records: count,
+                issued_chambers: 2,
+                issued_records: count,
+                links: 0,
+            },
+        )
+        .unwrap();
+        for (i, kind) in RecordKind::ALL.into_iter().enumerate() {
+            let id = record(i as u64 + 1);
+            assert_eq!(restored.record(chamber(1), id), Ok(kind));
+            assert_eq!(
+                restored.record(chamber(2), id),
+                Err(CatalogError::UnknownRecord)
+            );
+            assert_eq!(restored.chamber_summary(chamber(1)).unwrap().count(kind), 1);
+            assert_eq!(restored.chamber_summary(chamber(2)).unwrap().count(kind), 0);
+        }
+    }
+
+    #[test]
+    fn ssh_and_api_kinds_keep_distinct_lifecycle_and_relationships() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::SshKey)
+            .unwrap();
+        c.add_record(chamber(1), record(2), RecordKind::ApiKey)
+            .unwrap();
+        c.link_records(chamber(1), record(1), record(2)).unwrap();
+        assert_eq!(c.record(chamber(1), record(1)), Ok(RecordKind::SshKey));
+        assert_eq!(c.record(chamber(1), record(2)), Ok(RecordKind::ApiKey));
+        assert_eq!(
+            c.remove_record(chamber(1), record(1)),
+            Ok(RecordKind::SshKey)
+        );
+        assert_eq!(c.linked_records(chamber(1), record(2)).unwrap().count(), 0);
+        assert_eq!(
+            c.add_record(chamber(2), record(1), RecordKind::ApiKey),
+            Err(CatalogError::RetiredRecord)
+        );
+        let summary = c.chamber_summary(chamber(1)).unwrap();
+        assert_eq!(summary.count(RecordKind::SshKey), 0);
+        assert_eq!(summary.count(RecordKind::ApiKey), 1);
+        assert_eq!(summary.total(), 1);
+        c.validate().unwrap();
     }
 
     #[test]

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-14T09:48:51+00:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-14T09:58:01+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -40,3 +40,7 @@ The typed checkpoint and reconstruction candidate checks metadata structure and 
 ## Summary disclosure
 
 Counts and record-kind distributions can reveal sensitive information even without identifiers or secret values. Chamber summaries must remain internal until the caller is independently authorized for the relevant disclosure. A summary is point-in-time metadata and does not establish authorization, freshness, or a consistent cross-chamber snapshot.
+
+## Extended credential and generation requirements (not implemented)
+
+Private keys, access tokens, OAuth refresh tokens and MFA material are secret-bearing payloads; even their metadata may be sensitive. Before accepting them, qualify encrypted storage, explicit unlock, chamber scope, redacted output, narrowly scoped use, recovery and rotation. Never infer provider validity from local generation. External issuance, registration, rotation and revocation require explicit authorization and independent provider readback. Nonexportable keys must remain provider-backed. Generators must fail closed on unavailable entropy, unsupported policy or cryptographic provider failure; no predictable fallback or secret telemetry.
