@@ -110,6 +110,30 @@ pub fn summarize(entries: &[SyntheticEntry]) -> Result<Summary, InventoryError> 
     Ok(summary)
 }
 
+/// Render a fixed-label synthetic report. Invalid input returns no report.
+/// No arbitrary labels, fixture identifiers, or live service claims are emitted.
+pub fn render_preview(entries: &[SyntheticEntry]) -> Result<String, InventoryError> {
+    let s = summarize(entries)?;
+    Ok(format!(
+        "Vault Admin - synthetic inventory only\n\
+         Live credential operations unavailable.\n\
+         Total fixtures: {}\n\
+         Service classes: identity {}, application {}, infrastructure {}\n\
+         Readiness: not enrolled {}, contract unverified {}, synthetic only {}\n\
+         Fixture health: unknown {}, review due {}, reviewed {}\n",
+        s.total,
+        s.identity,
+        s.application,
+        s.infrastructure,
+        s.not_enrolled,
+        s.contract_unverified,
+        s.synthetic_only,
+        s.unknown,
+        s.review_due,
+        s.reviewed,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,5 +247,39 @@ mod tests {
     #[test]
     fn summary_does_not_depend_on_fixture_id() {
         assert_eq!(summarize(&[entry(197)]), summarize(&[entry(241)]));
+    }
+    #[test]
+    fn empty_preview_has_no_live_claim() {
+        assert_eq!(
+            render_preview(&[]).unwrap(),
+            "Vault Admin - synthetic inventory only\n\
+             Live credential operations unavailable.\n\
+             Total fixtures: 0\n\
+             Service classes: identity 0, application 0, infrastructure 0\n\
+             Readiness: not enrolled 0, contract unverified 0, synthetic only 0\n\
+             Fixture health: unknown 0, review due 0, reviewed 0\n"
+        );
+    }
+
+    #[test]
+    fn preview_is_aggregate_only_and_order_independent() {
+        let rows = [entry(197), entry(241)];
+        let output = render_preview(&rows).unwrap();
+        assert!(!output.contains("197"));
+        assert!(!output.contains("241"));
+        assert!(output.contains("Fixture health: unknown 0, review due 0, reviewed 2"));
+        assert_eq!(render_preview(&[rows[1], rows[0]]).unwrap(), output);
+    }
+
+    #[test]
+    fn preview_rejects_invalid_inventory_without_output() {
+        assert_eq!(
+            render_preview(&[entry(1), entry(1)]),
+            Err(InventoryError::DuplicateFixture)
+        );
+        assert_eq!(
+            render_preview(&[entry(1); MAX_FIXTURES + 1]),
+            Err(InventoryError::CapacityExceeded)
+        );
     }
 }
