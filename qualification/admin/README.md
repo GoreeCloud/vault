@@ -2,7 +2,7 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
+| Internal revision | rev.3 |
 | External edition | 1.0.0 |
 | Prepared | 2026-12-14 |
 | Last edited | 2026-12-14 CST (date precision) |
@@ -25,3 +25,7 @@ python3 -I -B qualification/admin/test_admin_inventory.py
 Twelve tests cover the original eight cases plus complete health/readiness partitions, an empty preview, deterministic aggregate-only rendering, and rejection of invalid preview input. The baseline eight and revised twelve passed in the isolated local environment. The prior omission of the reviewed count is corrected; no existing test was removed. This preview is not a native UI or accessibility certification. No dependency added. Existing catalog PR #1 remains the parent candidate; this increment is separate and unmerged.
 
 All six MIPS are applicable to the future administrative product, but none is qualified by this fixture. Identity owns account administration; service owners retain their own authorization boundaries. The proposed interoperability profile must reuse independently qualified existing interfaces and established security protocols. No actual credential operation may be enabled on the basis of this fixture. Before promotion, complete secure-storage and recovery qualification, independent review, native UI, applicable platform integrations, vulnerability assessment and exact-revision CI.
+
+## Native Rust catalog increment
+
+The catalog now exposes `admin_inventory`, a dependency-free typed synthetic model. The constructor bounds fixture identifiers to 1–256 and rejects health assertions on unverified readiness. A bounded slice summary rejects duplicates, accounts for service class, readiness and health, and returns counts only. Seven standalone Rust tests cover empty input, ID validation, unknown health, duplicates, capacity, all three partitions and order independence, and identifier-independent output. Pinned Rust 1.99.1 standalone tests and rustfmt passed locally. The existing Python preview remains a separate synthetic qualification; neither model is an authorization or service-discovery boundary. No actual credentials, endpoints, live service data, native UI or mutation interfaces are introduced. Full catalog regression and hosted qualification must be checked on the final revision.
