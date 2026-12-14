@@ -1,7 +1,30 @@
 # Security
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-14T07:49:47+00:00 |
+| External edition | Not assigned |
+
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
 
 Do not publish secrets, MFA seeds, private keys, recovery codes, personal data or internal deployment configuration. Never log secret-containing values or expose them through diagnostic formatting. All credential operations require a separately reviewed authorization and data protection boundary.
 
 Before release: exact dependency and source review, threat model, isolation, negative authorization, cryptographic and recovery verification, reproducible builds, and independent vulnerability assessment. No vulnerability-report destination is claimed until an authorized private intake is verified.
+
+## Threat model and pre-secret admission gates (design, not implemented)
+
+Assets: credential contents, MFA seeds, private passkey material, recovery keys, record metadata and relationship edges, session state, backups and audit events. Assume a lost or compromised client, malicious imports, compromised synchronization storage, untrusted callers, supply-chain changes and accidental data loss. A fully compromised unlocked client may access material already available to that client; do not promise protection beyond the reviewed boundary.
+
+| Boundary | Required design and evidence before use |
+| --- | --- |
+| Local unlock and key handling | Select maintained reviewed libraries and platform key storage. Establish independent unlock and recovery semantics, memory handling, lock and restart tests. No custom cryptographic primitives. |
+| Record and chamber authorization | Deny by default; verify authenticated principal, session, operation and chamber scope at the authoritative core. Test allowed, denied, expired, revoked and wrong-chamber operations before exposing metadata or secrets. |
+| Credential Nexus | Treat both endpoints and link existence as sensitive. Require both endpoint permissions before disclosure or mutation; do not infer permission from a relationship. Test deletion, revocation and non-disclosure. |
+| Persistence and sync | Select a reviewed encrypted storage design with authenticated integrity, atomic updates, durable identity continuity and explicit enrollment. Test interrupted writes, corrupt inputs, replay, conflicts, restore and unauthorized access. |
+| Browser and native credential providers | Use supported platform contracts and verified relying-party/origin binding; explicit user consent and synthetic positive/negative interoperability tests. |
+| Imports and recovery | Bound input size and parsing, validate provenance, avoid plaintext temporary copies, preserve existing data on failure; verify restore using disposable fixtures. |
+| Telemetry, AI and support | No secret-bearing diagnostic formatting or payloads. Minimize metadata, disable external telemetry by default, and require explicit opt-in for any allowed sharing. |
+| Dependencies and release | Pin selected graph, inspect licenses and advisories, verify exact revision tests and artifact provenance, and obtain required security review before distribution. |
+
+The current catalog is metadata-only and is not an authorization boundary. UI, Mesh, Identity, Open Sync, Wardveil and GoreeShield contracts remain unverified. No real credentials may enter this development component.

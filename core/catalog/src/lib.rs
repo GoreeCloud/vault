@@ -46,6 +46,10 @@ pub enum CatalogError {
     RetiredChamber,
     RetiredRecord,
     IdentityBudgetExceeded,
+    SelfLink,
+    DuplicateLink,
+    UnknownLink,
+    LinkCapacityExceeded,
 }
 
 /// An in-memory catalog with explicit chamber selection and bounded cardinality.
@@ -65,6 +69,8 @@ pub struct Catalog {
     issued_records: BTreeSet<RecordId>,
     max_issued_chambers: usize,
     max_issued_records: usize,
+    links: BTreeSet<(ChamberId, RecordId, RecordId)>,
+    max_links: usize,
 }
 
 impl Catalog {
@@ -73,6 +79,7 @@ impl Catalog {
         max_records: usize,
         max_issued_chambers: usize,
         max_issued_records: usize,
+        max_links: usize,
     ) -> Self {
         Self {
             chambers: BTreeSet::new(),
@@ -84,6 +91,8 @@ impl Catalog {
             issued_records: BTreeSet::new(),
             max_issued_chambers,
             max_issued_records,
+            links: BTreeSet::new(),
+            max_links,
         }
     }
 
@@ -155,6 +164,71 @@ impl Catalog {
             .map(|(&id, &kind)| (id, kind)))
     }
 
+    /// Link two existing metadata records in the same chamber. Links are
+    /// undirected, bounded, and confer no access to either record.
+    pub fn link_records(
+        &mut self,
+        chamber: ChamberId,
+        first: RecordId,
+        second: RecordId,
+    ) -> Result<(), CatalogError> {
+        let key = self.link_key(chamber, first, second)?;
+        if self.links.contains(&key) {
+            return Err(CatalogError::DuplicateLink);
+        }
+        if self.links.len() >= self.max_links {
+            return Err(CatalogError::LinkCapacityExceeded);
+        }
+        self.links.insert(key);
+        Ok(())
+    }
+
+    pub fn unlink_records(
+        &mut self,
+        chamber: ChamberId,
+        first: RecordId,
+        second: RecordId,
+    ) -> Result<(), CatalogError> {
+        let key = self.link_key(chamber, first, second)?;
+        if !self.links.remove(&key) {
+            return Err(CatalogError::UnknownLink);
+        }
+        Ok(())
+    }
+
+    pub fn linked_records(
+        &self,
+        chamber: ChamberId,
+        id: RecordId,
+    ) -> Result<impl Iterator<Item = RecordId> + '_, CatalogError> {
+        self.record(chamber, id)?;
+        Ok(self.links.iter().filter_map(move |&(owner, a, b)| {
+            if owner != chamber {
+                None
+            } else if a == id {
+                Some(b)
+            } else if b == id {
+                Some(a)
+            } else {
+                None
+            }
+        }))
+    }
+
+    fn link_key(
+        &self,
+        chamber: ChamberId,
+        first: RecordId,
+        second: RecordId,
+    ) -> Result<(ChamberId, RecordId, RecordId), CatalogError> {
+        self.record(chamber, first)?;
+        self.record(chamber, second)?;
+        if first == second {
+            return Err(CatalogError::SelfLink);
+        }
+        Ok((chamber, first.min(second), first.max(second)))
+    }
+
     pub fn remove_record(
         &mut self,
         chamber: ChamberId,
@@ -167,6 +241,8 @@ impl Catalog {
             .remove(&id)
             .ok_or(CatalogError::UnknownRecord)?;
         self.ids.remove(&id);
+        self.links
+            .retain(|&(owner, a, b)| owner != chamber || (a != id && b != id));
         Ok(kind)
     }
 
@@ -194,7 +270,7 @@ mod tests {
         RecordId::new(n).unwrap()
     }
     fn fixture() -> Catalog {
-        let mut c = Catalog::new(2, 3, 8, 16);
+        let mut c = Catalog::new(2, 3, 8, 16, 8);
         c.add_chamber(chamber(1)).unwrap();
         c.add_chamber(chamber(2)).unwrap();
         c
@@ -337,12 +413,12 @@ mod tests {
 
     #[test]
     fn zero_capacity_fails_closed() {
-        let mut c = Catalog::new(0, 0, 8, 16);
+        let mut c = Catalog::new(0, 0, 8, 16, 8);
         assert_eq!(
             c.add_chamber(chamber(1)),
             Err(CatalogError::CapacityExceeded)
         );
-        let mut c = Catalog::new(1, 0, 8, 16);
+        let mut c = Catalog::new(1, 0, 8, 16, 8);
         c.add_chamber(chamber(1)).unwrap();
         assert_eq!(
             c.add_record(chamber(1), record(1), RecordKind::Totp),
@@ -397,7 +473,7 @@ mod tests {
 
     #[test]
     fn lifetime_budget_bounds_chamber_churn() {
-        let mut c = Catalog::new(1, 1, 2, 2);
+        let mut c = Catalog::new(1, 1, 2, 2, 8);
         for n in 1..=2 {
             c.add_chamber(chamber(n)).unwrap();
             c.remove_empty_chamber(chamber(n)).unwrap();
@@ -410,7 +486,7 @@ mod tests {
 
     #[test]
     fn lifetime_budget_bounds_record_churn_and_removal_still_works() {
-        let mut c = Catalog::new(1, 1, 1, 2);
+        let mut c = Catalog::new(1, 1, 1, 2, 8);
         c.add_chamber(chamber(1)).unwrap();
         for n in 1..=2 {
             c.add_record(chamber(1), record(n), RecordKind::Totp)
@@ -426,7 +502,7 @@ mod tests {
 
     #[test]
     fn failed_insert_does_not_consume_identity_budget() {
-        let mut c = Catalog::new(1, 1, 1, 1);
+        let mut c = Catalog::new(1, 1, 1, 1, 8);
         assert_eq!(
             c.add_record(chamber(1), record(1), RecordKind::Totp),
             Err(CatalogError::UnknownChamber)
@@ -447,16 +523,138 @@ mod tests {
 
     #[test]
     fn zero_lifetime_budgets_refuse_new_identities() {
-        let mut c = Catalog::new(1, 1, 0, 1);
+        let mut c = Catalog::new(1, 1, 0, 1, 8);
         assert_eq!(
             c.add_chamber(chamber(1)),
             Err(CatalogError::IdentityBudgetExceeded)
         );
-        let mut c = Catalog::new(1, 1, 1, 0);
+        let mut c = Catalog::new(1, 1, 1, 0, 8);
         c.add_chamber(chamber(1)).unwrap();
         assert_eq!(
             c.add_record(chamber(1), record(1), RecordKind::Totp),
             Err(CatalogError::IdentityBudgetExceeded)
         );
+    }
+
+    #[test]
+    fn nexus_links_are_symmetric_and_duplicates_rejected() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.add_record(chamber(1), record(2), RecordKind::SecureNote)
+            .unwrap();
+        c.link_records(chamber(1), record(1), record(2)).unwrap();
+        assert_eq!(
+            c.linked_records(chamber(1), record(1))
+                .unwrap()
+                .collect::<Vec<_>>(),
+            vec![record(2)]
+        );
+        assert_eq!(
+            c.linked_records(chamber(1), record(2))
+                .unwrap()
+                .collect::<Vec<_>>(),
+            vec![record(1)]
+        );
+        assert_eq!(
+            c.link_records(chamber(1), record(2), record(1)),
+            Err(CatalogError::DuplicateLink)
+        );
+        c.unlink_records(chamber(1), record(2), record(1)).unwrap();
+        assert_eq!(c.linked_records(chamber(1), record(1)).unwrap().count(), 0);
+        assert_eq!(
+            c.unlink_records(chamber(1), record(1), record(2)),
+            Err(CatalogError::UnknownLink)
+        );
+    }
+
+    #[test]
+    fn nexus_rejects_cross_chamber_missing_and_self_links() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.add_record(chamber(2), record(2), RecordKind::Totp)
+            .unwrap();
+        assert_eq!(
+            c.link_records(chamber(1), record(1), record(2)),
+            Err(CatalogError::UnknownRecord)
+        );
+        assert_eq!(
+            c.link_records(chamber(2), record(1), record(2)),
+            Err(CatalogError::UnknownRecord)
+        );
+        assert_eq!(
+            c.link_records(chamber(1), record(1), record(1)),
+            Err(CatalogError::SelfLink)
+        );
+        assert_eq!(c.linked_records(chamber(1), record(1)).unwrap().count(), 0);
+        assert_eq!(
+            c.linked_records(chamber(2), record(1)).err(),
+            Some(CatalogError::UnknownRecord)
+        );
+    }
+
+    #[test]
+    fn nexus_capacity_is_bounded_and_removal_reclaims_edges() {
+        let mut c = Catalog::new(1, 3, 1, 4, 1);
+        c.add_chamber(chamber(1)).unwrap();
+        for n in 1..=3 {
+            c.add_record(chamber(1), record(n), RecordKind::SecureNote)
+                .unwrap();
+        }
+        c.link_records(chamber(1), record(1), record(2)).unwrap();
+        assert_eq!(
+            c.link_records(chamber(1), record(2), record(3)),
+            Err(CatalogError::LinkCapacityExceeded)
+        );
+        c.remove_record(chamber(1), record(1)).unwrap();
+        assert_eq!(c.linked_records(chamber(1), record(2)).unwrap().count(), 0);
+        c.link_records(chamber(1), record(2), record(3)).unwrap();
+        assert_eq!(
+            c.linked_records(chamber(1), record(2))
+                .unwrap()
+                .collect::<Vec<_>>(),
+            vec![record(3)]
+        );
+        assert_eq!(
+            c.link_records(chamber(1), record(1), record(3)),
+            Err(CatalogError::UnknownRecord)
+        );
+    }
+
+    #[test]
+    fn nexus_zero_capacity_refuses_links_without_changing_records() {
+        let mut c = Catalog::new(1, 2, 1, 2, 0);
+        c.add_chamber(chamber(1)).unwrap();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.add_record(chamber(1), record(2), RecordKind::SecureNote)
+            .unwrap();
+        assert_eq!(
+            c.link_records(chamber(1), record(1), record(2)),
+            Err(CatalogError::LinkCapacityExceeded)
+        );
+        assert_eq!(c.record(chamber(1), record(2)), Ok(RecordKind::SecureNote));
+    }
+
+    #[test]
+    fn rejected_capacity_operations_do_not_retire_unused_ids() {
+        let mut c = Catalog::new(1, 1, 2, 2, 0);
+        c.add_chamber(chamber(1)).unwrap();
+        assert_eq!(
+            c.add_chamber(chamber(2)),
+            Err(CatalogError::CapacityExceeded)
+        );
+        c.add_record(chamber(1), record(1), RecordKind::Totp)
+            .unwrap();
+        assert_eq!(
+            c.add_record(chamber(1), record(2), RecordKind::SecureNote),
+            Err(CatalogError::CapacityExceeded)
+        );
+        c.remove_record(chamber(1), record(1)).unwrap();
+        c.remove_empty_chamber(chamber(1)).unwrap();
+        c.add_chamber(chamber(2)).unwrap();
+        c.add_record(chamber(2), record(2), RecordKind::SecureNote)
+            .unwrap();
     }
 }

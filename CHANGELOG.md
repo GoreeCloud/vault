@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-14T07:44:04+00:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-14T07:49:47+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -21,3 +21,6 @@ No release or deployment.
 
 - Introduce dependency-free typed credential metadata catalog with bounded cardinality, chamber-consistent operations and regression tests.
 - Extend the existing MFA qualification workflow with formatting and offline catalog unit tests. No release or deployment.
+
+- Add bounded same-chamber metadata relationships for Credential Nexus; remove incident links on record deletion. Five additional regression tests passed, including capacity-rejection identity consistency.
+- Document the initial trust boundaries and pre-secret acceptance gates.

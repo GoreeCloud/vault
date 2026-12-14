@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-14T07:44:04+00:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-14T07:49:47+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are the implemented development components. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -13,3 +13,7 @@ All six ecosystem integration contracts require independent validation: UI, Mesh
 ## Original metadata catalog
 
 A dependency-free Rust catalog in core/catalog models distinct nonzero chamber and record IDs, typed records, bounded cardinality, and chamber-qualified lookups/removals. The catalog contains no credential contents or user labels, and has no persistence or network interface. It is an in-memory consistency model, not a security boundary: caller authentication and authorization, durable identity lifecycle, encrypted storage and cross-chamber Nexus links remain unimplemented. Do not expose catalog errors or IDs to untrusted callers without a qualified authorization layer. Issued chamber and record IDs are retained until the catalog is dropped; explicit lifetime identity budgets bound their memory growth. Removal releases active capacity but does not allow identity reuse. Caller-supplied IDs must be unique within the catalog lifetime. Exhaustion rejects creation, not removal. Cross-instance, durable identity and synchronization semantics remain unimplemented. Chamber IDs and record kinds are potentially sensitive metadata even when not credential secrets.
+
+## Credential Nexus — same-chamber metadata candidate
+
+The catalog stores a bounded set of undirected links between two existing record IDs in the same chamber. Duplicate, self, missing-record and cross-chamber links are rejected. Removing a record removes its incident links and releases link capacity. The explicit link budget bounds storage; traversal and deletion currently scan the bounded link set. Neither a link nor knowledge of an ID conveys authority. Links and record identifiers are private metadata; future access policy must authorize both endpoints before revealing a relationship. Cross-chamber relationships, persistence, synchronization, and access control remain unimplemented.
