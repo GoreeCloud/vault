@@ -86,5 +86,69 @@ class AuthenticatedEncryptionTests(unittest.TestCase):
         self.assertEqual(self.provider.decrypt(old, self.context), self.message)
 
 
+    def test_independent_chamber_fixture_keys(self):
+        other = Aead(random(Aead.KEY_SIZE))
+        other_context = b"synthetic-chamber-2/record-1/revision-1"
+        first = self.provider.encrypt(self.message, self.context)
+        second = other.encrypt(self.message, other_context)
+        self.assertEqual(self.provider.decrypt(first, self.context), self.message)
+        self.assertEqual(other.decrypt(second, other_context), self.message)
+        with self.assertRaises(CryptoError):
+            other.decrypt(first, self.context)
+        with self.assertRaises(CryptoError):
+            self.provider.decrypt(second, other_context)
+
+    def test_rotated_fixture_rejects_previous_key(self):
+        replacement = Aead(random(Aead.KEY_SIZE))
+        next_context = b"synthetic-chamber-1/record-1/revision-2"
+        old = self.provider.encrypt(self.message, self.context)
+        new = replacement.encrypt(self.message, next_context)
+        self.assertEqual(replacement.decrypt(new, next_context), self.message)
+        with self.assertRaises(CryptoError):
+            self.provider.decrypt(new, next_context)
+        with self.assertRaises(CryptoError):
+            replacement.decrypt(old, self.context)
+        # Retaining an old key and ciphertext still permits old-state decryption.
+        self.assertEqual(self.provider.decrypt(old, self.context), self.message)
+
+    def test_in_memory_transaction_keeps_fixture_generation_and_payload_together(self):
+        replacement = Aead(random(Aead.KEY_SIZE))
+        next_context = b"synthetic-chamber-1/record-1/revision-2"
+        old = bytes(self.provider.encrypt(self.message, self.context))
+        new = bytes(replacement.encrypt(self.message, next_context))
+        with contextlib.closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE TABLE sample (generation INTEGER CHECK(generation > 0), payload BLOB NOT NULL)")
+            db.execute("INSERT INTO sample VALUES (1, ?)", (old,))
+            db.commit()
+            with self.assertRaises(sqlite3.IntegrityError):
+                with db:
+                    db.execute("UPDATE sample SET payload=?", (new,))
+                    db.execute("UPDATE sample SET generation=0")
+            self.assertEqual(db.execute("SELECT generation, payload FROM sample").fetchone(), (1, old))
+            with db:
+                db.execute("UPDATE sample SET generation=2, payload=?", (new,))
+            self.assertEqual(db.execute("SELECT generation, payload FROM sample").fetchone(), (2, new))
+
+    def test_in_memory_snapshot_retains_separate_chamber_ciphertexts(self):
+        other = Aead(random(Aead.KEY_SIZE))
+        other_context = b"synthetic-chamber-2/record-1/revision-1"
+        first = bytes(self.provider.encrypt(self.message, self.context))
+        second = bytes(other.encrypt(b"PUBLIC-SECOND-SYNTHETIC-FIXTURE", other_context))
+        with contextlib.closing(sqlite3.connect(":memory:")) as db, contextlib.closing(sqlite3.connect(":memory:")) as snapshot:
+            db.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY, payload BLOB NOT NULL)")
+            db.executemany("INSERT INTO sample VALUES (?, ?)", [(1, first), (2, second)])
+            db.commit()
+            db.backup(snapshot)
+            self.assertEqual(snapshot.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+            rows = snapshot.execute("SELECT id, payload FROM sample ORDER BY id").fetchall()
+            self.assertEqual(rows, [(1, first), (2, second)])
+            self.assertEqual(self.provider.decrypt(rows[0][1], self.context), self.message)
+            self.assertEqual(other.decrypt(rows[1][1], other_context), b"PUBLIC-SECOND-SYNTHETIC-FIXTURE")
+            with self.assertRaises(CryptoError):
+                self.provider.decrypt(rows[1][1], other_context)
+            with self.assertRaises(CryptoError):
+                other.decrypt(rows[0][1], self.context)
+
+
 if __name__ == "__main__":
     unittest.main()

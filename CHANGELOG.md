@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.16 |
-| Last edited | 2026-12-14T11:02:31+00:00 |
+| Internal revision | rev.17 |
+| Last edited | 2026-12-14T11:11:27+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -50,3 +50,5 @@ No release or deployment.
 - Expand synthetic storage transaction qualification with four WAL reader/snapshot tests (ten storage tests total). Document preliminary encrypted storage candidate review and admission gaps; no new dependency, runtime storage or credential access.
 
 - Add eight local authenticated-encryption qualification tests against an already installed provider, including negative authentication and disposable ciphertext persistence. No production dependency or storage backend selection.
+
+- Extend local authenticated-encryption qualification with four synthetic chamber-separation, replacement-key and in-memory transaction/snapshot tests (twelve provider tests total). No production key or storage functionality.

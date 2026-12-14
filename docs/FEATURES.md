@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.17 |
-| Last edited | 2026-12-14T11:02:31+00:00 |
+| Internal revision | rev.18 |
+| Last edited | 2026-12-14T11:11:27+00:00 |
 | External edition | Not assigned |
 
 ## Verified development evidence
@@ -60,3 +60,7 @@ Four additional synthetic tests verify reader snapshot isolation, rollback invis
 ## Authenticated encryption fixture qualification
 
 Eight local synthetic provider tests demonstrate XChaCha20-Poly1305 round-trip, wrong-key/context and modification/truncation rejection, and ciphertext-only sample BLOB reopening. Authentication is not freshness. Existing installed PyNaCl/libsodium only; no real credential store, runtime dependency or production encryption claim. See [storage qualification](STORAGE-QUALIFICATION.md).
+
+## Chamber separation fixture qualification
+
+Four additional synthetic provider tests cover distinct chamber keys, replacement key rejection, generation/payload transaction rollback and separate ciphertext snapshot readback. Twelve local provider tests total passed. No real chamber key management, rotation, storage or restore implemented.

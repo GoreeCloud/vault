@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.12 |
-| Last edited | 2026-12-14T11:02:31+00:00 |
+| Internal revision | rev.13 |
+| Last edited | 2026-12-14T11:11:27+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -72,3 +72,7 @@ The synthetic in-memory snapshot tests check transaction visibility, not secret 
 ## Installed-provider fixture boundary
 
 The local authenticated encryption tests use fixed synthetic messages and disposable randomly generated keys, not real credentials. They do not establish protected memory, durable freshness, database-wide encryption, real key custody or an authorization boundary. No application dependency or new cryptographic protocol is admitted.
+
+## Independent chamber key fixture limits
+
+Cross-key rejection and transactional consistency are tested on fixed synthetic data, with ephemeral test keys and in-memory snapshots. Old keys and ciphertext can still be used together. This does not enforce retirement, authorization, authenticated freshness, key custody or actual recovery. Keep Keyring as the provider authority.
