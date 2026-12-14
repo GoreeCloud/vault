@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.15 |
-| Last edited | 2026-12-14T10:53:37+00:00 |
+| Internal revision | rev.16 |
+| Last edited | 2026-12-14T11:02:31+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -48,3 +48,5 @@ No release or deployment.
 - Add relative synthetic reference-history consistency review (four tests, 72 Rust total) and six disposable transaction/recovery tests. No production storage, encryption, new dependency or credential operations.
 
 - Expand synthetic storage transaction qualification with four WAL reader/snapshot tests (ten storage tests total). Document preliminary encrypted storage candidate review and admission gaps; no new dependency, runtime storage or credential access.
+
+- Add eight local authenticated-encryption qualification tests against an already installed provider, including negative authentication and disposable ciphertext persistence. No production dependency or storage backend selection.

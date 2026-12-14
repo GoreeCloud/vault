@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.16 |
-| Last edited | 2026-12-14T10:53:37+00:00 |
+| Internal revision | rev.17 |
+| Last edited | 2026-12-14T11:02:31+00:00 |
 | External edition | Not assigned |
 
 ## Verified development evidence
@@ -56,3 +56,7 @@ Four new Rust tests compare independently reconstructed synthetic histories for 
 ## WAL snapshot recovery qualification
 
 Four additional synthetic tests verify reader snapshot isolation, rollback invisibility, committed WAL state capture and exclusion of uncommitted data. Ten storage tests total passed locally. Snapshot destinations are in memory; no retained backup payload or real credential data. These tests do not qualify encrypted storage, actual restore, authenticated freshness or power-loss recovery.
+
+## Authenticated encryption fixture qualification
+
+Eight local synthetic provider tests demonstrate XChaCha20-Poly1305 round-trip, wrong-key/context and modification/truncation rejection, and ciphertext-only sample BLOB reopening. Authentication is not freshness. Existing installed PyNaCl/libsodium only; no real credential store, runtime dependency or production encryption claim. See [storage qualification](STORAGE-QUALIFICATION.md).

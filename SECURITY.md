@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.11 |
-| Last edited | 2026-12-14T10:53:37+00:00 |
+| Internal revision | rev.12 |
+| Last edited | 2026-12-14T11:02:31+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -68,3 +68,7 @@ Do not treat relative continuity or database transaction success as authenticate
 ## WAL snapshot qualification limits
 
 The synthetic in-memory snapshot tests check transaction visibility, not secret protection. A consistent detached snapshot can be stale; it must not be treated as current authorization or restored into a live credential service. Production recovery requires independently qualified freshness, encryption, key custody and atomic state handoff.
+
+## Installed-provider fixture boundary
+
+The local authenticated encryption tests use fixed synthetic messages and disposable randomly generated keys, not real credentials. They do not establish protected memory, durable freshness, database-wide encryption, real key custody or an authorization boundary. No application dependency or new cryptographic protocol is admitted.
