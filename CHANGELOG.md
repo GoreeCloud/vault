@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.13 |
-| Last edited | 2026-12-14T10:42:33+00:00 |
+| Internal revision | rev.14 |
+| Last edited | 2026-12-14T10:48:30+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -44,3 +44,5 @@ No release or deployment.
 - Add bounded synthetic alias binding and retirement review; seven additional Rust tests pass (62 total). No dependency, runtime credential resolution or authorization changes.
 
 - Add typed synthetic reference checkpoints and validated reconstruction (six new Rust tests, 68 total). No serialization, cryptography, storage or runtime credential access.
+
+- Add relative synthetic reference-history consistency review (four tests, 72 Rust total) and six disposable transaction/recovery tests. No production storage, encryption, new dependency or credential operations.

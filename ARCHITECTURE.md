@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.13 |
-| Last edited | 2026-12-14T10:42:33+00:00 |
+| Internal revision | rev.14 |
+| Last edited | 2026-12-14T10:48:30+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are implemented development components; a separate local-generation qualification component exercises four generator families. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -53,3 +53,7 @@ A separate synthetic bounded registry retains immutable alias-to-target pairings
 ## Binding checkpoint handoff
 
 The isolated review registry can capture opaque typed state and reconstruct under independent bounds. This is an in-memory handoff, not durable persistence, authenticated metadata or rollback detection. Keep retirement history and actual storage admission separate.
+
+## State continuity and storage qualification
+
+The synthetic history comparison and disposable transaction harness are independent qualification components. The first detects inconsistent history relative to a supplied baseline; the second tests transaction behavior with synthetic integers. Neither admits a persistence backend. See [storage qualification](docs/STORAGE-QUALIFICATION.md).

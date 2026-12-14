@@ -32,6 +32,15 @@ pub enum BindingFinding {
     MatchesForReviewOnly,
 }
 
+/// Relative history comparison, not an authenticated freshness assertion.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ContinuityFinding {
+    MissingHistory,
+    ReassignedIdentity,
+    ReopenedRetirement,
+    ConsistentForReviewOnly,
+}
+
 struct Entry {
     target: ReviewTarget,
     retired: bool,
@@ -93,6 +102,23 @@ impl BindingReview {
             }
         }
         Ok(restored)
+    }
+
+    /// Compare independently reconstructed synthetic histories. The caller must
+    /// establish which baseline is trusted and current; this is not a grant.
+    pub fn review_continuity(&self, baseline: &Self) -> ContinuityFinding {
+        for (reference, old) in &baseline.entries {
+            let Some(new) = self.entries.get(reference) else {
+                return ContinuityFinding::MissingHistory;
+            };
+            if old.target != new.target {
+                return ContinuityFinding::ReassignedIdentity;
+            }
+            if old.retired && !new.retired {
+                return ContinuityFinding::ReopenedRetirement;
+            }
+        }
+        ContinuityFinding::ConsistentForReviewOnly
     }
 
     /// An alias can never be reassigned within this review instance. A chamber
@@ -407,6 +433,69 @@ mod tests {
         assert_eq!(
             r.bind(alias("example", "overflow"), target(1, 33)),
             Err(BindingError::CapacityExceeded)
+        );
+    }
+
+    #[test]
+    fn continuity_accepts_additions_and_retirement() {
+        let a = alias("example", "first");
+        let mut baseline = BindingReview::new(4).unwrap();
+        baseline.bind(a.clone(), target(1, 1)).unwrap();
+        let mut later = BindingReview::from_checkpoint(baseline.checkpoint(), 4).unwrap();
+        later.retire(&a).unwrap();
+        later
+            .bind(alias("example", "second"), target(1, 2))
+            .unwrap();
+        assert_eq!(
+            later.review_continuity(&baseline),
+            ContinuityFinding::ConsistentForReviewOnly
+        );
+        assert_eq!(
+            later.review_continuity(&later),
+            ContinuityFinding::ConsistentForReviewOnly
+        );
+    }
+
+    #[test]
+    fn continuity_refuses_missing_history() {
+        let mut baseline = BindingReview::new(4).unwrap();
+        let a = alias("example", "first");
+        baseline.bind(a.clone(), target(1, 1)).unwrap();
+        baseline.retire(&a).unwrap();
+        let empty = BindingReview::new(4).unwrap();
+        assert_eq!(
+            empty.review_continuity(&baseline),
+            ContinuityFinding::MissingHistory
+        );
+    }
+
+    #[test]
+    fn continuity_refuses_reassigned_identity() {
+        let a = alias("example", "first");
+        let mut baseline = BindingReview::new(4).unwrap();
+        baseline.bind(a.clone(), target(1, 1)).unwrap();
+        let mut conflicting = BindingReview::new(4).unwrap();
+        conflicting.bind(a, target(1, 2)).unwrap();
+        assert_eq!(
+            conflicting.review_continuity(&baseline),
+            ContinuityFinding::ReassignedIdentity
+        );
+    }
+
+    #[test]
+    fn continuity_detects_reopened_retirement_against_later_baseline() {
+        let a = alias("example", "first");
+        let mut current = BindingReview::new(4).unwrap();
+        current.bind(a.clone(), target(1, 1)).unwrap();
+        let earlier = BindingReview::from_checkpoint(current.checkpoint(), 4).unwrap();
+        current.retire(&a).unwrap();
+        assert_eq!(
+            earlier.review_continuity(&current),
+            ContinuityFinding::ReopenedRetirement
+        );
+        assert_eq!(
+            current.review_continuity(&earlier),
+            ContinuityFinding::ConsistentForReviewOnly
         );
     }
 }

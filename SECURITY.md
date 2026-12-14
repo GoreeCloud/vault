@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.9 |
-| Last edited | 2026-12-14T10:42:33+00:00 |
+| Internal revision | rev.10 |
+| Last edited | 2026-12-14T10:48:30+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -60,3 +60,7 @@ Never silently reassign a retired reference to another resource. The offline rev
 ## Binding reconstruction limits
 
 Reconstruction validates bounded synthetic identity consistency only. An earlier checkpoint can reconstruct an earlier state, including a binding that has since retired. Never use this fixture to infer freshness, current authorization or a complete retirement history. Production persistence requires independent authenticated freshness, atomicity and recovery controls.
+
+## Storage qualification boundary
+
+Do not treat relative continuity or database transaction success as authenticated freshness. An attacker or failure affecting both compared histories may defeat the relative check. The disposable SQLite fixture is unencrypted and must never receive private data; actual encrypted storage, key custody, platform security and recovery require separate qualification.
