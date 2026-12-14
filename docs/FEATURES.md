@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.15 |
-| Last edited | 2026-12-14T10:48:30+00:00 |
+| Internal revision | rev.16 |
+| Last edited | 2026-12-14T10:53:37+00:00 |
 | External edition | Not assigned |
 
 ## Verified development evidence
@@ -52,3 +52,7 @@ Opaque typed synthetic metadata checkpoint and bounded reconstruction preserve a
 ## Relative continuity and recovery qualification
 
 Four new Rust tests compare independently reconstructed synthetic histories for missing aliases, changed target identities and reopened retirements. Six disposable SQLite tests exercise commit/reopen, constraint rollback, close without commit, abrupt child exit before and after commit, and competing writers. No live persistence, encryption, authenticated baseline or secret access.
+
+## WAL snapshot recovery qualification
+
+Four additional synthetic tests verify reader snapshot isolation, rollback invisibility, committed WAL state capture and exclusion of uncommitted data. Ten storage tests total passed locally. Snapshot destinations are in memory; no retained backup payload or real credential data. These tests do not qualify encrypted storage, actual restore, authenticated freshness or power-loss recovery.

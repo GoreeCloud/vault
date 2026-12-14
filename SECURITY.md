@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2026-12-14T10:48:30+00:00 |
+| Internal revision | rev.11 |
+| Last edited | 2026-12-14T10:53:37+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -64,3 +64,7 @@ Reconstruction validates bounded synthetic identity consistency only. An earlier
 ## Storage qualification boundary
 
 Do not treat relative continuity or database transaction success as authenticated freshness. An attacker or failure affecting both compared histories may defeat the relative check. The disposable SQLite fixture is unencrypted and must never receive private data; actual encrypted storage, key custody, platform security and recovery require separate qualification.
+
+## WAL snapshot qualification limits
+
+The synthetic in-memory snapshot tests check transaction visibility, not secret protection. A consistent detached snapshot can be stale; it must not be treated as current authorization or restored into a live credential service. Production recovery requires independently qualified freshness, encryption, key custody and atomic state handoff.

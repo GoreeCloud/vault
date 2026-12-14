@@ -76,5 +76,68 @@ class TransactionRecoveryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 18)
         self.assertEqual(self.state(), ((2,), [(1,1)]))
 
+    def enable_wal(self):
+        with contextlib.closing(self.connect()) as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+
+    def assert_state(self, db, expected):
+        self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+        self.assertEqual(
+            (db.execute("SELECT value FROM revision").fetchone(),
+             db.execute("SELECT id, retired FROM sample ORDER BY id").fetchall()),
+            expected,
+        )
+
+    def test_wal_reader_keeps_consistent_snapshot(self):
+        self.enable_wal()
+        with contextlib.closing(self.connect()) as reader, contextlib.closing(self.connect()) as writer:
+            reader.execute("BEGIN")
+            self.assert_state(reader, ((1,), [(1, 0)]))
+            with writer:
+                writer.execute("UPDATE sample SET retired=1 WHERE id=1")
+                writer.execute("UPDATE revision SET value=2")
+            self.assert_state(reader, ((1,), [(1, 0)]))
+            reader.rollback()
+            self.assert_state(reader, ((2,), [(1, 1)]))
+
+    def test_wal_rollback_is_invisible_to_independent_reader(self):
+        self.enable_wal()
+        with contextlib.closing(self.connect()) as writer, contextlib.closing(self.connect()) as reader:
+            writer.execute("BEGIN IMMEDIATE")
+            writer.execute("UPDATE sample SET retired=1 WHERE id=1")
+            writer.execute("UPDATE revision SET value=2")
+            self.assert_state(reader, ((1,), [(1, 0)]))
+            writer.rollback()
+            self.assert_state(reader, ((1,), [(1, 0)]))
+        self.assertEqual(self.state(), ((1,), [(1, 0)]))
+
+    def test_online_snapshot_captures_committed_wal_state(self):
+        self.enable_wal()
+        with contextlib.closing(self.connect()) as writer, contextlib.closing(self.connect()) as source, contextlib.closing(sqlite3.connect(":memory:")) as snapshot:
+            # Keep the WAL state available without relying on a file copy.
+            writer.execute("PRAGMA wal_autocheckpoint=0")
+            with writer:
+                writer.execute("UPDATE sample SET retired=1 WHERE id=1")
+                writer.execute("UPDATE revision SET value=2")
+            self.assertTrue(pathlib.Path(str(self.path) + "-wal").is_file())
+            source.backup(snapshot)
+            self.assert_state(snapshot, ((2,), [(1, 1)]))
+            with writer:
+                writer.execute("INSERT INTO sample VALUES (2,0)")
+                writer.execute("UPDATE revision SET value=3")
+            self.assert_state(snapshot, ((2,), [(1, 1)]))
+            self.assert_state(source, ((3,), [(1, 1), (2, 0)]))
+
+    def test_online_snapshot_excludes_uncommitted_wal_changes(self):
+        self.enable_wal()
+        with contextlib.closing(self.connect()) as writer, contextlib.closing(self.connect()) as source, contextlib.closing(sqlite3.connect(":memory:")) as snapshot:
+            writer.execute("BEGIN IMMEDIATE")
+            writer.execute("UPDATE sample SET retired=1 WHERE id=1")
+            writer.execute("UPDATE revision SET value=2")
+            source.backup(snapshot)
+            self.assert_state(snapshot, ((1,), [(1, 0)]))
+            writer.rollback()
+            self.assert_state(source, ((1,), [(1, 0)]))
+
 if __name__ == "__main__":
     unittest.main()
