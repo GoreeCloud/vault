@@ -766,4 +766,57 @@ mod tests {
         c.records.remove(&chamber(1));
         assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
     }
+
+    #[test]
+    fn repeated_chamber_lifecycle_preserves_consistency_and_retired_ids() {
+        let mut c = Catalog::new(2, 4, 33, 66, 2);
+        let fixed = chamber(1);
+        c.add_chamber(fixed).unwrap();
+        c.add_record(fixed, record(1), RecordKind::SecureNote)
+            .unwrap();
+        c.add_record(fixed, record(2), RecordKind::Password)
+            .unwrap();
+        c.link_records(fixed, record(1), record(2)).unwrap();
+
+        for n in 2..=33 {
+            let transient = chamber(n);
+            let a = record(2 * n - 1);
+            let b = record(2 * n);
+            c.add_chamber(transient).unwrap();
+            c.add_record(transient, a, RecordKind::Totp).unwrap();
+            c.add_record(transient, b, RecordKind::Passkey).unwrap();
+            c.link_records(transient, a, b).unwrap();
+            assert_eq!(c.validate(), Ok(()));
+            assert_eq!(c.remove_record(fixed, a), Err(CatalogError::UnknownRecord));
+            assert_eq!(
+                c.remove_empty_chamber(transient),
+                Err(CatalogError::ChamberNotEmpty)
+            );
+            c.remove_record(transient, a).unwrap();
+            assert_eq!(c.linked_records(transient, b).unwrap().count(), 0);
+            c.remove_record(transient, b).unwrap();
+            c.remove_empty_chamber(transient).unwrap();
+            assert_eq!(c.add_chamber(transient), Err(CatalogError::RetiredChamber));
+            assert_eq!(
+                c.add_record(fixed, a, RecordKind::Password),
+                Err(CatalogError::RetiredRecord)
+            );
+            assert_eq!(
+                c.linked_records(fixed, record(1))
+                    .unwrap()
+                    .collect::<Vec<_>>(),
+                vec![record(2)]
+            );
+            assert_eq!(c.validate(), Ok(()));
+        }
+        assert_eq!(
+            c.add_chamber(chamber(34)),
+            Err(CatalogError::IdentityBudgetExceeded)
+        );
+        assert_eq!(
+            c.add_record(fixed, record(67), RecordKind::SecureNote),
+            Err(CatalogError::IdentityBudgetExceeded)
+        );
+        assert_eq!(c.validate(), Ok(()));
+    }
 }

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-14T08:04:18+00:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-14T08:44:52+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -26,3 +26,5 @@ No release or deployment.
 - Document the initial trust boundaries and pre-secret acceptance gates.
 
 - Add structural catalog consistency validation and five regression tests. All 28 catalog tests, formatting and Clippy passed in isolated Linux qualification. No durable storage or security guarantee is introduced.
+
+- Add a 32-cycle synthetic catalog lifecycle regression, align README with the candidate, and introduce scoped repository engineering instructions.

@@ -4,7 +4,7 @@
 
 GoreeCloud Vault is a local-first credential management product for passwords, passkeys and multifactor authentication. Its source combines selected upstream backend components and original product design.
 
-Current state: development import candidate only. This tree contains the tested TOTP engine subset, not a usable credential manager or production security product. No storage, passkeys, autofill, account integration, network service or release is provided. Do not use real credentials.
+Current state: development candidate only. This branch contains the tested TOTP engine subset and original in-memory credential metadata catalog, with bounded record and chamber lifecycle, same-chamber relationships and structural validation. It is not a usable credential manager or production security product. No credential contents, encrypted storage, passkey provider, autofill, account integration, network service or release is provided. Do not use real credentials.
 
 See [features](docs/FEATURES.md), [roadmap](docs/ROADMAP.md), [objectives](docs/OBJECTIVES.md), [imports](IMPORTS.md), [architecture](ARCHITECTURE.md) and [security](SECURITY.md).
 
