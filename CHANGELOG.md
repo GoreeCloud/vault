@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-14T07:38:02+00:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-14T07:44:04+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -16,6 +16,8 @@
 No release or deployment.
 
 ## Original catalog candidate
+
+- Prevent reuse of retired chamber and record identifiers within a catalog instance; explicit lifetime budgets bound retained IDs. Six additional lifecycle tests passed. Persistent identity continuity remains pending.
 
 - Introduce dependency-free typed credential metadata catalog with bounded cardinality, chamber-consistent operations and regression tests.
 - Extend the existing MFA qualification workflow with formatting and offline catalog unit tests. No release or deployment.

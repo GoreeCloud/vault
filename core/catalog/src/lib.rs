@@ -43,28 +43,47 @@ pub enum CatalogError {
     UnknownRecord,
     ChamberNotEmpty,
     CapacityExceeded,
+    RetiredChamber,
+    RetiredRecord,
+    IdentityBudgetExceeded,
 }
 
 /// An in-memory catalog with explicit chamber selection and bounded cardinality.
 /// Callers must separately authenticate and authorize every operation. Chamber
 /// selection is a consistency constraint, not proof of access permission.
-/// IDs are supplied by the caller; this crate does not allocate identities.
+/// IDs are supplied by the caller. Issued IDs are retained for the lifetime
+/// of this catalog, even after removal. Explicit lifetime budgets bound the
+/// retained identity sets; removal never consumes additional budget.
+/// This guarantee does not extend across catalog instances or restarts.
 pub struct Catalog {
     chambers: BTreeSet<ChamberId>,
     records: BTreeMap<ChamberId, BTreeMap<RecordId, RecordKind>>,
     ids: BTreeSet<RecordId>,
     max_chambers: usize,
     max_records: usize,
+    issued_chambers: BTreeSet<ChamberId>,
+    issued_records: BTreeSet<RecordId>,
+    max_issued_chambers: usize,
+    max_issued_records: usize,
 }
 
 impl Catalog {
-    pub fn new(max_chambers: usize, max_records: usize) -> Self {
+    pub fn new(
+        max_chambers: usize,
+        max_records: usize,
+        max_issued_chambers: usize,
+        max_issued_records: usize,
+    ) -> Self {
         Self {
             chambers: BTreeSet::new(),
             records: BTreeMap::new(),
             ids: BTreeSet::new(),
             max_chambers,
             max_records,
+            issued_chambers: BTreeSet::new(),
+            issued_records: BTreeSet::new(),
+            max_issued_chambers,
+            max_issued_records,
         }
     }
 
@@ -75,6 +94,13 @@ impl Catalog {
         if self.chambers.len() >= self.max_chambers {
             return Err(CatalogError::CapacityExceeded);
         }
+        if self.issued_chambers.contains(&chamber) {
+            return Err(CatalogError::RetiredChamber);
+        }
+        if self.issued_chambers.len() >= self.max_issued_chambers {
+            return Err(CatalogError::IdentityBudgetExceeded);
+        }
+        self.issued_chambers.insert(chamber);
         self.chambers.insert(chamber);
         self.records.insert(chamber, BTreeMap::new());
         Ok(())
@@ -96,6 +122,13 @@ impl Catalog {
         if self.ids.len() >= self.max_records {
             return Err(CatalogError::CapacityExceeded);
         }
+        if self.issued_records.contains(&id) {
+            return Err(CatalogError::RetiredRecord);
+        }
+        if self.issued_records.len() >= self.max_issued_records {
+            return Err(CatalogError::IdentityBudgetExceeded);
+        }
+        self.issued_records.insert(id);
         records.insert(id, kind);
         self.ids.insert(id);
         Ok(())
@@ -161,7 +194,7 @@ mod tests {
         RecordId::new(n).unwrap()
     }
     fn fixture() -> Catalog {
-        let mut c = Catalog::new(2, 3);
+        let mut c = Catalog::new(2, 3, 8, 16);
         c.add_chamber(chamber(1)).unwrap();
         c.add_chamber(chamber(2)).unwrap();
         c
@@ -304,12 +337,12 @@ mod tests {
 
     #[test]
     fn zero_capacity_fails_closed() {
-        let mut c = Catalog::new(0, 0);
+        let mut c = Catalog::new(0, 0, 8, 16);
         assert_eq!(
             c.add_chamber(chamber(1)),
             Err(CatalogError::CapacityExceeded)
         );
-        let mut c = Catalog::new(1, 0);
+        let mut c = Catalog::new(1, 0, 8, 16);
         c.add_chamber(chamber(1)).unwrap();
         assert_eq!(
             c.add_record(chamber(1), record(1), RecordKind::Totp),
@@ -333,5 +366,97 @@ mod tests {
             Err(CatalogError::UnknownRecord)
         );
         assert_eq!(c.record(chamber(2), record(2)), Ok(RecordKind::Passkey));
+    }
+
+    #[test]
+    fn retired_record_cannot_be_reassigned_to_either_chamber() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.remove_record(chamber(1), record(1)).unwrap();
+        for id in [chamber(1), chamber(2)] {
+            assert_eq!(
+                c.add_record(id, record(1), RecordKind::Totp),
+                Err(CatalogError::RetiredRecord)
+            );
+            assert_eq!(c.record(id, record(1)), Err(CatalogError::UnknownRecord));
+        }
+    }
+
+    #[test]
+    fn retired_chamber_cannot_be_recreated() {
+        let mut c = fixture();
+        c.remove_empty_chamber(chamber(1)).unwrap();
+        assert_eq!(c.add_chamber(chamber(1)), Err(CatalogError::RetiredChamber));
+        c.add_chamber(chamber(3)).unwrap();
+        assert_eq!(
+            c.records(chamber(1)).err(),
+            Some(CatalogError::UnknownChamber)
+        );
+    }
+
+    #[test]
+    fn lifetime_budget_bounds_chamber_churn() {
+        let mut c = Catalog::new(1, 1, 2, 2);
+        for n in 1..=2 {
+            c.add_chamber(chamber(n)).unwrap();
+            c.remove_empty_chamber(chamber(n)).unwrap();
+        }
+        assert_eq!(
+            c.add_chamber(chamber(3)),
+            Err(CatalogError::IdentityBudgetExceeded)
+        );
+    }
+
+    #[test]
+    fn lifetime_budget_bounds_record_churn_and_removal_still_works() {
+        let mut c = Catalog::new(1, 1, 1, 2);
+        c.add_chamber(chamber(1)).unwrap();
+        for n in 1..=2 {
+            c.add_record(chamber(1), record(n), RecordKind::Totp)
+                .unwrap();
+            c.remove_record(chamber(1), record(n)).unwrap();
+        }
+        assert_eq!(
+            c.add_record(chamber(1), record(3), RecordKind::Totp),
+            Err(CatalogError::IdentityBudgetExceeded)
+        );
+        c.remove_empty_chamber(chamber(1)).unwrap();
+    }
+
+    #[test]
+    fn failed_insert_does_not_consume_identity_budget() {
+        let mut c = Catalog::new(1, 1, 1, 1);
+        assert_eq!(
+            c.add_record(chamber(1), record(1), RecordKind::Totp),
+            Err(CatalogError::UnknownChamber)
+        );
+        c.add_chamber(chamber(1)).unwrap();
+        assert_eq!(
+            c.add_chamber(chamber(2)),
+            Err(CatalogError::CapacityExceeded)
+        );
+        c.add_record(chamber(1), record(1), RecordKind::Totp)
+            .unwrap();
+        assert_eq!(
+            c.add_record(chamber(1), record(2), RecordKind::Password),
+            Err(CatalogError::CapacityExceeded)
+        );
+        assert_eq!(c.record(chamber(1), record(1)), Ok(RecordKind::Totp));
+    }
+
+    #[test]
+    fn zero_lifetime_budgets_refuse_new_identities() {
+        let mut c = Catalog::new(1, 1, 0, 1);
+        assert_eq!(
+            c.add_chamber(chamber(1)),
+            Err(CatalogError::IdentityBudgetExceeded)
+        );
+        let mut c = Catalog::new(1, 1, 1, 0);
+        c.add_chamber(chamber(1)).unwrap();
+        assert_eq!(
+            c.add_record(chamber(1), record(1), RecordKind::Totp),
+            Err(CatalogError::IdentityBudgetExceeded)
+        );
     }
 }
