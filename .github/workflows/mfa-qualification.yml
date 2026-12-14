@@ -17,10 +17,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.99.1 --profile minimal
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
       - name: Verify selected notices
         working-directory: licenses/totp-dependencies
         run: sha256sum -c SHA256SUMS
       - name: Test selected MFA feature set
         working-directory: engines/mfa/totp-rs
         run: cargo +1.99.1 test --locked --lib --no-default-features --features std,zeroize -j 2
+      - name: Check catalog formatting
+        run: cargo +1.99.1 fmt --manifest-path core/catalog/Cargo.toml -- --check
+      - name: Test original metadata catalog
+        run: cargo +1.99.1 test --manifest-path core/catalog/Cargo.toml --locked --offline -j 2
+      - name: Lint original metadata catalog
+        run: cargo +1.99.1 clippy --manifest-path core/catalog/Cargo.toml --locked --offline --all-targets -- -D warnings
