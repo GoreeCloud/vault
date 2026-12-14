@@ -4,7 +4,7 @@
 
 /// Non-authorizing metadata. The reference is not a capability or network URL.
 /// The aliases are sensitive metadata; deliberately no Debug implementation.
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 pub struct CredentialReference {
     chamber: String,
     record: String,
@@ -120,6 +120,9 @@ pub fn review(request: &ReviewRequest<'_>, rules: &[ReviewRule<'_>]) -> ReviewFi
     }
     ReviewFinding::MatchesForReviewOnly
 }
+
+mod binding;
+pub use binding::{BindingError, BindingFinding, BindingReview, ReviewTarget};
 
 #[cfg(test)]
 mod tests {

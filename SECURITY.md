@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-14T10:21:59+00:00 |
+| Internal revision | rev.8 |
+| Last edited | 2026-12-14T10:31:47+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -52,3 +52,7 @@ The standalone reference component refuses invalid policies, insufficient alphab
 ## Credential reference and use-versus-reveal boundary
 
 Reference aliases are sensitive metadata, not proof of authority. The offline review model is not an authenticator or authorization engine; its caller-supplied fixture identifiers and times are not verified identity or trusted clock readings. A match grants nothing and cannot be used to execute a request. Future live operation requires independently reviewed identity, authorization, consent, destination binding, revocation, recovery, redacted auditing and protection against confused deputies. Legacy environment injection exposes values to the receiving process and is not equivalent to non-disclosure. AI and support contexts must not receive secrets.
+
+## Alias lifecycle requirements
+
+Never silently reassign a retired reference to another resource. The offline review fixture verifies bounded identity pairing and retirement in one instance. Its synthetic labels and comparisons grant nothing; it is not linked to the catalog, policy evaluator or authoritative identity. Durable identity and revocation, transactional state, stale restore detection and authorization require separate qualification.

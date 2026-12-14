@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.11 |
-| Last edited | 2026-12-14T10:21:59+00:00 |
+| Internal revision | rev.12 |
+| Last edited | 2026-12-14T10:31:47+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -40,3 +40,5 @@ No release or deployment.
 - Add a synthetic-only standard-library local generator reference covering passwords, PINs, encoded random values and digest-pinned passphrases. Fourteen tests passed; no dependency packages, bundled wordlist, CLI, native core integration or credential storage.
 
 - Add canonical reference parsing and a synthetic-only permission review model with nine additional tests (55 Rust tests passed). Document approved credential broker architecture. No runtime resolution, authorization or credential delivery.
+
+- Add bounded synthetic alias binding and retirement review; seven additional Rust tests pass (62 total). No dependency, runtime credential resolution or authorization changes.
