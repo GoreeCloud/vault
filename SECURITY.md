@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.13 |
-| Last edited | 2026-12-14T11:11:27+00:00 |
+| Internal revision | rev.14 |
+| Last edited | 2026-12-14T11:18:50+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -76,3 +76,7 @@ The local authenticated encryption tests use fixed synthetic messages and dispos
 ## Independent chamber key fixture limits
 
 Cross-key rejection and transactional consistency are tested on fixed synthetic data, with ephemeral test keys and in-memory snapshots. Old keys and ciphertext can still be used together. This does not enforce retirement, authorization, authenticated freshness, key custody or actual recovery. Keep Keyring as the provider authority.
+
+## Cross-component review limitations
+
+Structural agreement is not identity authentication, authorization, freshness or complete historical proof. Neither the catalog nor binding registry may expose review findings as a public credential lookup. Removed-record chamber association remains unverified; do not substitute the binding's own assertion for independent history.

@@ -123,7 +123,8 @@ pub fn review(request: &ReviewRequest<'_>, rules: &[ReviewRule<'_>]) -> ReviewFi
 
 mod binding;
 pub use binding::{
-    BindingCheckpoint, BindingError, BindingFinding, BindingReview, ContinuityFinding, ReviewTarget,
+    BindingCheckpoint, BindingError, BindingFinding, BindingReview, CatalogFinding,
+    ContinuityFinding, ReviewTarget,
 };
 
 #[cfg(test)]

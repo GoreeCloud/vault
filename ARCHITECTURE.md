@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.14 |
-| Last edited | 2026-12-14T10:48:30+00:00 |
+| Internal revision | rev.15 |
+| Last edited | 2026-12-14T11:18:50+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are implemented development components; a separate local-generation qualification component exercises four generator families. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -57,3 +57,7 @@ The isolated review registry can capture opaque typed state and reconstruct unde
 ## State continuity and storage qualification
 
 The synthetic history comparison and disposable transaction harness are independent qualification components. The first detects inconsistent history relative to a supplied baseline; the second tests transaction behavior with synthetic integers. Neither admits a persistence backend. See [storage qualification](docs/STORAGE-QUALIFICATION.md).
+
+## Cross-component metadata comparison
+
+The read-only catalog comparison checks the detached binding registry against catalog structure and issued identities. An active or retired alias referencing a live record must agree on chamber. A removed record with a retired alias has unverified historical pairing. No atomic shared state, persisted history or integration with Keyring is implemented.

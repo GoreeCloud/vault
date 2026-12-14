@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.18 |
-| Last edited | 2026-12-14T11:11:27+00:00 |
+| Internal revision | rev.19 |
+| Last edited | 2026-12-14T11:18:50+00:00 |
 | External edition | Not assigned |
 
 ## Verified development evidence
@@ -64,3 +64,7 @@ Eight local synthetic provider tests demonstrate XChaCha20-Poly1305 round-trip, 
 ## Chamber separation fixture qualification
 
 Four additional synthetic provider tests cover distinct chamber keys, replacement key rejection, generation/payload transaction rollback and separate ciphertext snapshot readback. Twelve local provider tests total passed. No real chamber key management, rotation, storage or restore implemented.
+
+## Detached catalog and binding comparison
+
+The synthetic registry can compare against a structurally validated catalog without returning a target. Six tests cover valid pairs, unissued identities, wrong chambers, removed active records, ambiguous removed-record history and invalid catalog state. A removed record retains its issued ID but not its original chamber in the catalog; the comparison returns an unverified finding instead of inferring that association. No runtime resolution or authorization.

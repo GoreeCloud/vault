@@ -2,7 +2,7 @@
 //! Synthetic alias lifetime review. No resolver, secret or authorization.
 
 use super::CredentialReference;
-use crate::{ChamberId, RecordId};
+use crate::{Catalog, ChamberId, RecordId};
 use std::collections::BTreeMap;
 
 /// A pair of synthetic metadata identities, not a locator or capability.
@@ -38,6 +38,17 @@ pub enum ContinuityFinding {
     MissingHistory,
     ReassignedIdentity,
     ReopenedRetirement,
+    ConsistentForReviewOnly,
+}
+
+/// Structural comparison of synthetic metadata only. No target is returned
+/// and no finding authorizes a credential operation or establishes freshness.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CatalogFinding {
+    InvalidCatalog,
+    MissingIssuedIdentity,
+    InconsistentTarget,
+    HistoricalPairUnverified,
     ConsistentForReviewOnly,
 }
 
@@ -119,6 +130,36 @@ impl BindingReview {
             }
         }
         ContinuityFinding::ConsistentForReviewOnly
+    }
+
+    /// Compare this detached registry with a synthetic catalog. A removed
+    /// record's historical chamber pairing is not retained by the catalog;
+    /// report that gap rather than infer it from two issued IDs.
+    pub fn review_catalog(&self, catalog: &Catalog) -> CatalogFinding {
+        if catalog.validate().is_err() {
+            return CatalogFinding::InvalidCatalog;
+        }
+        let mut historical_pair_unverified = false;
+        for entry in self.entries.values() {
+            let target = entry.target;
+            if !catalog.issued_chambers.contains(&target.chamber)
+                || !catalog.issued_records.contains(&target.record)
+            {
+                return CatalogFinding::MissingIssuedIdentity;
+            }
+            if catalog.record(target.chamber, target.record).is_ok() {
+                continue;
+            }
+            if !entry.retired || catalog.ids.contains(&target.record) {
+                return CatalogFinding::InconsistentTarget;
+            }
+            historical_pair_unverified = true;
+        }
+        if historical_pair_unverified {
+            CatalogFinding::HistoricalPairUnverified
+        } else {
+            CatalogFinding::ConsistentForReviewOnly
+        }
     }
 
     /// An alias can never be reassigned within this review instance. A chamber
@@ -497,5 +538,93 @@ mod tests {
             current.review_continuity(&earlier),
             ContinuityFinding::ConsistentForReviewOnly
         );
+    }
+
+    fn catalog_fixture() -> Catalog {
+        let mut c = Catalog::new(4, 8, 8, 16, 8);
+        c.add_chamber(target(1, 1).chamber).unwrap();
+        c.add_chamber(target(2, 2).chamber).unwrap();
+        c.add_record(
+            target(1, 1).chamber,
+            target(1, 1).record,
+            crate::RecordKind::Password,
+        )
+        .unwrap();
+        c
+    }
+
+    #[test]
+    fn catalog_review_matches_live_synthetic_pair() {
+        let c = catalog_fixture();
+        let mut r = BindingReview::new(4).unwrap();
+        let a = alias("example", "first");
+        r.bind(a.clone(), target(1, 1)).unwrap();
+        assert_eq!(
+            r.review_catalog(&c),
+            CatalogFinding::ConsistentForReviewOnly
+        );
+        r.retire(&a).unwrap();
+        assert_eq!(
+            r.review_catalog(&c),
+            CatalogFinding::ConsistentForReviewOnly
+        );
+    }
+
+    #[test]
+    fn catalog_review_refuses_unissued_identity() {
+        let c = catalog_fixture();
+        let mut r = BindingReview::new(4).unwrap();
+        r.bind(alias("example", "first"), target(1, 9)).unwrap();
+        assert_eq!(r.review_catalog(&c), CatalogFinding::MissingIssuedIdentity);
+    }
+
+    #[test]
+    fn catalog_review_refuses_wrong_chamber_even_if_alias_retired() {
+        let c = catalog_fixture();
+        let mut r = BindingReview::new(4).unwrap();
+        let a = alias("other", "first");
+        r.bind(a.clone(), target(2, 1)).unwrap();
+        assert_eq!(r.review_catalog(&c), CatalogFinding::InconsistentTarget);
+        r.retire(&a).unwrap();
+        assert_eq!(r.review_catalog(&c), CatalogFinding::InconsistentTarget);
+    }
+
+    #[test]
+    fn catalog_review_detects_record_removed_before_alias_retirement() {
+        let mut c = catalog_fixture();
+        let mut r = BindingReview::new(4).unwrap();
+        let a = alias("example", "first");
+        r.bind(a.clone(), target(1, 1)).unwrap();
+        c.remove_record(target(1, 1).chamber, target(1, 1).record)
+            .unwrap();
+        assert_eq!(r.review_catalog(&c), CatalogFinding::InconsistentTarget);
+        r.retire(&a).unwrap();
+        assert_eq!(
+            r.review_catalog(&c),
+            CatalogFinding::HistoricalPairUnverified
+        );
+    }
+
+    #[test]
+    fn catalog_review_does_not_infer_removed_record_owner() {
+        let mut c = catalog_fixture();
+        let mut r = BindingReview::new(4).unwrap();
+        let a = alias("other", "first");
+        c.remove_record(target(1, 1).chamber, target(1, 1).record)
+            .unwrap();
+        r.bind(a.clone(), target(2, 1)).unwrap();
+        r.retire(&a).unwrap();
+        assert_eq!(
+            r.review_catalog(&c),
+            CatalogFinding::HistoricalPairUnverified
+        );
+    }
+
+    #[test]
+    fn catalog_review_reports_invalid_catalog() {
+        let mut c = catalog_fixture();
+        let r = BindingReview::new(4).unwrap();
+        c.issued_records.clear();
+        assert_eq!(r.review_catalog(&c), CatalogFinding::InvalidCatalog);
     }
 }

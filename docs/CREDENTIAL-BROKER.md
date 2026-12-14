@@ -42,3 +42,7 @@ A detached checkpoint can contain stale state; this is deliberately demonstrated
 ## Relative history consistency
 
 The offline registry compares a proposed synthetic history with an independently supplied baseline. It rejects missing earlier aliases, changed target identities and reopening a retirement. New identities and retirement of active aliases are consistent for review. This comparison cannot establish which baseline is current or authenticated, cannot detect loss shared by both snapshots, and grants nothing. Four new tests passed. See [storage qualification](STORAGE-QUALIFICATION.md) for the separate transactional evidence.
+
+## Catalog consistency review
+
+A detached synthetic binding registry now compares its metadata against the catalog. Existing issued-ID sets do not prove the historical chamber of a removed record. The review distinguishes inconsistent active targets from unverified retired history; it never supplies a target, permission, proof of complete history or freshness. Before durable integration, require retained chamber association and atomic lifecycle updates.

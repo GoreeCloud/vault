@@ -48,3 +48,17 @@ The provider test is deliberately separate from mandatory dependency-free hosted
 Four additional local tests extend the existing PyNaCl fixture: independent random test keys reject other-chamber ciphertext; a replacement key and context reject the previous ciphertext and vice versa; a deliberately invalid generation update rolls back the accompanying ciphertext change in an in-memory SQLite transaction; and an in-memory snapshot preserves two separate synthetic chamber ciphertexts without changing their key/context associations. All twelve provider tests pass. These are direct fixture assertions, not an operational rotation, recovery, chamber key manager or credential store. The prior key can still decrypt its prior ciphertext; real retirement, protected memory, freshness, key custody and durable recovery remain unverified.
 
 Keyring owns provider-backed key custody and lifecycle. Its public [main README](https://github.com/GoreeCloud/keyring/blob/main/README.md) describes a planning baseline; its [draft PR #1](https://github.com/GoreeCloud/keyring/pull/1) is separate development work, not an admitted production dependency. Before integration, agree a reviewed provider contract for key handles, chamber isolation, supported operations, failure and revocation behavior, and recovery; independently qualify supported platforms and negative tests. Do not implement a competing key authority. Identity and all six applicable MIPS remain unqualified. No new packages, cryptographic formats or runtime interfaces are introduced.
+
+## Keyring integration acceptance — proposed, not admitted
+
+Reviewed [Keyring draft PR #1](https://github.com/GoreeCloud/keyring/pull/1), exact head ecdfb30a2f0a56f4addde55be1fc7d4f63d7fe87, baseline CI run 48521626891 successful. Its exact README explicitly describes a synthetic development boundary. No production contract or supported hardware is established. Do not equate Vault's local encryption fixture with a Keyring implementation.
+
+| Contract area | Required independent evidence |
+| --- | --- |
+| Ownership | Vault owns credential records and references; Keyring owns protected key custody and lifecycle. Identity owns authenticated principals and authorization. |
+| Chamber association | Verify a stable record-to-chamber history, including retired records, before accepting restored metadata. A matching issued-ID pair alone is insufficient. |
+| Provider compatibility | Review version, capabilities, supported platform, isolation and documented lifecycle semantics. Refuse unqualified or unavailable providers; no implicit downgrade. |
+| Recovery | Verify consistent committed state, independently established freshness, explicit consent and recovery authority. Interrupted or inconsistent state must remain unaccepted. |
+| Privacy and review | No raw keys or credentials in cross-component diagnostics, AI or support; independent security review and all applicable platform integration evidence required. |
+
+The new detached catalog comparison is a Vault-only structural prerequisite. It is not a provider interface, key-management service or security admission. The historical record-to-chamber retention gap and independent durable custody remain open.

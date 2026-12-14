@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.17 |
-| Last edited | 2026-12-14T11:11:27+00:00 |
+| Internal revision | rev.18 |
+| Last edited | 2026-12-14T11:18:50+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -52,3 +52,5 @@ No release or deployment.
 - Add eight local authenticated-encryption qualification tests against an already installed provider, including negative authentication and disposable ciphertext persistence. No production dependency or storage backend selection.
 
 - Extend local authenticated-encryption qualification with four synthetic chamber-separation, replacement-key and in-memory transaction/snapshot tests (twelve provider tests total). No production key or storage functionality.
+
+- Add detached catalog/reference structural comparison with six Rust tests (78 total); identify unverified historical chamber ownership rather than infer it. Document proposed Keyring integration acceptance boundaries. No runtime integration or new dependency.
