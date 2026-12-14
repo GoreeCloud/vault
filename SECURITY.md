@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-14T09:58:01+00:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-14T10:03:29+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -44,3 +44,7 @@ Counts and record-kind distributions can reveal sensitive information even witho
 ## Extended credential and generation requirements (not implemented)
 
 Private keys, access tokens, OAuth refresh tokens and MFA material are secret-bearing payloads; even their metadata may be sensitive. Before accepting them, qualify encrypted storage, explicit unlock, chamber scope, redacted output, narrowly scoped use, recovery and rotation. Never infer provider validity from local generation. External issuance, registration, rotation and revocation require explicit authorization and independent provider readback. Nonexportable keys must remain provider-backed. Generators must fail closed on unavailable entropy, unsupported policy or cryptographic provider failure; no predictable fallback or secret telemetry.
+
+## Generator qualification limitations
+
+The standalone reference component refuses invalid policies, insufficient alphabets, invalid wordlist structure or digest, unsupported encodings, entropy errors and exhausted sampling budgets. A redacted display wrapper rejects implicit pickle serialization; explicit reveal exists for synthetic qualification only. Python strings and byte buffers are not guaranteed to be wiped, and the wrapper is not an access-control or secure-memory boundary. A wordlist digest checks byte identity, not provenance, rights or suitability. Short PINs require independent attempt limits. No generated value may be enrolled or stored until the production secret lifecycle is qualified.

@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.9 |
-| Last edited | 2026-12-14T09:58:01+00:00 |
+| Internal revision | rev.10 |
+| Last edited | 2026-12-14T10:03:29+00:00 |
 | External edition | Not assigned |
 
-The imported MFA engine and original in-memory metadata catalog are the implemented development components. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
+The imported MFA engine and original in-memory metadata catalog are implemented development components; a separate local-generation qualification component exercises four generator families. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
 
 All six ecosystem integration contracts require independent validation: UI, Mesh, Identity, Open Sync, Wardveil and GoreeShield. Account authentication is not vault decryption authorization. The upstream MFA engine is not exposed directly to UI, telemetry or external APIs.
 
@@ -37,3 +37,7 @@ The catalog computes a point-in-time count for each of the 24 supported record k
 ## Credential families and generator boundaries
 
 The metadata catalog labels 24 record kinds without storing values. Its internal count indices are not a persistent schema or wire format. A future typed payload layer must validate each family independently, and must distinguish import, locally generated secrets, provider-issued credentials and nonexportable key handles. Local generation should use reviewed randomness and cryptographic providers; no custom cryptography. Keyring retains responsibility for provider-backed key operations and system trust. See [generator requirements](docs/GENERATORS.md).
+
+## Local generator qualification boundary
+
+The standalone Python reference component under qualification/generation uses standard-library secrets for local sampling, bounded rejection for password character-class coverage, fixed numeric PIN limits, random byte encoding, and independently sampled words from a caller-supplied digest-pinned list. It is not part of the Rust core or an exposed service. It has no file, network, provider, clipboard or persistence interface. It does not replace the pending reviewed imported generator. Native backend selection, dependency admission, protected memory and authorization remain future work.

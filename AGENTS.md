@@ -18,6 +18,7 @@ From the repository root with reviewed Rust 1.99.1 and a prepared dependency cac
 cargo +1.99.1 fmt --manifest-path core/catalog/Cargo.toml -- --check
 cargo +1.99.1 test --manifest-path core/catalog/Cargo.toml --locked --offline -j 2
 cargo +1.99.1 clippy --manifest-path core/catalog/Cargo.toml --locked --offline --all-targets -- -D warnings
+python3 -I -B -m unittest discover -s qualification/generation -p test_local_generator.py
 (cd licenses/totp-dependencies && sha256sum -c SHA256SUMS)
 (cd engines/mfa/totp-rs && cargo +1.99.1 test --locked --offline --lib --no-default-features --features std,zeroize -j 2)
 ```

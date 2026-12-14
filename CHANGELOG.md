@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.9 |
-| Last edited | 2026-12-14T09:58:01+00:00 |
+| Internal revision | rev.10 |
+| Last edited | 2026-12-14T10:03:29+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -36,3 +36,5 @@ No release or deployment.
 - Add chamber-local point-in-time record-kind counts and total, with fixed additional memory. Four new synthetic regression tests passed (43 total). No dependency or storage changes.
 
 - Expand the metadata catalog from six to 24 distinct credential kinds, including SSH and API keys; extend summary coverage and checkpoint/lifecycle regressions (46 tests passed). Document planned generator families and their trust boundaries. No new dependencies or secret payload handling.
+
+- Add a synthetic-only standard-library local generator reference covering passwords, PINs, encoded random values and digest-pinned passphrases. Fourteen tests passed; no dependency packages, bundled wordlist, CLI, native core integration or credential storage.

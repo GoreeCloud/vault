@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2026-12-14T09:58:01+00:00 |
+| Internal revision | rev.11 |
+| Last edited | 2026-12-14T10:03:29+00:00 |
 | External edition | Not assigned |
 
 ## Verified development evidence
@@ -33,6 +33,6 @@ Chamber summaries provide point-in-time totals and per-kind record counts for an
 
 The catalog now distinguishes 24 types: password, passkey, TOTP, HOTP, recovery code, secure note, username, PIN, SSH key, API key, access token, OAuth credential, webhook secret, database credential, VPN credential, service account, signing key, encryption key, certificate, recovery key, identity document, payment record, software license and custom record. Each retains the same chamber-local lifecycle, lookup and summary rules. All 24 types survive typed checkpoint reconstruction. Three new tests and expanded coverage of the existing all-kinds summary passed (46 total). No record payloads, provider access, key operations or persistent format are implemented.
 
-## Planned generator suite
+## Generator qualification and remaining requirements
 
-See [generator requirements](GENERATORS.md) for local password, passphrase, PIN, username, random secret/token, MFA seed, recovery-code and cryptographic key workflows; service-issued credentials must be provisioned through the issuing authority. These are requirements, not implemented capabilities.
+See [generator requirements](GENERATORS.md) for local password, passphrase, PIN, username, random secret/token, MFA seed, recovery-code and cryptographic key workflows; service-issued credentials must be provisioned through the issuing authority. A standalone qualification component now exercises password, PIN, random secret and pinned-wordlist passphrase generation using Python standard-library cryptographic randomness. Fourteen synthetic tests passed on Python 3.12.3. No real credentials or production dictionary, CLI, encrypted store, native integration or remote issuance is provided.

@@ -1,6 +1,6 @@
 # Vault Generators — product requirements
 
-Status: planned. No runtime generator, key provisioning or secret storage is delivered by this metadata change.
+Status: four families implemented in a standalone synthetic qualification component; production runtime, native integration, key provisioning and secret storage remain unimplemented.
 
 ## Generator families
 
@@ -26,3 +26,18 @@ Status: planned. No runtime generator, key provisioning or secret storage is del
 - No background provider registration, remote authorization changes or automatic credential rotation. Require separately authorized provider interactions, confirmation, exact readback and recovery.
 - Test policy boundaries, impossible requests, entropy/provider failure, interoperability, cancellation, redacted diagnostics, storage and recovery using disposable synthetic data. Independently verify dependencies and licenses.
 - All applicable UI, Mesh, Identity, Open Sync, Wardveil and GoreeShield integrations require qualification. No Anchor eligibility is established.
+
+## Local reference component
+
+Path: qualification/generation/local_generator.py. Python 3.12.3 local qualification; no third-party Python packages or production wordlist. The component is original reference code using Python standard-library cryptographic randomness, not an admission of the separate imported generator candidate.
+
+| Workflow | Qualification scope |
+| --- | --- |
+| Password | 12–256 characters; class selection, exclusions, class coverage; 128-attempt refusal bound |
+| PIN | 4–12 digits, leading zeros retained; default 6 |
+| Random secret | 16–64 random bytes; hexadecimal or unpadded base64url; default 32 bytes |
+| Passphrase | 4–12 independently sampled words; 2,048–8,192 unique lowercase ASCII words; exact caller-pinned SHA-256; no bundled list |
+
+Password selection uses uniform samples from the allowed alphabet conditioned on class coverage; bounded rejection can refuse valid but restrictive policies. PINs are not standalone high-entropy credentials. A matching list digest is not a rights, provenance or strength assertion. Test wordlists are synthetic and not suitable for real credentials. No secret output is logged by the component. Its redacted wrapper is not secure memory, and the explicit test reveal does not enforce authorization.
+
+Qualification: python3 -I -B -m unittest discover -s qualification/generation -p test_local_generator.py (14 local tests passed). Native implementation, independent review, production entropy and memory lifecycle qualification, real wordlist admission and remaining generator families are pending.
