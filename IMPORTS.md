@@ -1,0 +1,11 @@
+# Import register
+
+## TOTP-rs
+
+Source: https://github.com/constantoine/totp-rs
+
+Release: v6.0.0; commit: 5a4851bd849b970d0731d59e95dd5c271c6529b8. Upstream license: MIT, retained verbatim. Selected source: src, Cargo.toml, LICENSE, README.md, CHANGELOG.md, MIGRATION.md. Excluded: upstream hosted workflows and examples. Sole manifest modification removes five example declarations; all other parsed manifest settings match. Cargo.lock is generated for the selected source. See provenance/ for the original source digest manifest and patch.
+
+Qualification command (run from engine directory with reviewed dependency cache and isolated environment): `cargo +1.99.1 test --locked --offline --lib --no-default-features --features std,zeroize -j 2`. The independently saved test log reported 56 passed, 0 failed; log SHA-256 b34c9276aa1d868f21f154d93865dfc332a182b64755b1c7f2983922a7ff5ba0. Cargo.lock SHA-256 c574dab78f73b79f2236dbb1320a04db9b05b5078624b212ea1489752ee4bf12. Full lockfile includes optional/dev dependencies not admitted for production. Selected Linux normal/build graph: 20 distinct registry dependencies; 43 preserved notice files in licenses/totp-dependencies. Preserve Unicode-3.0 additional terms. Final distribution scope review remains required.
+
+No Passkey-rs or Bitwarden source is included in this baseline.

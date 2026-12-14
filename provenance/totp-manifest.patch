@@ -1,0 +1,30 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -53,27 +53,5 @@
+   "base64",
+ ], optional = true, default-features = false }
+ 
+-[[example]]
+-name = "steam"
+-required-features = ["steam", "std"]
+-
+-[[example]]
+-name = "gen_secret"
+-required-features = ["gen_secret", "std"]
+-
+-[[example]]
+-name = "ttl"
+-required-features = ["std"]
+-
+-[[example]]
+-name = "qr_code"
+-required-features = ["qr"]
+-
+-[[example]]
+-name = "no_alloc"
+-required-features = []
+-
+-# serde_test pulls in serde/std, which leaks into no_std example builds via
+-# feature unification. Exclude it from bare-metal targets (target_os = "none").
+ [target.'cfg(not(target_os = "none"))'.dev-dependencies]
+ serde_test = "1.0.177"
