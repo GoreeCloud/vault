@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-14T07:49:47+00:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-14T08:04:18+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -28,3 +28,7 @@ Assets: credential contents, MFA seeds, private passkey material, recovery keys,
 | Dependencies and release | Pin selected graph, inspect licenses and advisories, verify exact revision tests and artifact provenance, and obtain required security review before distribution. |
 
 The current catalog is metadata-only and is not an authorization boundary. UI, Mesh, Identity, Open Sync, Wardveil and GoreeShield contracts remain unverified. No real credentials may enter this development component.
+
+## Storage handoff requirements (design)
+
+Structural consistency validation is available in the catalog candidate. It must not be used as evidence of origin, authorization, freshness or completeness of retired identity history. A future persistence boundary must authenticate records and metadata using reviewed libraries, limit decoding before allocation, commit state and identity history atomically, preserve the previous valid state on failure, and test restart, interrupted writes, restoration, malformed input and rollback handling. A recovered snapshot must not grant an unlocked session or silently overwrite a newer state. No file serializer or cryptographic storage is admitted by this change.

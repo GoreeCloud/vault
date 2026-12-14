@@ -50,6 +50,7 @@ pub enum CatalogError {
     DuplicateLink,
     UnknownLink,
     LinkCapacityExceeded,
+    InconsistentState,
 }
 
 /// An in-memory catalog with explicit chamber selection and bounded cardinality.
@@ -94,6 +95,45 @@ impl Catalog {
             links: BTreeSet::new(),
             max_links,
         }
+    }
+
+    /// Validate internal metadata consistency before future persistence handoff.
+    /// This checks structure only, not trust, access, authenticity or freshness.
+    pub fn validate(&self) -> Result<(), CatalogError> {
+        let invalid = CatalogError::InconsistentState;
+        if self.chambers.len() > self.max_chambers
+            || self.ids.len() > self.max_records
+            || self.issued_chambers.len() > self.max_issued_chambers
+            || self.issued_records.len() > self.max_issued_records
+            || self.links.len() > self.max_links
+            || self.chambers.len() != self.records.len()
+            || !self.chambers.is_subset(&self.issued_chambers)
+            || !self.ids.is_subset(&self.issued_records)
+        {
+            return Err(invalid);
+        }
+
+        let mut observed = BTreeSet::new();
+        for (chamber, records) in &self.records {
+            if !self.chambers.contains(chamber) {
+                return Err(invalid);
+            }
+            for id in records.keys() {
+                if !self.ids.contains(id) || !observed.insert(*id) {
+                    return Err(invalid);
+                }
+            }
+        }
+        if observed != self.ids {
+            return Err(invalid);
+        }
+
+        for &(chamber, first, second) in &self.links {
+            if first >= second || self.link_key(chamber, first, second).is_err() {
+                return Err(invalid);
+            }
+        }
+        Ok(())
     }
 
     pub fn add_chamber(&mut self, chamber: ChamberId) -> Result<(), CatalogError> {
@@ -656,5 +696,74 @@ mod tests {
         c.add_chamber(chamber(2)).unwrap();
         c.add_record(chamber(2), record(2), RecordKind::SecureNote)
             .unwrap();
+    }
+
+    #[test]
+    fn validator_accepts_valid_lifecycle_and_relationships() {
+        let mut c = fixture();
+        assert_eq!(c.validate(), Ok(()));
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.add_record(chamber(1), record(2), RecordKind::SecureNote)
+            .unwrap();
+        c.link_records(chamber(1), record(1), record(2)).unwrap();
+        assert_eq!(c.validate(), Ok(()));
+        c.remove_record(chamber(1), record(1)).unwrap();
+        c.remove_record(chamber(1), record(2)).unwrap();
+        c.remove_empty_chamber(chamber(1)).unwrap();
+        assert_eq!(c.validate(), Ok(()));
+    }
+
+    #[test]
+    fn validator_rejects_missing_issued_history() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.issued_records.clear();
+        assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
+        let mut c = fixture();
+        c.issued_chambers.clear();
+        assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
+    }
+
+    #[test]
+    fn validator_rejects_orphan_or_duplicate_record_index() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.records.get_mut(&chamber(1)).unwrap().clear();
+        assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.records
+            .get_mut(&chamber(2))
+            .unwrap()
+            .insert(record(1), RecordKind::Totp);
+        assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
+    }
+
+    #[test]
+    fn validator_rejects_invalid_relationships() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.add_record(chamber(2), record(2), RecordKind::Totp)
+            .unwrap();
+        c.links.insert((chamber(1), record(1), record(2)));
+        assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
+        c.links.clear();
+        c.links.insert((chamber(1), record(1), record(1)));
+        assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
+    }
+
+    #[test]
+    fn validator_rejects_capacity_and_chamber_index_inconsistency() {
+        let mut c = fixture();
+        c.max_chambers = 0;
+        assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
+        let mut c = fixture();
+        c.records.remove(&chamber(1));
+        assert_eq!(c.validate(), Err(CatalogError::InconsistentState));
     }
 }

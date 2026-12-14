@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-14T07:49:47+00:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-14T08:04:18+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -24,3 +24,5 @@ No release or deployment.
 
 - Add bounded same-chamber metadata relationships for Credential Nexus; remove incident links on record deletion. Five additional regression tests passed, including capacity-rejection identity consistency.
 - Document the initial trust boundaries and pre-secret acceptance gates.
+
+- Add structural catalog consistency validation and five regression tests. All 28 catalog tests, formatting and Clippy passed in isolated Linux qualification. No durable storage or security guarantee is introduced.
