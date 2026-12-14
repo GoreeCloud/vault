@@ -35,6 +35,35 @@ pub enum RecordKind {
     SecureNote,
 }
 
+impl RecordKind {
+    fn count_index(self) -> usize {
+        match self {
+            Self::Password => 0,
+            Self::Passkey => 1,
+            Self::Totp => 2,
+            Self::Hotp => 3,
+            Self::RecoveryCode => 4,
+            Self::SecureNote => 5,
+        }
+    }
+}
+
+/// Point-in-time counts for one chamber. These counts are sensitive metadata.
+/// They grant no access and must not be exposed without separate authorization.
+pub struct ChamberSummary {
+    counts: [usize; 6],
+}
+
+impl ChamberSummary {
+    pub fn count(&self, kind: RecordKind) -> usize {
+        self.counts[kind.count_index()]
+    }
+
+    pub fn total(&self) -> usize {
+        self.counts.iter().sum()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CatalogError {
     DuplicateChamber,
@@ -307,6 +336,21 @@ impl Catalog {
             .map(|(&id, &kind)| (id, kind)))
     }
 
+    /// Count record kinds in an explicitly selected chamber in one pass.
+    /// Work is bounded by active records in that chamber; extra storage is fixed.
+    /// The returned summary is not updated by later catalog mutations.
+    pub fn chamber_summary(&self, chamber: ChamberId) -> Result<ChamberSummary, CatalogError> {
+        let records = self
+            .records
+            .get(&chamber)
+            .ok_or(CatalogError::UnknownChamber)?;
+        let mut counts = [0; 6];
+        for kind in records.values() {
+            counts[kind.count_index()] += 1;
+        }
+        Ok(ChamberSummary { counts })
+    }
+
     /// Maximum number of metadata entries in a single bounded page.
     pub const MAX_PAGE_SIZE: usize = 256;
 
@@ -448,6 +492,97 @@ mod tests {
         c.add_chamber(chamber(1)).unwrap();
         c.add_chamber(chamber(2)).unwrap();
         c
+    }
+
+    #[test]
+    fn chamber_summary_counts_all_kinds_and_excludes_other_chambers() {
+        let mut c = Catalog::new(2, 12, 2, 12, 0);
+        c.add_chamber(chamber(1)).unwrap();
+        c.add_chamber(chamber(2)).unwrap();
+        let kinds = [
+            RecordKind::Password,
+            RecordKind::Passkey,
+            RecordKind::Totp,
+            RecordKind::Hotp,
+            RecordKind::RecoveryCode,
+            RecordKind::SecureNote,
+        ];
+        for (i, kind) in kinds.into_iter().enumerate() {
+            c.add_record(chamber(1), record(i as u64 + 1), kind)
+                .unwrap();
+        }
+        c.add_record(chamber(1), record(7), RecordKind::Password)
+            .unwrap();
+        c.add_record(chamber(2), record(8), RecordKind::Passkey)
+            .unwrap();
+        let first = c.chamber_summary(chamber(1)).unwrap();
+        assert_eq!(first.total(), 7);
+        for kind in kinds {
+            assert_eq!(
+                first.count(kind),
+                if kind == RecordKind::Password { 2 } else { 1 }
+            );
+        }
+        let second = c.chamber_summary(chamber(2)).unwrap();
+        assert_eq!(second.total(), 1);
+        assert_eq!(second.count(RecordKind::Passkey), 1);
+        assert_eq!(second.count(RecordKind::Password), 0);
+    }
+
+    #[test]
+    fn chamber_summary_reflects_removal_and_keeps_previous_snapshot() {
+        let mut c = fixture();
+        let empty = c.chamber_summary(chamber(1)).unwrap();
+        assert_eq!(empty.total(), 0);
+        c.add_record(chamber(1), record(1), RecordKind::Totp)
+            .unwrap();
+        let before = c.chamber_summary(chamber(1)).unwrap();
+        c.remove_record(chamber(1), record(1)).unwrap();
+        assert_eq!(before.total(), 1);
+        assert_eq!(before.count(RecordKind::Totp), 1);
+        let after = c.chamber_summary(chamber(1)).unwrap();
+        assert_eq!(after.total(), 0);
+        assert_eq!(after.count(RecordKind::Totp), 0);
+    }
+
+    #[test]
+    fn chamber_summary_rejects_unknown_and_retired_chambers() {
+        let mut c = fixture();
+        assert!(matches!(
+            c.chamber_summary(chamber(3)),
+            Err(CatalogError::UnknownChamber)
+        ));
+        c.remove_empty_chamber(chamber(1)).unwrap();
+        assert!(matches!(
+            c.chamber_summary(chamber(1)),
+            Err(CatalogError::UnknownChamber)
+        ));
+        assert_eq!(c.chamber_summary(chamber(2)).unwrap().total(), 0);
+    }
+
+    #[test]
+    fn chamber_summary_is_reconstructed_from_checkpoint() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::SecureNote)
+            .unwrap();
+        c.add_record(chamber(2), record(2), RecordKind::Password)
+            .unwrap();
+        c.remove_record(chamber(2), record(2)).unwrap();
+        let restored = Catalog::from_checkpoint(
+            c.checkpoint().unwrap(),
+            CatalogLimits {
+                chambers: 2,
+                records: 3,
+                issued_chambers: 8,
+                issued_records: 16,
+                links: 8,
+            },
+        )
+        .unwrap();
+        let summary = restored.chamber_summary(chamber(1)).unwrap();
+        assert_eq!(summary.total(), 1);
+        assert_eq!(summary.count(RecordKind::SecureNote), 1);
+        assert_eq!(restored.chamber_summary(chamber(2)).unwrap().total(), 0);
     }
 
     #[test]

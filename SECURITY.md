@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-14T09:24:47+00:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-14T09:48:51+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -36,3 +36,7 @@ Structural consistency validation is available in the catalog candidate. It must
 ## In-memory checkpoint boundary
 
 The typed checkpoint and reconstruction candidate checks metadata structure and caller-selected capacity bounds only. No credential contents, byte parser, persistence, cryptography, session or authorization data is included. Checkpoints contain sensitive metadata and may duplicate the source in memory. Never treat them as proof of freshness, complete historical identity issuance or authority to restore. An authenticated persistent format, anti-rollback policy, bounded decoding, atomic writes and explicit restoration authorization remain required before real use.
+
+## Summary disclosure
+
+Counts and record-kind distributions can reveal sensitive information even without identifiers or secret values. Chamber summaries must remain internal until the caller is independently authorized for the relevant disclosure. A summary is point-in-time metadata and does not establish authorization, freshness, or a consistent cross-chamber snapshot.

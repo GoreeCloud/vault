@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-14T09:24:47+00:00 |
+| Internal revision | rev.8 |
+| Last edited | 2026-12-14T09:48:51+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are the implemented development components. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -29,3 +29,7 @@ The catalog supports ascending record-ID pages (1–256 entries) using an exclus
 ## Typed in-memory reconstruction
 
 The opaque checkpoint holds only typed metadata, issued identity sets and canonical links. Capture validates the source and copies bounded collections. Reconstruction consumes the checkpoint, checks caller-supplied limits before rebuilding, refuses duplicate or orphan records and links, and validates the resulting indexes. The source catalog is unchanged; failed reconstruction yields no partial catalog. Checkpoints are sensitive metadata, not a file format, authenticated backup or stable state across concurrent mutation. They have no Debug or Clone implementation. Stale checkpoints and missing retired history cannot be authenticated or detected by structural checks alone. Durable state and authorization remain separate future boundaries.
+
+## Chamber summary
+
+The catalog computes a point-in-time count for each of the six record kinds in one selected chamber, using one scan and six counters. Unknown and retired chambers are rejected. The summary is a detached value, not a live view, and does not include IDs or contents. Authorization and disclosure policy remain outside the catalog; summaries are sensitive metadata. No persistent index, dependency, or network API is introduced.
