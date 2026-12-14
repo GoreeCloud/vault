@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-14T08:44:52+00:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-14T09:19:39+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -28,3 +28,5 @@ No release or deployment.
 - Add structural catalog consistency validation and five regression tests. All 28 catalog tests, formatting and Clippy passed in isolated Linux qualification. No durable storage or security guarantee is introduced.
 
 - Add a 32-cycle synthetic catalog lifecycle regression, align README with the candidate, and introduce scoped repository engineering instructions.
+
+- Add bounded chamber-local record pagination and restrict Nexus lookup traversal to the selected chamber. Four additional catalog tests passed; no dependencies added.

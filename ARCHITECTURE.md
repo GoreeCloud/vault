@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-14T08:04:18+00:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-14T09:19:39+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are the implemented development components. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -21,3 +21,7 @@ The catalog stores a bounded set of undirected links between two existing record
 ## Catalog consistency validation
 
 The dependency-free catalog exposes an explicit structural validator for future persistence handoffs. It checks active and lifetime capacity bounds, agreement between chamber and record indexes, active membership in issued-identity sets, record uniqueness and canonical same-chamber relationship endpoints. It uses a temporary set bounded by active record capacity for valid catalogs. Five new synthetic regression cases cover valid lifecycle transitions and malformed internal state. This is not a serialized format, storage implementation, proof of a complete retired-ID history, authenticity check, rollback detector or authorization boundary. Durable persistence must independently protect metadata and identity history, enforce bounded parsing, verify integrity and freshness, and use atomic commit/recovery semantics.
+
+## Bounded metadata traversal
+
+The catalog supports ascending record-ID pages (1–256 entries) using an exclusive cursor. Retired or absent cursors represent positions, not record lookups. Pages borrow in-memory state and are not consistent snapshots across intervening mutations. Nexus lookup uses the ordered link index to restrict traversal to one chamber; record deletion still scans the bounded link set. This is an internal data-model efficiency improvement, not a network API, access control, or privacy guarantee.

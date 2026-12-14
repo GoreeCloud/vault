@@ -51,6 +51,7 @@ pub enum CatalogError {
     UnknownLink,
     LinkCapacityExceeded,
     InconsistentState,
+    InvalidPageLimit,
 }
 
 /// An in-memory catalog with explicit chamber selection and bounded cardinality.
@@ -204,6 +205,34 @@ impl Catalog {
             .map(|(&id, &kind)| (id, kind)))
     }
 
+    /// Maximum number of metadata entries in a single bounded page.
+    pub const MAX_PAGE_SIZE: usize = 256;
+
+    /// Borrow a bounded, ascending page after an exclusive record-ID cursor.
+    /// A missing or retired cursor is a position, not a record lookup.
+    /// Callers must independently authorize the chamber and every disclosure.
+    /// Pages do not provide a stable snapshot across intervening mutations.
+    pub fn records_after(
+        &self,
+        chamber: ChamberId,
+        after: Option<RecordId>,
+        limit: usize,
+    ) -> Result<impl Iterator<Item = (RecordId, RecordKind)> + '_, CatalogError> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let records = self
+            .records
+            .get(&chamber)
+            .ok_or(CatalogError::UnknownChamber)?;
+        if !(1..=Self::MAX_PAGE_SIZE).contains(&limit) {
+            return Err(CatalogError::InvalidPageLimit);
+        }
+        let lower = after.map_or(Unbounded, Excluded);
+        Ok(records
+            .range((lower, Unbounded))
+            .take(limit)
+            .map(|(&id, &kind)| (id, kind)))
+    }
+
     /// Link two existing metadata records in the same chamber. Links are
     /// undirected, bounded, and confer no access to either record.
     pub fn link_records(
@@ -242,17 +271,20 @@ impl Catalog {
         id: RecordId,
     ) -> Result<impl Iterator<Item = RecordId> + '_, CatalogError> {
         self.record(chamber, id)?;
-        Ok(self.links.iter().filter_map(move |&(owner, a, b)| {
-            if owner != chamber {
-                None
-            } else if a == id {
-                Some(b)
-            } else if b == id {
-                Some(a)
-            } else {
-                None
-            }
-        }))
+        let min = RecordId(NonZeroU64::MIN);
+        let max = RecordId(NonZeroU64::MAX);
+        Ok(self
+            .links
+            .range((chamber, min, min)..=(chamber, max, max))
+            .filter_map(move |&(_, a, b)| {
+                if a == id {
+                    Some(b)
+                } else if b == id {
+                    Some(a)
+                } else {
+                    None
+                }
+            }))
     }
 
     fn link_key(
@@ -816,6 +848,103 @@ mod tests {
         assert_eq!(
             c.add_record(fixed, record(67), RecordKind::SecureNote),
             Err(CatalogError::IdentityBudgetExceeded)
+        );
+        assert_eq!(c.validate(), Ok(()));
+    }
+
+    #[test]
+    fn bounded_pages_are_ordered_and_chamber_scoped() {
+        let mut c = Catalog::new(2, 10, 2, 10, 2);
+        c.add_chamber(chamber(1)).unwrap();
+        c.add_chamber(chamber(2)).unwrap();
+        for n in [8, 2, 5] {
+            c.add_record(chamber(1), record(n), RecordKind::Password)
+                .unwrap();
+        }
+        c.add_record(chamber(2), record(3), RecordKind::Totp)
+            .unwrap();
+        let first = c
+            .records_after(chamber(1), None, 2)
+            .unwrap()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>();
+        assert_eq!(first, vec![record(2), record(5)]);
+        let second = c
+            .records_after(chamber(1), first.last().copied(), 2)
+            .unwrap()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>();
+        assert_eq!(second, vec![record(8)]);
+        assert_eq!(
+            c.records_after(chamber(1), Some(record(8)), 2)
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn bounded_pages_reject_invalid_limits_and_unknown_chambers() {
+        let c = fixture();
+        for limit in [0, Catalog::MAX_PAGE_SIZE + 1, usize::MAX] {
+            assert!(matches!(
+                c.records_after(chamber(1), None, limit),
+                Err(CatalogError::InvalidPageLimit)
+            ));
+        }
+        assert!(matches!(
+            c.records_after(chamber(99), None, 1),
+            Err(CatalogError::UnknownChamber)
+        ));
+        assert_eq!(
+            c.records_after(chamber(1), Some(record(u64::MAX)), 1)
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn retired_cursor_remains_an_exclusive_position() {
+        let mut c = Catalog::new(1, 4, 1, 4, 0);
+        c.add_chamber(chamber(1)).unwrap();
+        for n in [1, 2, 3] {
+            c.add_record(chamber(1), record(n), RecordKind::SecureNote)
+                .unwrap();
+        }
+        c.remove_record(chamber(1), record(2)).unwrap();
+        assert_eq!(
+            c.records_after(chamber(1), Some(record(2)), 1)
+                .unwrap()
+                .collect::<Vec<_>>(),
+            vec![(record(3), RecordKind::SecureNote)]
+        );
+        assert_eq!(c.validate(), Ok(()));
+    }
+
+    #[test]
+    fn nexus_range_preserves_chamber_and_identifier_extremes() {
+        let mut c = Catalog::new(2, 4, 2, 4, 2);
+        c.add_chamber(chamber(1)).unwrap();
+        c.add_chamber(chamber(u64::MAX)).unwrap();
+        for (ch, n) in [(1, 1), (1, 2), (u64::MAX, 3), (u64::MAX, u64::MAX)] {
+            c.add_record(chamber(ch), record(n), RecordKind::SecureNote)
+                .unwrap();
+        }
+        c.link_records(chamber(1), record(1), record(2)).unwrap();
+        c.link_records(chamber(u64::MAX), record(3), record(u64::MAX))
+            .unwrap();
+        assert_eq!(
+            c.linked_records(chamber(1), record(1))
+                .unwrap()
+                .collect::<Vec<_>>(),
+            vec![record(2)]
+        );
+        assert_eq!(
+            c.linked_records(chamber(u64::MAX), record(u64::MAX))
+                .unwrap()
+                .collect::<Vec<_>>(),
+            vec![record(3)]
         );
         assert_eq!(c.validate(), Ok(()));
     }
