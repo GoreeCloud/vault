@@ -2,7 +2,7 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
+| Internal revision | rev.4 |
 | External edition | 1.0.0 |
 | Prepared | 2026-12-14 |
 | Last edited | 2026-12-14 CST (date precision) |
@@ -29,3 +29,7 @@ All six MIPS are applicable to the future administrative product, but none is qu
 ## Native Rust catalog increment
 
 The catalog now exposes `admin_inventory`, a dependency-free typed synthetic model. The constructor bounds fixture identifiers to 1–256 and rejects health assertions on unverified readiness. A bounded slice summary rejects duplicates, accounts for service class, readiness and health, and returns counts only. Seven standalone Rust tests cover empty input, ID validation, unknown health, duplicates, capacity, all three partitions and order independence, and identifier-independent output. Pinned Rust 1.99.1 standalone tests and rustfmt passed locally. The existing Python preview remains a separate synthetic qualification; neither model is an authorization or service-discovery boundary. No actual credentials, endpoints, live service data, native UI or mutation interfaces are introduced. Full catalog regression and hosted qualification must be checked on the final revision.
+
+## Runnable native preview
+
+The Rust core now renders a fixed-label text report from validated synthetic inventory. Invalid input returns an error before any report. The offline example accepts no arguments and uses three hardcoded synthetic rows only. Run `cargo +1.99.1 run --manifest-path core/catalog/Cargo.toml --locked --offline --example admin_preview` from the repository root. No credential or service data may be supplied. Three new tests cover empty output, identifier-independent and order-independent aggregate presentation, and invalid input rejection. All 88 catalog tests, formatting and Clippy passed locally. Example execution produced three fixtures and rejected an unexpected argument without report output. No graphical UI, real CLI integration, service status, credential operations or security boundary is implied.
