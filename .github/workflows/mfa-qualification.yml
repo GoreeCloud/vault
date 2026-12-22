@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, feature/admin-inventory-qualification]
   pull_request:
-    branches: [main, feature/credential-catalog]
+    branches: [main, feature/credential-catalog, feature/admin-inventory-qualification]
   workflow_dispatch:
 permissions:
   contents: read

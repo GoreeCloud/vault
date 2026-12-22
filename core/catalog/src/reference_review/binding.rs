@@ -2,7 +2,7 @@
 //! Synthetic alias lifetime review. No resolver, secret or authorization.
 
 use super::CredentialReference;
-use crate::{Catalog, ChamberId, RecordId};
+use crate::{Catalog, CatalogError, ChamberId, RecordId, RecordKind};
 use std::collections::BTreeMap;
 
 /// A pair of synthetic metadata identities, not a locator or capability.
@@ -48,8 +48,23 @@ pub enum CatalogFinding {
     InvalidCatalog,
     MissingIssuedIdentity,
     InconsistentTarget,
-    HistoricalPairUnverified,
     ConsistentForReviewOnly,
+}
+
+/// Refusal of a coordinated retirement. Neither input was changed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RetirementError {
+    /// The catalog and registry already disagreed before the request.
+    NotConsistent(CatalogFinding),
+    /// The catalog refused the removal, such as an unknown record or chamber.
+    Refused(CatalogError),
+}
+
+/// Outcome of a coordinated synthetic retirement. Names no identity.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RecordRetirement {
+    pub kind: RecordKind,
+    pub aliases_retired: usize,
 }
 
 struct Entry {
@@ -132,34 +147,60 @@ impl BindingReview {
         ContinuityFinding::ConsistentForReviewOnly
     }
 
-    /// Compare this detached registry with a synthetic catalog. A removed
-    /// record's historical chamber pairing is not retained by the catalog;
-    /// report that gap rather than infer it from two issued IDs.
+    /// Compare this detached registry with a synthetic catalog. The catalog
+    /// retains the original chamber of every issued record, including removed
+    /// ones, so a retired alias is checked against that history rather than
+    /// inferred from two issued IDs. Agreement is structural only: it does not
+    /// show that either history is authentic, complete or current.
     pub fn review_catalog(&self, catalog: &Catalog) -> CatalogFinding {
         if catalog.validate().is_err() {
             return CatalogFinding::InvalidCatalog;
         }
-        let mut historical_pair_unverified = false;
         for entry in self.entries.values() {
             let target = entry.target;
-            if !catalog.issued_chambers.contains(&target.chamber)
-                || !catalog.issued_records.contains(&target.record)
-            {
+            let Some(&original) = catalog.issued_records.get(&target.record) else {
+                return CatalogFinding::MissingIssuedIdentity;
+            };
+            if !catalog.issued_chambers.contains(&target.chamber) {
                 return CatalogFinding::MissingIssuedIdentity;
             }
-            if catalog.record(target.chamber, target.record).is_ok() {
-                continue;
-            }
-            if !entry.retired || catalog.ids.contains(&target.record) {
+            let active = catalog.ids.contains(&target.record);
+            if original != target.chamber || (!active && !entry.retired) {
                 return CatalogFinding::InconsistentTarget;
             }
-            historical_pair_unverified = true;
         }
-        if historical_pair_unverified {
-            CatalogFinding::HistoricalPairUnverified
-        } else {
-            CatalogFinding::ConsistentForReviewOnly
+        CatalogFinding::ConsistentForReviewOnly
+    }
+
+    /// Remove one active catalog record and retire every alias bound to it as a
+    /// single in-memory step. Every check runs before the first change, so a
+    /// refusal leaves both inputs untouched and success leaves them consistent.
+    /// Not durable: a crash between separate persisted writes is out of scope.
+    /// Callers must independently authorize removal; this grants nothing.
+    pub fn retire_record(
+        &mut self,
+        catalog: &mut Catalog,
+        target: ReviewTarget,
+    ) -> Result<RecordRetirement, RetirementError> {
+        let finding = self.review_catalog(catalog);
+        if finding != CatalogFinding::ConsistentForReviewOnly {
+            return Err(RetirementError::NotConsistent(finding));
         }
+        // The only fallible change; it refuses before mutating the catalog.
+        let kind = catalog
+            .remove_record(target.chamber, target.record)
+            .map_err(RetirementError::Refused)?;
+        let mut aliases_retired = 0;
+        for entry in self.entries.values_mut() {
+            if entry.target == target && !entry.retired {
+                entry.retired = true;
+                aliases_retired += 1;
+            }
+        }
+        Ok(RecordRetirement {
+            kind,
+            aliases_retired,
+        })
     }
 
     /// An alias can never be reassigned within this review instance. A chamber
@@ -601,12 +642,12 @@ mod tests {
         r.retire(&a).unwrap();
         assert_eq!(
             r.review_catalog(&c),
-            CatalogFinding::HistoricalPairUnverified
+            CatalogFinding::ConsistentForReviewOnly
         );
     }
 
     #[test]
-    fn catalog_review_does_not_infer_removed_record_owner() {
+    fn catalog_review_refuses_wrong_chamber_for_removed_record() {
         let mut c = catalog_fixture();
         let mut r = BindingReview::new(4).unwrap();
         let a = alias("other", "first");
@@ -614,10 +655,7 @@ mod tests {
             .unwrap();
         r.bind(a.clone(), target(2, 1)).unwrap();
         r.retire(&a).unwrap();
-        assert_eq!(
-            r.review_catalog(&c),
-            CatalogFinding::HistoricalPairUnverified
-        );
+        assert_eq!(r.review_catalog(&c), CatalogFinding::InconsistentTarget);
     }
 
     #[test]
@@ -626,5 +664,123 @@ mod tests {
         let r = BindingReview::new(4).unwrap();
         c.issued_records.clear();
         assert_eq!(r.review_catalog(&c), CatalogFinding::InvalidCatalog);
+    }
+
+    #[test]
+    fn catalog_review_uses_history_after_chamber_removal_and_reconstruction() {
+        let mut c = catalog_fixture();
+        let mut r = BindingReview::new(4).unwrap();
+        let a = alias("example", "first");
+        r.bind(a, target(1, 1)).unwrap();
+        r.retire_record(&mut c, target(1, 1)).unwrap();
+        c.remove_empty_chamber(target(1, 1).chamber).unwrap();
+        let limits = crate::CatalogLimits {
+            chambers: 4,
+            records: 8,
+            issued_chambers: 8,
+            issued_records: 16,
+            links: 8,
+        };
+        let c = Catalog::from_checkpoint(c.checkpoint().unwrap(), limits).unwrap();
+        let r = BindingReview::from_checkpoint(r.checkpoint(), 4).unwrap();
+        assert_eq!(
+            r.review_catalog(&c),
+            CatalogFinding::ConsistentForReviewOnly
+        );
+    }
+
+    #[test]
+    fn coordinated_retirement_covers_every_alias_of_only_that_record() {
+        let mut c = catalog_fixture();
+        c.add_record(target(1, 3).chamber, target(1, 3).record, RecordKind::Totp)
+            .unwrap();
+        let mut r = BindingReview::new(8).unwrap();
+        let (a, b, done, other) = (
+            alias("example", "first"),
+            alias("example", "second"),
+            alias("example", "earlier"),
+            alias("example", "other"),
+        );
+        for reference in [&a, &b, &done] {
+            r.bind(reference.clone(), target(1, 1)).unwrap();
+        }
+        r.retire(&done).unwrap();
+        r.bind(other.clone(), target(1, 3)).unwrap();
+        assert_eq!(
+            r.retire_record(&mut c, target(1, 1)),
+            Ok(RecordRetirement {
+                kind: RecordKind::Password,
+                aliases_retired: 2,
+            })
+        );
+        for reference in [&a, &b, &done] {
+            assert_eq!(r.compare(reference, target(1, 1)), BindingFinding::Retired);
+        }
+        assert_eq!(
+            r.compare(&other, target(1, 3)),
+            BindingFinding::MatchesForReviewOnly
+        );
+        assert_eq!(
+            c.record(target(1, 1).chamber, target(1, 1).record),
+            Err(CatalogError::UnknownRecord)
+        );
+        assert_eq!(
+            r.review_catalog(&c),
+            CatalogFinding::ConsistentForReviewOnly
+        );
+    }
+
+    #[test]
+    fn coordinated_retirement_of_unaliased_record_reports_zero() {
+        let mut c = catalog_fixture();
+        let mut r = BindingReview::new(4).unwrap();
+        assert_eq!(
+            r.retire_record(&mut c, target(1, 1))
+                .unwrap()
+                .aliases_retired,
+            0
+        );
+        assert_eq!(
+            r.retire_record(&mut c, target(1, 1)),
+            Err(RetirementError::Refused(CatalogError::UnknownRecord))
+        );
+    }
+
+    #[test]
+    fn refused_retirement_changes_neither_catalog_nor_aliases() {
+        let mut c = catalog_fixture();
+        let mut r = BindingReview::new(4).unwrap();
+        let a = alias("example", "first");
+        r.bind(a.clone(), target(1, 1)).unwrap();
+        for (wrong, error) in [
+            (target(2, 1), CatalogError::UnknownRecord),
+            (target(1, 9), CatalogError::UnknownRecord),
+            (target(3, 1), CatalogError::UnknownChamber),
+        ] {
+            assert_eq!(
+                r.retire_record(&mut c, wrong),
+                Err(RetirementError::Refused(error))
+            );
+        }
+        assert_eq!(
+            r.compare(&a, target(1, 1)),
+            BindingFinding::MatchesForReviewOnly
+        );
+        assert!(c.record(target(1, 1).chamber, target(1, 1).record).is_ok());
+
+        // A disagreement elsewhere blocks an otherwise valid retirement.
+        let stray = alias("other", "stray");
+        r.bind(stray, target(2, 9)).unwrap();
+        assert_eq!(
+            r.retire_record(&mut c, target(1, 1)),
+            Err(RetirementError::NotConsistent(
+                CatalogFinding::MissingIssuedIdentity
+            ))
+        );
+        assert_eq!(
+            r.compare(&a, target(1, 1)),
+            BindingFinding::MatchesForReviewOnly
+        );
+        assert!(c.record(target(1, 1).chamber, target(1, 1).record).is_ok());
     }
 }

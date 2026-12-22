@@ -169,7 +169,7 @@ pub struct CatalogCheckpoint {
     chambers: Vec<ChamberId>,
     records: Vec<(ChamberId, RecordId, RecordKind)>,
     issued_chambers: Vec<ChamberId>,
-    issued_records: Vec<RecordId>,
+    issued_records: Vec<(RecordId, ChamberId)>,
     links: Vec<(ChamberId, RecordId, RecordId)>,
 }
 
@@ -179,6 +179,8 @@ pub struct CatalogCheckpoint {
 /// IDs are supplied by the caller. Issued IDs are retained for the lifetime
 /// of this catalog, even after removal. Explicit lifetime budgets bound the
 /// retained identity sets; removal never consumes additional budget.
+/// Each issued record ID permanently retains the chamber that first held it,
+/// so a removed record can never be attributed to a different chamber.
 /// A validated in-memory checkpoint can carry this history to reconstruction.
 /// No durable, freshness or cross-device guarantee is provided.
 pub struct Catalog {
@@ -188,7 +190,7 @@ pub struct Catalog {
     max_chambers: usize,
     max_records: usize,
     issued_chambers: BTreeSet<ChamberId>,
-    issued_records: BTreeSet<RecordId>,
+    issued_records: BTreeMap<RecordId, ChamberId>,
     max_issued_chambers: usize,
     max_issued_records: usize,
     links: BTreeSet<(ChamberId, RecordId, RecordId)>,
@@ -210,7 +212,7 @@ impl Catalog {
             max_chambers,
             max_records,
             issued_chambers: BTreeSet::new(),
-            issued_records: BTreeSet::new(),
+            issued_records: BTreeMap::new(),
             max_issued_chambers,
             max_issued_records,
             links: BTreeSet::new(),
@@ -232,7 +234,11 @@ impl Catalog {
                 })
                 .collect(),
             issued_chambers: self.issued_chambers.iter().copied().collect(),
-            issued_records: self.issued_records.iter().copied().collect(),
+            issued_records: self
+                .issued_records
+                .iter()
+                .map(|(&id, &chamber)| (id, chamber))
+                .collect(),
             links: self.links.iter().copied().collect(),
         })
     }
@@ -277,9 +283,9 @@ impl Catalog {
                 return Err(invalid);
             }
         }
-        let mut issued_records = BTreeSet::new();
-        for id in checkpoint.issued_records {
-            if !issued_records.insert(id) {
+        let mut issued_records = BTreeMap::new();
+        for (id, chamber) in checkpoint.issued_records {
+            if issued_records.insert(id, chamber).is_some() {
                 return Err(invalid);
             }
         }
@@ -308,7 +314,14 @@ impl Catalog {
             || self.links.len() > self.max_links
             || self.chambers.len() != self.records.len()
             || !self.chambers.is_subset(&self.issued_chambers)
-            || !self.ids.is_subset(&self.issued_records)
+        {
+            return Err(invalid);
+        }
+        // Retired records may name a retired chamber, never one not issued here.
+        if !self
+            .issued_records
+            .values()
+            .all(|chamber| self.issued_chambers.contains(chamber))
         {
             return Err(invalid);
         }
@@ -319,7 +332,10 @@ impl Catalog {
                 return Err(invalid);
             }
             for id in records.keys() {
-                if !self.ids.contains(id) || !observed.insert(*id) {
+                if !self.ids.contains(id)
+                    || !observed.insert(*id)
+                    || self.issued_records.get(id) != Some(chamber)
+                {
                     return Err(invalid);
                 }
             }
@@ -371,13 +387,13 @@ impl Catalog {
         if self.ids.len() >= self.max_records {
             return Err(CatalogError::CapacityExceeded);
         }
-        if self.issued_records.contains(&id) {
+        if self.issued_records.contains_key(&id) {
             return Err(CatalogError::RetiredRecord);
         }
         if self.issued_records.len() >= self.max_issued_records {
             return Err(CatalogError::IdentityBudgetExceeded);
         }
-        self.issued_records.insert(id);
+        self.issued_records.insert(id, chamber);
         records.insert(id, kind);
         self.ids.insert(id);
         Ok(())
@@ -1449,7 +1465,7 @@ mod tests {
             Err(CatalogError::InconsistentState)
         ));
         let mut malformed = c.checkpoint().unwrap();
-        malformed.issued_records.retain(|&id| id != record(1));
+        malformed.issued_records.retain(|&(id, _)| id != record(1));
         assert!(matches!(
             Catalog::from_checkpoint(malformed, checkpoint_limits()),
             Err(CatalogError::InconsistentState)
@@ -1493,5 +1509,123 @@ mod tests {
             c.checkpoint(),
             Err(CatalogError::InconsistentState)
         ));
+    }
+
+    #[test]
+    fn removed_record_retains_original_chamber() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.add_record(chamber(2), record(2), RecordKind::Totp)
+            .unwrap();
+        c.remove_record(chamber(1), record(1)).unwrap();
+        c.remove_empty_chamber(chamber(1)).unwrap();
+        assert_eq!(c.issued_records.get(&record(1)), Some(&chamber(1)));
+        assert_eq!(c.issued_records.get(&record(2)), Some(&chamber(2)));
+        assert_eq!(
+            c.add_record(chamber(2), record(1), RecordKind::Password),
+            Err(CatalogError::RetiredRecord)
+        );
+        assert_eq!(c.issued_records.get(&record(1)), Some(&chamber(1)));
+        c.validate().unwrap();
+    }
+
+    #[test]
+    fn rejected_insert_records_no_chamber_history() {
+        let mut c = fixture();
+        assert_eq!(
+            c.add_record(chamber(3), record(1), RecordKind::Totp),
+            Err(CatalogError::UnknownChamber)
+        );
+        assert!(c.issued_records.is_empty());
+        c.add_record(chamber(2), record(1), RecordKind::Totp)
+            .unwrap();
+        assert_eq!(
+            c.add_record(chamber(1), record(1), RecordKind::Totp),
+            Err(CatalogError::DuplicateRecord)
+        );
+        assert_eq!(c.issued_records.get(&record(1)), Some(&chamber(2)));
+    }
+
+    #[test]
+    fn checkpoint_preserves_chamber_history_of_removed_records() {
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.remove_record(chamber(1), record(1)).unwrap();
+        c.remove_empty_chamber(chamber(1)).unwrap();
+        let limits = || CatalogLimits {
+            chambers: 2,
+            records: 3,
+            issued_chambers: 8,
+            issued_records: 16,
+            links: 8,
+        };
+        for _ in 0..8 {
+            c = Catalog::from_checkpoint(c.checkpoint().unwrap(), limits()).unwrap();
+        }
+        assert_eq!(c.issued_records.get(&record(1)), Some(&chamber(1)));
+    }
+
+    #[test]
+    fn checkpoint_rejects_reattributed_or_unissued_chamber_history() {
+        let limits = || CatalogLimits {
+            chambers: 2,
+            records: 3,
+            issued_chambers: 8,
+            issued_records: 16,
+            links: 8,
+        };
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        // Active record attributed to a chamber that does not hold it.
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.issued_records[0].1 = chamber(2);
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+        // Removed record attributed to a chamber never issued here.
+        c.remove_record(chamber(1), record(1)).unwrap();
+        let mut malformed = c.checkpoint().unwrap();
+        malformed.issued_records[0].1 = chamber(9);
+        assert!(matches!(
+            Catalog::from_checkpoint(malformed, limits()),
+            Err(CatalogError::InconsistentState)
+        ));
+        // One removed record with two histories, identical or conflicting.
+        for other in [chamber(1), chamber(2)] {
+            let mut malformed = c.checkpoint().unwrap();
+            malformed.issued_records.push((record(1), other));
+            assert!(matches!(
+                Catalog::from_checkpoint(malformed, limits()),
+                Err(CatalogError::InconsistentState)
+            ));
+        }
+    }
+
+    #[test]
+    fn structural_check_cannot_detect_plausible_history_rewrite() {
+        // Documents a limit: a removed record reattributed to another issued
+        // chamber is structurally valid. Detecting it needs authentication.
+        let mut c = fixture();
+        c.add_record(chamber(1), record(1), RecordKind::Password)
+            .unwrap();
+        c.remove_record(chamber(1), record(1)).unwrap();
+        let mut rewritten = c.checkpoint().unwrap();
+        rewritten.issued_records[0].1 = chamber(2);
+        let restored = Catalog::from_checkpoint(
+            rewritten,
+            CatalogLimits {
+                chambers: 2,
+                records: 3,
+                issued_chambers: 8,
+                issued_records: 16,
+                links: 8,
+            },
+        )
+        .unwrap();
+        assert_eq!(restored.issued_records.get(&record(1)), Some(&chamber(2)));
     }
 }

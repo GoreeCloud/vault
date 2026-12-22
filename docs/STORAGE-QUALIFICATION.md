@@ -61,4 +61,4 @@ Reviewed [Keyring draft PR #1](https://github.com/GoreeCloud/keyring/pull/1), ex
 | Recovery | Verify consistent committed state, independently established freshness, explicit consent and recovery authority. Interrupted or inconsistent state must remain unaccepted. |
 | Privacy and review | No raw keys or credentials in cross-component diagnostics, AI or support; independent security review and all applicable platform integration evidence required. |
 
-The new detached catalog comparison is a Vault-only structural prerequisite. It is not a provider interface, key-management service or security admission. The historical record-to-chamber retention gap and independent durable custody remain open.
+The new detached catalog comparison is a Vault-only structural prerequisite. It is not a provider interface, key-management service or security admission. The catalog now retains each record's original chamber in memory, including for removed records, which closes the retention gap structurally. Authenticated and fresh durable history, one-transaction persistence of removal with alias retirement, and independent durable custody remain open.
