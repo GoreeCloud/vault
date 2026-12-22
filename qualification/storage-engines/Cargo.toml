@@ -1,0 +1,15 @@
+[package]
+name = "goreecloud-vault-storage-qualification"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-only"
+publish = false
+description = "Synthetic comparison of encrypted storage candidates. Not a credential store."
+
+# Standalone on purpose: these candidates are not dependencies of the catalog.
+[workspace]
+
+[dependencies]
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc", "getrandom"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled-sqlcipher"] }

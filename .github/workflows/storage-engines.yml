@@ -1,0 +1,33 @@
+name: Storage engine qualification
+on:
+  push:
+    branches: [main]
+    paths: ["qualification/storage-engines/**", ".github/workflows/storage-engines.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["qualification/storage-engines/**", ".github/workflows/storage-engines.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storage-engines:
+    name: storage-engines
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: qualification/storage-engines
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo +1.99.1 fmt -- --check
+      - name: Fetch locked dependencies
+        run: cargo +1.99.1 fetch --locked
+      - name: Compare storage candidates
+        run: cargo +1.99.1 test --locked --offline -- --show-output
+      - name: Lint
+        run: cargo +1.99.1 clippy --locked --offline --all-targets -- -D warnings
