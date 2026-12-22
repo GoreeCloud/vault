@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.19 |
-| Last edited | 2026-12-14T11:18:50+00:00 |
+| Internal revision | rev.20 |
+| Last edited | 2026-12-22T07:13:26+00:00 |
 | External edition | Not assigned |
 
 ## Verified development evidence
@@ -67,4 +67,8 @@ Four additional synthetic provider tests cover distinct chamber keys, replacemen
 
 ## Detached catalog and binding comparison
 
-The synthetic registry can compare against a structurally validated catalog without returning a target. Six tests cover valid pairs, unissued identities, wrong chambers, removed active records, ambiguous removed-record history and invalid catalog state. A removed record retains its issued ID but not its original chamber in the catalog; the comparison returns an unverified finding instead of inferring that association. No runtime resolution or authorization.
+The synthetic registry can compare against a structurally validated catalog without returning a target. Six tests cover valid pairs, unissued identities, wrong chambers, removed active records, removed-record history and invalid catalog state. No runtime resolution or authorization.
+
+## Retained record-to-chamber history and coordinated retirement
+
+Every issued record ID keeps the chamber that first held it, including after the record, or the chamber itself, is removed and after typed reconstruction. The detached comparison now confirms or refuses a retired alias against that history; the earlier unverified finding is withdrawn. Coordinated retirement removes one synthetic record and retires all of its aliases together, or changes nothing. Nine additional synthetic tests (97 Rust total). In-memory only: no durable atomicity, authentication, freshness or authorization. A structurally plausible rewrite of a removed record's history is not detectable without authentication, and a test documents that limit.

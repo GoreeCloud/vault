@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.14 |
-| Last edited | 2026-12-14T11:18:50+00:00 |
+| Internal revision | rev.15 |
+| Last edited | 2026-12-22T07:13:26+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -79,4 +79,8 @@ Cross-key rejection and transactional consistency are tested on fixed synthetic 
 
 ## Cross-component review limitations
 
-Structural agreement is not identity authentication, authorization, freshness or complete historical proof. Neither the catalog nor binding registry may expose review findings as a public credential lookup. Removed-record chamber association remains unverified; do not substitute the binding's own assertion for independent history.
+Structural agreement is not identity authentication, authorization, freshness or complete historical proof. Neither the catalog nor binding registry may expose review findings as a public credential lookup. The catalog now retains the original chamber of removed records, so a binding is never its own evidence for that association. The retained history is itself unauthenticated: reattributing a removed record to another issued chamber is structurally valid and undetected. Persistence must authenticate this history and establish its freshness independently.
+
+## Coordinated retirement boundary
+
+Coordinated retirement is all-or-nothing within one process only. It does not revoke a credential, end a lease, prove authorization or survive interruption between separately persisted stores. A durable implementation must commit record removal, retained chamber history and alias retirement in one transaction.

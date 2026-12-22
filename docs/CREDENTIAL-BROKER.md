@@ -45,4 +45,4 @@ The offline registry compares a proposed synthetic history with an independently
 
 ## Catalog consistency review
 
-A detached synthetic binding registry now compares its metadata against the catalog. Existing issued-ID sets do not prove the historical chamber of a removed record. The review distinguishes inconsistent active targets from unverified retired history; it never supplies a target, permission, proof of complete history or freshness. Before durable integration, require retained chamber association and atomic lifecycle updates.
+A detached synthetic binding registry now compares its metadata against the catalog. The catalog retains the original chamber of each issued record, so retired aliases of removed records are compared with that history instead of being reported as unverified. Coordinated retirement removes a record and retires its aliases in one in-memory step. The review never supplies a target, permission, proof of complete history or freshness. Before durable integration, require authenticated history and a single transaction covering both changes.

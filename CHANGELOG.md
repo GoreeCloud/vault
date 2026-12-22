@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.18 |
-| Last edited | 2026-12-14T11:18:50+00:00 |
+| Internal revision | rev.19 |
+| Last edited | 2026-12-22T07:13:26+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -54,3 +54,5 @@ No release or deployment.
 - Extend local authenticated-encryption qualification with four synthetic chamber-separation, replacement-key and in-memory transaction/snapshot tests (twelve provider tests total). No production key or storage functionality.
 
 - Add detached catalog/reference structural comparison with six Rust tests (78 total); identify unverified historical chamber ownership rather than infer it. Document proposed Keyring integration acceptance boundaries. No runtime integration or new dependency.
+
+- Retain the original chamber of every issued record through removal, chamber retirement and typed reconstruction; validate it structurally. Replace the unverified historical-pair finding with an actual comparison. Add coordinated in-memory record removal and alias retirement that changes nothing on refusal. Nine additional synthetic tests (97 Rust total). Run hosted checks for drafts stacked on the admin inventory branch. No new dependency, persistence, credential access or runtime integration.

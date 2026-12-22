@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.15 |
-| Last edited | 2026-12-14T11:18:50+00:00 |
+| Internal revision | rev.16 |
+| Last edited | 2026-12-22T07:13:26+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are implemented development components; a separate local-generation qualification component exercises four generator families. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -20,7 +20,7 @@ The catalog stores a bounded set of undirected links between two existing record
 
 ## Catalog consistency validation
 
-The dependency-free catalog exposes an explicit structural validator for future persistence handoffs. It checks active and lifetime capacity bounds, agreement between chamber and record indexes, active membership in issued-identity sets, record uniqueness and canonical same-chamber relationship endpoints. It uses a temporary set bounded by active record capacity for valid catalogs. Five new synthetic regression cases cover valid lifecycle transitions and malformed internal state. This is not a serialized format, storage implementation, proof of a complete retired-ID history, authenticity check, rollback detector or authorization boundary. Durable persistence must independently protect metadata and identity history, enforce bounded parsing, verify integrity and freshness, and use atomic commit/recovery semantics.
+The dependency-free catalog exposes an explicit structural validator for future persistence handoffs. It checks active and lifetime capacity bounds, agreement between chamber and record indexes, active membership in issued-identity sets, agreement between each active record and its retained original chamber, issued-chamber membership for all retained record history, record uniqueness and canonical same-chamber relationship endpoints. It uses a temporary set bounded by active record capacity for valid catalogs. Five new synthetic regression cases cover valid lifecycle transitions and malformed internal state. This is not a serialized format, storage implementation, proof of a complete retired-ID history, authenticity check, rollback detector or authorization boundary. Durable persistence must independently protect metadata and identity history, enforce bounded parsing, verify integrity and freshness, and use atomic commit/recovery semantics.
 
 ## Bounded metadata traversal
 
@@ -60,4 +60,4 @@ The synthetic history comparison and disposable transaction harness are independ
 
 ## Cross-component metadata comparison
 
-The read-only catalog comparison checks the detached binding registry against catalog structure and issued identities. An active or retired alias referencing a live record must agree on chamber. A removed record with a retired alias has unverified historical pairing. No atomic shared state, persisted history or integration with Keyring is implemented.
+The read-only catalog comparison checks the detached binding registry against catalog structure and issued identities. An active or retired alias referencing a live record must agree on chamber. The catalog permanently associates each issued record ID with the chamber that first held it, so a removed record with a retired alias is checked against that retained history. `retire_record` removes one record and retires every alias bound to it in a single in-memory step: all checks run first, and a refusal changes neither side. This is not durable atomicity; persisted history, crash recovery across separate stores and Keyring integration are not implemented.
