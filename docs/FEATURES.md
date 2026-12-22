@@ -91,4 +91,8 @@ A chamber opens with a passphrase or a recovery key. Changing the passphrase rep
 
 ## Counter write limit
 
-A hardware counter survives only so many changes. An open chamber reports how many are left and when to warn. At the limit a save is refused with its own answer, nothing is changed, and the chamber still opens. No program shows the warning yet. See [test evidence](STORAGE-QUALIFICATION.md#counter-write-limit--december-22-2026).
+A hardware counter survives only so many changes. An open chamber reports how many are left and when to warn. At the limit a save is refused with its own answer, nothing is changed, and the chamber still opens. Only the [trial program](#chamber-trial-program) shows the warning so far. See [test evidence](STORAGE-QUALIFICATION.md#counter-write-limit--december-22-2026).
+
+## Chamber trial program
+
+[A small terminal program](../qualification/trial/README.md) lets a person try the chamber with made-up data. It is test-only and is not a password manager: its counter is an ordinary file, and it has no way to enter a real item.

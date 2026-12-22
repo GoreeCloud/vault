@@ -34,6 +34,16 @@ jobs:
         run: cargo +1.99.1 test --manifest-path core/chamber/Cargo.toml --locked -j 2
       - name: Lint sealed chamber store
         run: cargo +1.99.1 clippy --manifest-path core/chamber/Cargo.toml --locked --offline --all-targets -- -D warnings
+      - name: Check chamber trial formatting
+        run: cargo +1.99.1 fmt --manifest-path qualification/trial/Cargo.toml -- --check
+      - name: Test chamber trial
+        run: cargo +1.99.1 test --manifest-path qualification/trial/Cargo.toml --locked -j 2
+      - name: Test chamber trial in a terminal
+        run: |
+          cargo +1.99.1 build --manifest-path qualification/trial/Cargo.toml --locked --offline -j 2
+          python3 -I -B qualification/trial/test_terminal.py qualification/trial/target/debug/vault-trial
+      - name: Lint chamber trial
+        run: cargo +1.99.1 clippy --manifest-path qualification/trial/Cargo.toml --locked --offline --all-targets -- -D warnings
       - name: Test local generator qualification
         run: python3 -I -B -m unittest discover -s qualification/generation -p test_local_generator.py
       - name: Test synthetic storage transaction recovery
