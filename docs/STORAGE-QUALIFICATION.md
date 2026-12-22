@@ -207,3 +207,17 @@ What the tests show:
 In a local check outside this repository, a chamber used Keyring's counter in a simulated TPM and gave the same answers.
 
 Limits: at the limit, Vault can only be read until someone raises the limit or restores into a new counter. Only the [trial program](../qualification/trial/README.md) shows the warning so far. No real counter exists.
+
+## Counter asks to wait — December 22, 2026
+
+Keyring's counter service stops a program that saves too often, so that it cannot wear out a TPM. Its answer means that nothing changed. Vault would have needed the person to reopen the chamber for no reason.
+
+What the tests show:
+
+- Such a save is reported as not made, each time. The chamber stays open, and the same save works later.
+- The refused save is removed from the file, so a backup made meanwhile does not show it.
+- A passphrase change behaves the same way. The old passphrase keeps working, and the same new one can be used later.
+- No chamber is made while the counter asks to wait, and no file is left behind.
+- If the counter asks to wait but had switched, or cannot be asked again, the save counts as interrupted and both saves are kept.
+
+Vault is not joined with Keyring's service yet.

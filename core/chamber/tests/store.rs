@@ -606,8 +606,13 @@ fn at_the_write_limit_a_save_is_refused_and_the_chamber_still_opens() {
 /// The claim is checked. If the counter did switch, or cannot be asked, then
 /// nothing may be removed.
 #[test]
-fn a_doubtful_limit_is_treated_as_an_interrupted_save() {
-    for (fault, lands_on) in [(Fault::FalseLimit, 2), (Fault::LimitThenSilent, 1)] {
+fn a_doubtful_refusal_is_treated_as_an_interrupted_save() {
+    for (fault, lands_on) in [
+        (Fault::FalseLimit, 2),
+        (Fault::LimitThenSilent, 1),
+        (Fault::FalseLater, 2),
+        (Fault::LaterThenSilent, 1),
+    ] {
         let scratch = Scratch::new();
         let mut store = scratch.create(&contents(1, 20));
         scratch.anchor.fault.set(fault);
@@ -629,5 +634,39 @@ fn at_the_write_limit_no_chamber_can_be_made_and_none_is_left_behind() {
     let anchor = scratch.anchor.clone();
     let made = ChamberStore::create(&scratch.file(), key(), anchor, chamber(), &contents(1, 20));
     assert_eq!(failure(made), StoreError::LimitReached);
+    assert!(!scratch.file().exists());
+}
+
+/// A program that saves too often is slowed down by the counter. The person
+/// only has to wait: nothing is unclear, and nothing needs to be reopened.
+#[test]
+fn after_too_many_changes_saving_waits_and_the_chamber_stays_open() {
+    let scratch = Scratch::new();
+    let mut store = scratch.create(&contents(1, 20));
+    let before = (store.mark(), scratch.anchor.changes.get());
+    scratch.anchor.fault.set(Fault::Later);
+    for _ in 0..3 {
+        let refused = failure(store.save(&contents(2, 20)));
+        assert_eq!(refused, StoreError::TryLater);
+    }
+    assert_eq!((store.mark(), scratch.anchor.changes.get()), before);
+    // A backup made now must not show the refused save.
+    let copy = scratch.dir.join("backup.db");
+    std::fs::copy(scratch.file(), &copy).unwrap();
+    assert_eq!(review_backup(&copy, &unlock(), chamber()).unwrap().len(), 1);
+
+    scratch.anchor.fault.set(Fault::None);
+    store.save(&contents(2, 20)).unwrap();
+    drop(store);
+    assert_eq!(scratch.generation(), 2);
+}
+
+#[test]
+fn after_too_many_changes_no_chamber_is_made_and_none_is_left_behind() {
+    let scratch = Scratch::new();
+    scratch.anchor.fault.set(Fault::Later);
+    let anchor = scratch.anchor.clone();
+    let made = ChamberStore::create(&scratch.file(), key(), anchor, chamber(), &contents(1, 20));
+    assert_eq!(failure(made), StoreError::TryLater);
     assert!(!scratch.file().exists());
 }

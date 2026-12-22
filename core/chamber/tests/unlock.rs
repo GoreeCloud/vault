@@ -235,3 +235,23 @@ fn at_the_write_limit_the_passphrase_stays_as_it_was() {
     );
     assert_eq!(open_with(&scratch, PASSPHRASE), Ok(1));
 }
+
+/// The same when the counter asks to wait: the old passphrase keeps working,
+/// and the same new one can be used later.
+#[test]
+fn a_passphrase_change_can_be_repeated_after_waiting() {
+    let scratch = Scratch::new();
+    let mut live = create(&scratch, secrets(PASSPHRASE).0);
+    let new_key = secrets(NEW_PASSPHRASE).0;
+    scratch.anchor.fault.set(Fault::Later);
+    let refused = Err(LiveError::Store(StoreError::TryLater));
+    assert_eq!(live.change_key(new_key.clone()), refused);
+    assert_eq!(add(&mut live), refused);
+    assert_eq!(live.contents().records.len(), 1);
+    scratch.anchor.fault.set(Fault::None);
+    live.change_key(new_key).unwrap();
+    add(&mut live).unwrap();
+    drop(live);
+    assert_eq!(open_with(&scratch, PASSPHRASE), WRONG);
+    assert_eq!(open_with(&scratch, NEW_PASSPHRASE), Ok(2));
+}

@@ -41,6 +41,9 @@ pub enum StoreError {
     /// The counter reached its write limit. The save was not made, and trying
     /// again will not help. The chamber still opens as it was.
     LimitReached,
+    /// The counter had too many changes in a short time. The save was not made.
+    /// The chamber stays open, and saving works again after a while.
+    TryLater,
     InvalidContents,
     AlreadyExists,
     /// The backup does not hold the save that was agreed to.
@@ -177,6 +180,7 @@ fn anchor_failed(error: AnchorError) -> StoreError {
         AnchorError::Unknown => StoreError::Unanchored,
         AnchorError::AlreadyRegistered | AnchorError::Conflict => StoreError::Stale,
         AnchorError::Exhausted => StoreError::LimitReached,
+        AnchorError::Later => StoreError::TryLater,
     }
 }
 
@@ -293,7 +297,7 @@ impl<A: Anchor> ChamberStore<A> {
     /// Replace the chamber's contents.
     ///
     /// `Refused` and `InvalidContents` mean nothing happened and saving may be
-    /// tried again. `LimitReached` also means nothing happened, but every later
+    /// tried again; after `TryLater`, only once some time has passed. `LimitReached` also means nothing happened, but every later
     /// save will be refused too. After any other error this handle refuses to save until the
     /// chamber is reopened, which also shows whether the save landed.
     pub fn save(&mut self, contents: &Contents) -> Result<(), StoreError> {
@@ -338,12 +342,14 @@ impl<A: Anchor> ChamberStore<A> {
             Ok(()) => {}
             // Remove the refused save, or a backup would show it as the newest.
             // Look first: only the counter knows that it is not the current one.
-            Err(AnchorError::Exhausted) if self.anchor.read(&store) == Ok(Some(mark)) => {
+            Err(refused @ (AnchorError::Exhausted | AnchorError::Later))
+                if self.anchor.read(&store) == Ok(Some(mark)) =>
+            {
                 clear_all_but(&mut self.db, self.slot);
                 self.certain = true;
-                return Err(StoreError::LimitReached);
+                return Err(anchor_failed(refused));
             }
-            Err(AnchorError::Unavailable | AnchorError::Exhausted) => {
+            Err(AnchorError::Unavailable | AnchorError::Exhausted | AnchorError::Later) => {
                 return Err(StoreError::Interrupted);
             }
             Err(other) => return Err(anchor_failed(other)),

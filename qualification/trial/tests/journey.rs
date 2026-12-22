@@ -293,6 +293,7 @@ fn the_test_counter_follows_the_shared_contract() {
                 AnchorError::Unknown => "unknown",
                 AnchorError::Unavailable => "unavailable",
                 AnchorError::Exhausted => "exhausted",
+                AnchorError::Later => "later",
             }
             .into()
         });

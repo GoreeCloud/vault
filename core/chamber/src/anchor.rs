@@ -32,6 +32,9 @@ pub enum AnchorError {
     /// The counter reached its write limit and accepts no more changes. Nothing
     /// changed, and reading still works.
     Exhausted,
+    /// Too many changes in a short time. Nothing changed, and the same request
+    /// will be accepted after a while.
+    Later,
 }
 
 /// How much use a counter has left. Hardware survives only so many changes.
@@ -123,6 +126,7 @@ mod tests {
                 Err(AnchorError::Unknown) => "unknown".into(),
                 Err(AnchorError::Unavailable) => "unavailable".into(),
                 Err(AnchorError::Exhausted) => "exhausted".into(),
+                Err(AnchorError::Later) => "later".into(),
             };
             assert_eq!(shown, expected, "{line}");
             checked += 1;

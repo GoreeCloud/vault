@@ -83,7 +83,7 @@ Vault needs this from Keyring. A **mark** is a generation and its save label. Fo
 | `advance(current, next)` | `current` matches and `next` is exactly one higher | `next` is current |
 | `wear` | Always | Changes left and whether to warn, or "does not wear out" |
 
-Every other call is refused and changes nothing. A counter that has reached its write limit answers "exhausted" to `register` and `advance`: nothing changed, and `read` keeps working. It may say so only when it is certain. A lost or unclear reply is reported as unavailable, never as success. An implementation must:
+Every other call is refused and changes nothing. A counter that has reached its write limit answers "exhausted" to `register` and `advance`: nothing changed, and `read` keeps working. It may say so only when it is certain. A counter may also slow down a program that changes it too often. It then answers "later": nothing changed, and the same request is accepted after a while. A lost or unclear reply is reported as unavailable, never as success. An implementation must:
 
 1. make each change atomic and durable before it replies;
 2. keep its state where someone who can replace the chamber file cannot also roll it back;
@@ -103,7 +103,7 @@ Save:
 
 A failure in step 1 changes nothing. After an unclear reply in step 2, the handle stops accepting saves until the chamber is reopened.
 
-If the counter is exhausted in step 2, Vault reads it again. If it still names the old save, the new one is removed and the save is reported as refused at the limit; the chamber stays open and unchanged. Otherwise the reply counts as unclear.
+If the counter is exhausted or answers "later" in step 2, Vault reads it again. If it still names the old save, the new one is removed and the save is reported as refused, with the reason; the chamber stays open and unchanged. After "later", saving again works once some time has passed. Otherwise the reply counts as unclear.
 
 Open: take the file, find the slot whose header claims the counter's current mark, open its lock, and authenticate it. Nothing is removed before that succeeds.
 
