@@ -108,3 +108,20 @@ Required before any real credential:
 3. Power-loss testing. Killing a process does not simulate it.
 4. A specified, versioned format with bounded decoding, fuzzing and migration tests. The format in the test crate is disposable.
 5. Dependency admission of the exact plain-SQLite build and AEAD version, with notices.
+
+## Sealed chamber store — December 22, 2026
+
+The founder chose whole-chamber sealing. `core/chamber` implements it for synthetic data; [the format and counter contract](CHAMBER-FORMAT.md) specify it.
+
+Tested behaviour:
+
+- An older complete file, older pages mixed into a newer file, and a rival save with the same generation number are all refused.
+- A save cut short at any point, including a lost reply from the counter, is finished or abandoned on reopening. The previous or the new save is always complete, never a mixture.
+- A writer killed 40 times lost no acknowledged save.
+- Without an answer from the counter, nothing opens. A store the counter does not know needs a deliberate restore, which makes a new store and never overwrites one.
+- Every byte of a sealed value was changed in turn, and each change was refused. 200,000 randomly changed contents never caused a crash or gave one meaning two encodings.
+- A separate Python reader, written from the format document and using libsodium, read a chamber written by the Rust code.
+
+SQLite now runs with a rollback journal and `synchronous=EXTRA`, not the write-ahead log used in the comparison, so a closed chamber is a single file. It also overwrites replaced ciphertext, which storage hardware may not honour.
+
+Still missing: a real counter, key custody, unlock, authorization, memory protection, power-loss tests, and conversion between the catalog and stored contents. The counter used in tests is an ordinary file, which can be rolled back together with the chamber; it exists only in the test code. Keyring has a matching in-memory model of the rules, checked against the same case file, but no durable counter.
