@@ -74,3 +74,5 @@ No release or deployment.
 - Propose how one chamber can be used on several devices, and test the rule for combining copies as a separate model. No change to the chamber format or to any program. Made-up data only.
 
 - Propose how a lost or stolen device is shut out of a shared chamber, and test it as a model against a thief who has the old key, the passphrase and the server. No change to the chamber format or to any program. Made-up data only.
+
+- Test the shared chamber model through real sealed files, with a separate counter for each device, including a passphrase change that one device missed. The random histories now include names and far more conflicts. Tests and documentation only; synthetic data only.
