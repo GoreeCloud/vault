@@ -28,6 +28,12 @@ jobs:
         run: cargo +1.99.1 fmt --manifest-path core/catalog/Cargo.toml -- --check
       - name: Test original metadata catalog
         run: cargo +1.99.1 test --manifest-path core/catalog/Cargo.toml --locked --offline -j 2
+      - name: Check sealed chamber store formatting
+        run: cargo +1.99.1 fmt --manifest-path core/chamber/Cargo.toml -- --check
+      - name: Test sealed chamber store
+        run: cargo +1.99.1 test --manifest-path core/chamber/Cargo.toml --locked -j 2
+      - name: Lint sealed chamber store
+        run: cargo +1.99.1 clippy --manifest-path core/chamber/Cargo.toml --locked --offline --all-targets -- -D warnings
       - name: Test local generator qualification
         run: python3 -I -B -m unittest discover -s qualification/generation -p test_local_generator.py
       - name: Test synthetic storage transaction recovery

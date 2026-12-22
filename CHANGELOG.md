@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.20 |
-| Last edited | 2026-12-22T07:50:07+00:00 |
+| Internal revision | rev.21 |
+| Last edited | 2026-12-22T08:05:45+00:00 |
 | External edition | Not assigned |
 
 ## Unreleased
@@ -58,3 +58,5 @@ No release or deployment.
 - Retain the original chamber of every issued record through removal, chamber retirement and typed reconstruction; validate it structurally. Replace the unverified historical-pair finding with an actual comparison. Add coordinated in-memory record removal and alias retirement that changes nothing on refusal. Ten additional synthetic tests (98 Rust total). Run hosted checks for drafts stacked on the admin inventory branch. No new dependency, persistence, credential access or runtime integration.
 
 - Add an isolated synthetic comparison of three encrypted storage designs, with 29 tests and its own workflow. Recommend sealing each chamber state as one authenticated value; record that SQLCipher accepted older pages mixed into a newer file, and that no design detects a complete older file by itself. No engine admitted, no catalog dependency and no credential storage.
+
+- Add a sealed chamber store for synthetic data: versioned format, one authenticated value per chamber, and a two-step contract with a trusted counter outside the file. Older, mixed and rival saves are refused; interrupted saves are finished or abandoned on reopening; restoring a backup is deliberate and separate. Add read access to the numbers inside chamber and record IDs. Run the new tests in the required check. No real counter, key custody, unlock or credential storage.

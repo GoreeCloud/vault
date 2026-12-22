@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.21 |
-| Last edited | 2026-12-22T07:50:07+00:00 |
+| Internal revision | rev.22 |
+| Last edited | 2026-12-22T08:05:45+00:00 |
 | External edition | Not assigned |
 
 ## Verified development evidence
@@ -76,3 +76,7 @@ Every issued record ID keeps the chamber that first held it, including after the
 ## Encrypted storage comparison
 
 A standalone synthetic crate compares SQLCipher, per-record sealing and whole-state sealing under the same faults (29 tests). It is a decision aid, not Vault storage. See [storage qualification](STORAGE-QUALIFICATION.md#encrypted-storage-comparison--december-22-2026).
+
+## Sealed chamber store
+
+`core/chamber` stores one chamber as one encrypted, authenticated value and refuses any save that a trusted outside counter does not call current. Synthetic data only: the counter, key custody, unlock and authorization do not exist yet. See [the format](CHAMBER-FORMAT.md) and [test evidence](STORAGE-QUALIFICATION.md#sealed-chamber-store--december-22-2026).

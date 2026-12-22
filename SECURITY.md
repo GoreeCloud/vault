@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.16 |
-| Last edited | 2026-12-22T07:50:07+00:00 |
+| Internal revision | rev.17 |
+| Last edited | 2026-12-22T08:05:45+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -88,3 +88,7 @@ Coordinated retirement is all-or-nothing within one process only. It does not re
 ## Storage replay boundary
 
 Encryption and authentication do not prove that stored state is current. In synthetic tests every candidate accepted a complete older file, and page-level encryption also accepted individual older pages, which could reactivate a retired alias. Real storage requires a generation held in a separate trusted place and checked at unlock. If that check is unavailable, say so and refuse to treat the state as current.
+
+## Sealed chamber boundary
+
+The chamber store protects secrecy, integrity and, with a trustworthy counter, freshness of a file at rest. It does not decide who may open a chamber. Keys are cleared from memory when dropped but are not otherwise protected while in use. Anyone holding the key can write any valid state. The store label, chamber ID, generation and approximate size are readable without the key. Never pair it with a counter that can be rolled back together with the file.

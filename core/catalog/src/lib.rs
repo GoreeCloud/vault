@@ -21,11 +21,19 @@ impl ChamberId {
     pub fn new(value: u64) -> Option<Self> {
         NonZeroU64::new(value).map(Self)
     }
+
+    pub fn get(self) -> u64 {
+        self.0.get()
+    }
 }
 
 impl RecordId {
     pub fn new(value: u64) -> Option<Self> {
         NonZeroU64::new(value).map(Self)
+    }
+
+    pub fn get(self) -> u64 {
+        self.0.get()
     }
 }
 
