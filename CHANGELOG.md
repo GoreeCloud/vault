@@ -1,5 +1,11 @@
 # Changelog
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.18 |
+| Last edited | 2026-12-14T11:18:50+00:00 |
+| External edition | Not assigned |
+
 ## Unreleased
 
 - Stage pinned TOTP-rs 6.0.0 source and original MIT license.
@@ -8,3 +14,43 @@
 - Record isolated library test results: 56 passed, 0 failed.
 
 No release or deployment.
+
+## Original catalog candidate
+
+- Prevent reuse of retired chamber and record identifiers within a catalog instance; explicit lifetime budgets bound retained IDs. Six additional lifecycle tests passed. Persistent identity continuity remains pending.
+
+- Introduce dependency-free typed credential metadata catalog with bounded cardinality, chamber-consistent operations and regression tests.
+- Extend the existing MFA qualification workflow with formatting and offline catalog unit tests. No release or deployment.
+
+- Add bounded same-chamber metadata relationships for Credential Nexus; remove incident links on record deletion. Five additional regression tests passed, including capacity-rejection identity consistency.
+- Document the initial trust boundaries and pre-secret acceptance gates.
+
+- Add structural catalog consistency validation and five regression tests. All 28 catalog tests, formatting and Clippy passed in isolated Linux qualification. No durable storage or security guarantee is introduced.
+
+- Add a 32-cycle synthetic catalog lifecycle regression, align README with the candidate, and introduce scoped repository engineering instructions.
+
+- Add bounded chamber-local record pagination and restrict Nexus lookup traversal to the selected chamber. Four additional catalog tests passed; no dependencies added.
+
+- Add bounded typed in-memory metadata checkpoint and reconstruction, preserving issued identity history and rebuilding indexes. Six additional synthetic regression tests passed (39 total); no new dependencies.
+
+- Add chamber-local point-in-time record-kind counts and total, with fixed additional memory. Four new synthetic regression tests passed (43 total). No dependency or storage changes.
+
+- Expand the metadata catalog from six to 24 distinct credential kinds, including SSH and API keys; extend summary coverage and checkpoint/lifecycle regressions (46 tests passed). Document planned generator families and their trust boundaries. No new dependencies or secret payload handling.
+
+- Add a synthetic-only standard-library local generator reference covering passwords, PINs, encoded random values and digest-pinned passphrases. Fourteen tests passed; no dependency packages, bundled wordlist, CLI, native core integration or credential storage.
+
+- Add canonical reference parsing and a synthetic-only permission review model with nine additional tests (55 Rust tests passed). Document approved credential broker architecture. No runtime resolution, authorization or credential delivery.
+
+- Add bounded synthetic alias binding and retirement review; seven additional Rust tests pass (62 total). No dependency, runtime credential resolution or authorization changes.
+
+- Add typed synthetic reference checkpoints and validated reconstruction (six new Rust tests, 68 total). No serialization, cryptography, storage or runtime credential access.
+
+- Add relative synthetic reference-history consistency review (four tests, 72 Rust total) and six disposable transaction/recovery tests. No production storage, encryption, new dependency or credential operations.
+
+- Expand synthetic storage transaction qualification with four WAL reader/snapshot tests (ten storage tests total). Document preliminary encrypted storage candidate review and admission gaps; no new dependency, runtime storage or credential access.
+
+- Add eight local authenticated-encryption qualification tests against an already installed provider, including negative authentication and disposable ciphertext persistence. No production dependency or storage backend selection.
+
+- Extend local authenticated-encryption qualification with four synthetic chamber-separation, replacement-key and in-memory transaction/snapshot tests (twelve provider tests total). No production key or storage functionality.
+
+- Add detached catalog/reference structural comparison with six Rust tests (78 total); identify unverified historical chamber ownership rather than infer it. Document proposed Keyring integration acceptance boundaries. No runtime integration or new dependency.
