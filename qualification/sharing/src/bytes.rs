@@ -3,7 +3,7 @@
 //!
 //! For this model only. It is not a proposal for the chamber format.
 
-use super::{ItemId, Label, Shared};
+use super::{ItemId, Label, Shared, Value};
 use std::collections::BTreeMap;
 
 fn put(out: &mut Vec<u8>, bytes: &[u8]) {
@@ -59,9 +59,10 @@ impl Shared {
         for (id, values) in &self.items {
             put_id(&mut out, id);
             count(&mut out, values.len());
-            for (save, payload) in values {
+            for (save, value) in values {
                 out.extend(save);
-                put(&mut out, payload);
+                put(&mut out, &value.payload);
+                out.push(u8::from(value.exposed));
             }
         }
         count(&mut out, self.names.len());
@@ -87,7 +88,10 @@ impl Shared {
             let id = reader.id()?;
             let mut values = BTreeMap::new();
             for _ in 0..reader.count()? {
-                values.insert(reader.label()?, reader.bytes()?.to_vec());
+                let save = reader.label()?;
+                let mut value = Value::new(reader.bytes()?);
+                value.exposed = reader.take(1)? == [1];
+                values.insert(save, value);
             }
             state.items.insert(id, values);
         }
@@ -99,12 +103,12 @@ impl Shared {
             }
             state.names.insert(name, given);
         }
-        let known = |id: &ItemId| state.seen.contains(&id.save);
-        let items = state.items.iter().all(|(id, values)| {
-            known(id) && !values.is_empty() && values.keys().all(|save| state.seen.contains(save))
+        // An item may come from a save that is not listed: after a loss, only
+        // the saves that wrote the present values are.
+        let items = state.items.values().all(|values| {
+            !values.is_empty() && values.keys().all(|save| state.seen.contains(save))
         });
-        let names = state.names.values();
-        let names = { names }.all(|given| !given.is_empty() && given.keys().all(known));
+        let names = state.names.values().all(|given| !given.is_empty());
         // Writing it again finds repeats, wrong order and anything left over.
         (items && names && state.to_bytes() == bytes).then_some(state)
     }

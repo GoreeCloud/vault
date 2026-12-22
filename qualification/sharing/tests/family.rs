@@ -1,72 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Several devices, a server that misbehaves, and devices that lose time.
 
+mod support;
+
 use goreecloud_vault_sharing::{Contradiction, Edit, EditError, ItemId, Label, Named, Shared};
 use std::collections::BTreeSet;
-
-/// Small repeatable random numbers, so that a failure can be run again.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    fn below(&mut self, end: usize) -> usize {
-        (self.next() % end as u64) as usize
-    }
-
-    fn label(&mut self) -> Label {
-        let mut label = [0; 16];
-        label[..8].copy_from_slice(&self.next().to_be_bytes());
-        label[8..].copy_from_slice(&self.next().to_be_bytes());
-        label
-    }
-}
-
-fn label(n: u8) -> Label {
-    [n; 16]
-}
-
-fn id(save: u8) -> ItemId {
-    ItemId {
-        save: label(save),
-        index: 0,
-    }
-}
-
-fn add(text: &str) -> Edit {
-    Edit::Add {
-        payload: text.into(),
-    }
-}
-
-fn replace(item: ItemId, text: &str) -> Edit {
-    Edit::Replace {
-        item,
-        payload: text.into(),
-    }
-}
-
-fn name(item: ItemId, name: &str) -> Edit {
-    Edit::Name {
-        item,
-        name: name.into(),
-    }
-}
-
-fn texts(state: &Shared, item: ItemId) -> Vec<String> {
-    let values = state.values(item).into_iter();
-    let mut texts: Vec<_> = values
-        .map(|v| String::from_utf8(v.payload).unwrap())
-        .collect();
-    texts.sort();
-    texts
-}
+use support::{Random, add, id, label, name, replace, texts};
 
 /// One item that the laptop and the phone both have.
 fn start() -> Shared {
@@ -469,4 +408,28 @@ fn damaged_bytes_are_never_a_state() {
     let mut foreign = good.clone();
     foreign[8] ^= 1;
     assert_eq!(Shared::from_bytes(&foreign), None);
+}
+
+/// Well-formed bytes that describe something no device could have saved.
+#[test]
+fn stored_states_that_cannot_exist_are_refused() {
+    let number = |n: u64| n.to_be_bytes().to_vec();
+    // One known save, one item with these values, and no names.
+    let state = |item: u8, values: &[u8]| {
+        let mut out = [number(1), label(1).to_vec(), number(1)].concat();
+        out.extend(label(item));
+        out.extend([0; 4]);
+        out.extend(number(values.len() as u64));
+        for save in values {
+            out.extend(label(*save));
+            out.extend([number(1), b"x".to_vec(), vec![0]].concat());
+        }
+        out.extend(number(0));
+        Shared::from_bytes(&out)
+    };
+    assert!(state(1, &[1]).is_some());
+    assert_eq!(state(1, &[]), None, "an item without a value");
+    assert_eq!(state(1, &[2]), None, "a value from an unknown save");
+    assert!(state(2, &[1]).is_some(), "made under an ended key");
+    assert_eq!(state(1, &[1, 1]), None, "the same value twice");
 }

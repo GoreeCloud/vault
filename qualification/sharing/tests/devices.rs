@@ -373,3 +373,55 @@ fn limit_a_server_can_hold_back_what_is_new() {
         assert_eq!(device.state().named("bank"), Named::Retired);
     }
 }
+
+/// The thief has the phone's file, its key and the old passphrase, and can put
+/// anything on the server. The rules are tested further in `theft.rs`.
+#[test]
+fn a_stolen_phone_can_neither_open_nor_spoil_what_follows() {
+    let scratch = Scratch::new();
+    let (mut laptop, thief) = family(&scratch);
+    let (server, from_thief) = (scratch.at("server-laptop.db"), scratch.at("thief.db"));
+    let mut tablet = Device::join(scratch.at("tablet.db"), &server, FIRST).unwrap();
+
+    let new_key = secrets(SECOND);
+    let (mut store, mut state) = laptop.open().unwrap();
+    state.mark_exposed();
+    store.save_with_key(&pack(&state), new_key.clone()).unwrap();
+    drop(store);
+    laptop.key = new_key;
+    laptop.edit(5, add("made later"));
+    laptop.send(&server);
+    let shut_out = |copy: &Path, name: &str| {
+        let joined = Device::join(scratch.at(name), copy, FIRST);
+        assert_eq!(joined.err(), Some(StoreError::Unreadable));
+        assert_eq!(thief.receive(copy), Err(StoreError::Unreadable));
+    };
+    shut_out(&server, "try-1.db");
+
+    // The laptop refuses the thief's change. The tablet does not know yet.
+    let spoil = Edit::Replace {
+        item: item(1),
+        payload: "thief".into(),
+    };
+    thief.edit(8, spoil);
+    thief.send(&from_thief);
+    assert_eq!(laptop.receive(&from_thief), Err(StoreError::Unreadable));
+    tablet.receive(&from_thief).unwrap();
+    assert_eq!(texts(&tablet.state()), ["thief"]);
+
+    // The owner types the new passphrase on the tablet.
+    let other = Device::join(scratch.at("follow.db"), &server, SECOND).unwrap();
+    let (mut store, state) = tablet.open().unwrap();
+    let next = other.state().add_only(&state);
+    store
+        .save_with_key(&pack(&next), other.key.clone())
+        .unwrap();
+    drop(store);
+    tablet.key = other.key;
+    tablet.send(&server);
+    shut_out(&server, "try-2.db");
+    laptop.receive(&server).unwrap();
+    assert_eq!(laptop.state(), tablet.state());
+    assert_eq!(texts(&laptop.state()), ["bank", "made later", "thief"]);
+    assert_eq!(laptop.state().to_change().collect::<Vec<_>>(), [item(1)]);
+}
