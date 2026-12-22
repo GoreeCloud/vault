@@ -206,4 +206,4 @@ What the tests show:
 
 In a local check outside this repository, a chamber used Keyring's counter in a simulated TPM and gave the same answers.
 
-Limits: at the limit, Vault can only be read until someone raises the limit or restores into a new counter. No program shows the warning yet. No real counter exists.
+Limits: at the limit, Vault can only be read until someone raises the limit or restores into a new counter. Only the [trial program](../qualification/trial/README.md) shows the warning so far. No real counter exists.

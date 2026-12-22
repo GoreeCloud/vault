@@ -1,0 +1,26 @@
+[package]
+name = "goreecloud-vault-trial"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-only"
+publish = false
+description = "Try a Vault chamber in a terminal. Made-up data only; not a password manager."
+
+[[bin]]
+name = "vault-trial"
+path = "src/main.rs"
+
+[workspace]
+
+[dependencies]
+goreecloud-vault-catalog = { path = "../../core/catalog" }
+goreecloud-vault-chamber = { path = "../../core/chamber" }
+rpassword = "=7.5.5"
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+
+# Checking a passphrase is slow on purpose. Unoptimized, tests would take minutes.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

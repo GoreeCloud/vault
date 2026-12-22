@@ -52,6 +52,7 @@ pub enum PassphraseError {
 }
 
 /// A passphrase in one agreed form, however the keyboard produced it.
+#[derive(Eq, PartialEq)]
 pub struct Passphrase(Zeroizing<String>);
 
 impl Passphrase {
