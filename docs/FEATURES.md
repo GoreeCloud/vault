@@ -99,4 +99,4 @@ A hardware counter survives only so many changes. An open chamber reports how ma
 
 ## One chamber on several devices
 
-Proposed only. [The design](SHARED-CHAMBERS.md) compares three ways and tests the recommended rule for combining copies as a model with made-up data. No device can share a chamber yet.
+Designed, not built. [The design](SHARED-CHAMBERS.md) covers combining copies and shutting out a lost device. Both are tested as a model with made-up data. No device can share a chamber yet.

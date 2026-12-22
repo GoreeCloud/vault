@@ -72,3 +72,5 @@ No release or deployment.
 - Add a test-only terminal program for trying a chamber by hand: create, unlock, change the passphrase, back up, restore, watch an old copy being refused, and see the counter's warning and limit. It writes its own sample items and accepts none from the person. Its counter is an ordinary file, wears out early on purpose and protects nothing. Adds the pinned dependency `rpassword` 7.5.5 to that program only.
 
 - Propose how one chamber can be used on several devices, and test the rule for combining copies as a separate model. No change to the chamber format or to any program. Made-up data only.
+
+- Propose how a lost or stolen device is shut out of a shared chamber, and test it as a model against a thief who has the old key, the passphrase and the server. No change to the chamber format or to any program. Made-up data only.

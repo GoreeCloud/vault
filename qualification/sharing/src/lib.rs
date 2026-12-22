@@ -13,6 +13,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod device;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Random, never reused.
@@ -30,6 +32,23 @@ pub struct ItemId {
 pub struct Version {
     pub save: Label,
     pub payload: Vec<u8>,
+    /// A lost device may have it. The real password should be changed.
+    pub exposed: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Value {
+    payload: Vec<u8>,
+    exposed: bool,
+}
+
+impl Value {
+    fn new(payload: &[u8]) -> Self {
+        Self {
+            payload: payload.into(),
+            exposed: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -85,7 +104,7 @@ pub enum Named {
 pub struct Shared {
     seen: BTreeSet<Label>,
     /// Never an empty list. More than one value is a conflict.
-    items: BTreeMap<ItemId, BTreeMap<Label, Vec<u8>>>,
+    items: BTreeMap<ItemId, BTreeMap<Label, Value>>,
     /// Every item a name was ever given to, and whether it was retired there.
     names: BTreeMap<String, BTreeMap<ItemId, bool>>,
 }
@@ -106,12 +125,12 @@ impl Shared {
     fn apply(&mut self, save: Label, index: u32, edit: &Edit) -> Result<(), EditError> {
         match edit {
             Edit::Add { payload } => {
-                let value = BTreeMap::from([(save, payload.clone())]);
+                let value = BTreeMap::from([(save, Value::new(payload))]);
                 self.items.insert(ItemId { save, index }, value);
             }
             Edit::Replace { item, payload } => {
                 let values = self.items.get_mut(item).ok_or(EditError::UnknownItem)?;
-                *values = BTreeMap::from([(save, payload.clone())]);
+                *values = BTreeMap::from([(save, Value::new(payload))]);
             }
             Edit::Remove { item } => {
                 self.items.remove(item).ok_or(EditError::UnknownItem)?;
@@ -145,20 +164,22 @@ impl Shared {
             let mine = self.items.get(id).unwrap_or(&none);
             let theirs = other.items.get(id).unwrap_or(&none);
             let mut values = BTreeMap::new();
-            for (save, payload) in mine {
+            for (save, value) in mine {
                 match theirs.get(save) {
-                    Some(same) if same != payload => return Err(Contradiction),
+                    Some(same) if same.payload != value.payload => return Err(Contradiction),
                     // The other copy knows this save but not this value: it was
                     // replaced or removed there, by someone who had seen it.
                     None if other.seen.contains(save) => {}
-                    _ => {
-                        values.insert(*save, payload.clone());
+                    same => {
+                        let mut value = value.clone();
+                        value.exposed |= same.is_some_and(|same| same.exposed);
+                        values.insert(*save, value);
                     }
                 }
             }
-            for (save, payload) in theirs {
+            for (save, value) in theirs {
                 if !self.seen.contains(save) {
-                    values.insert(*save, payload.clone());
+                    values.insert(*save, value.clone());
                 }
             }
             if !values.is_empty() {
@@ -179,6 +200,43 @@ impl Shared {
         })
     }
 
+    /// Add what `old` has and this copy has not heard of, and nothing else.
+    ///
+    /// For changes made under a key that a lost device also had. Whoever found
+    /// it could have made some of them, so they may add values, which a person
+    /// will see as conflicts, but never replace, remove or name anything. Only
+    /// the saves that wrote those values are listed as known: a false list
+    /// could otherwise make values disappear later.
+    pub fn add_only(&self, old: &Self) -> Self {
+        let mut next = self.clone();
+        for (id, values) in &old.items {
+            for (save, value) in values {
+                if !self.seen.contains(save) {
+                    let value = Value {
+                        exposed: true,
+                        ..value.clone()
+                    };
+                    next.items.entry(*id).or_default().insert(*save, value);
+                    next.seen.insert(*save);
+                }
+            }
+        }
+        next
+    }
+
+    /// Mark every present value as known to a lost device.
+    pub fn mark_exposed(&mut self) {
+        let values = self.items.values_mut().flat_map(BTreeMap::values_mut);
+        values.for_each(|value| value.exposed = true);
+    }
+
+    /// Items whose password should be changed where it is used.
+    pub fn to_change(&self) -> impl Iterator<Item = ItemId> + '_ {
+        let exposed = |values: &BTreeMap<_, Value>| values.values().any(|v| v.exposed);
+        let items = self.items.iter().filter(move |(_, v)| exposed(v));
+        items.map(|(&id, _)| id)
+    }
+
     /// Whether this copy already includes everything in `other`.
     pub fn includes(&self, other: &Self) -> bool {
         self.seen.is_superset(&other.seen)
@@ -196,9 +254,10 @@ impl Shared {
     pub fn values(&self, item: ItemId) -> Vec<Version> {
         let values = self.items.get(&item).into_iter().flatten();
         values
-            .map(|(&save, payload)| Version {
+            .map(|(&save, value)| Version {
                 save,
-                payload: payload.clone(),
+                payload: value.payload.clone(),
+                exposed: value.exposed,
             })
             .collect()
     }
