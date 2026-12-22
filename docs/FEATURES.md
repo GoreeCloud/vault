@@ -96,3 +96,7 @@ A hardware counter survives only so many changes. An open chamber reports how ma
 ## Chamber trial program
 
 [A small terminal program](../qualification/trial/README.md) lets a person try the chamber with made-up data. It is test-only and is not a password manager: its counter is an ordinary file, and it has no way to enter a real item.
+
+## One chamber on several devices
+
+Proposed only. [The design](SHARED-CHAMBERS.md) compares three ways and tests the recommended rule for combining copies as a model with made-up data. No device can share a chamber yet.
