@@ -211,3 +211,27 @@ fn short_of_memory() {
     let opened = ChamberStore::open(&dir.join("chamber.db"), &unlock, anchor, chamber());
     println!("\nsaid: {:?}", opened.err().unwrap());
 }
+
+/// At the counter's limit a passphrase cannot be changed, and nobody may be
+/// left with a new one that does not work.
+#[test]
+fn at_the_write_limit_the_passphrase_stays_as_it_was() {
+    let scratch = Scratch::new();
+    let mut live = create(&scratch, secrets(PASSPHRASE).0);
+    scratch.anchor.limit.set(Some(scratch.anchor.changes.get()));
+    let refused = Err(LiveError::Store(StoreError::LimitReached));
+    assert_eq!(live.change_key(secrets(NEW_PASSPHRASE).0), refused);
+    assert_eq!(add(&mut live), refused);
+    assert_eq!(
+        live.contents().records.len(),
+        1,
+        "memory does not run ahead"
+    );
+    assert_eq!(live.wear().map(|wear| wear.left), Some(0));
+    drop(live);
+    assert_eq!(
+        open_with(&scratch, NEW_PASSPHRASE),
+        Err(StoreError::Unreadable)
+    );
+    assert_eq!(open_with(&scratch, PASSPHRASE), Ok(1));
+}

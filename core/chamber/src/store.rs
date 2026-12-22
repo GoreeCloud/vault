@@ -10,7 +10,7 @@
 //! long as a chamber is open. It is not trusted for secrecy or authenticity;
 //! the sealed values provide both.
 
-use crate::anchor::{Anchor, AnchorError, Mark, StoreId};
+use crate::anchor::{Anchor, AnchorError, Mark, StoreId, Wear};
 use crate::contents::Contents;
 use crate::envelope::{self, EnvelopeError, Header, MAX_SEALED};
 use crate::unlock::{ChamberKey, Unlock};
@@ -38,6 +38,9 @@ pub enum StoreError {
     Moved,
     /// Uncertain whether the save landed. Reopen to find out.
     Interrupted,
+    /// The counter reached its write limit. The save was not made, and trying
+    /// again will not help. The chamber still opens as it was.
+    LimitReached,
     InvalidContents,
     AlreadyExists,
     /// The backup does not hold the save that was agreed to.
@@ -173,6 +176,7 @@ fn anchor_failed(error: AnchorError) -> StoreError {
         AnchorError::Unavailable => StoreError::AnchorUnavailable,
         AnchorError::Unknown => StoreError::Unanchored,
         AnchorError::AlreadyRegistered | AnchorError::Conflict => StoreError::Stale,
+        AnchorError::Exhausted => StoreError::LimitReached,
     }
 }
 
@@ -289,7 +293,8 @@ impl<A: Anchor> ChamberStore<A> {
     /// Replace the chamber's contents.
     ///
     /// `Refused` and `InvalidContents` mean nothing happened and saving may be
-    /// tried again. After any other error this handle refuses to save until the
+    /// tried again. `LimitReached` also means nothing happened, but every later
+    /// save will be refused too. After any other error this handle refuses to save until the
     /// chamber is reopened, which also shows whether the save landed.
     pub fn save(&mut self, contents: &Contents) -> Result<(), StoreError> {
         self.save_with_key(contents, self.key.clone())
@@ -329,12 +334,20 @@ impl<A: Anchor> ChamberStore<A> {
         if self.identity.is_none() || identity(&self.path) != self.identity {
             return Err(StoreError::Moved);
         }
-        self.anchor
-            .advance(&store, mark, next.mark)
-            .map_err(|error| match error {
-                AnchorError::Unavailable => StoreError::Interrupted,
-                other => anchor_failed(other),
-            })?;
+        match self.anchor.advance(&store, mark, next.mark) {
+            Ok(()) => {}
+            // Remove the refused save, or a backup would show it as the newest.
+            // Look first: only the counter knows that it is not the current one.
+            Err(AnchorError::Exhausted) if self.anchor.read(&store) == Ok(Some(mark)) => {
+                clear_all_but(&mut self.db, self.slot);
+                self.certain = true;
+                return Err(StoreError::LimitReached);
+            }
+            Err(AnchorError::Unavailable | AnchorError::Exhausted) => {
+                return Err(StoreError::Interrupted);
+            }
+            Err(other) => return Err(anchor_failed(other)),
+        }
         self.header = next;
         self.key = key;
         self.slot = free;
@@ -352,6 +365,11 @@ impl<A: Anchor> ChamberStore<A> {
 
     pub fn mark(&self) -> Mark {
         self.header.mark
+    }
+
+    /// How much use the counter has left, or `None` if it does not wear out.
+    pub fn wear(&self) -> Option<Wear> {
+        self.anchor.wear()
     }
 }
 
@@ -430,6 +448,9 @@ mod tests {
         fn advance(&mut self, _: &StoreId, now: Mark, next: Mark) -> Result<(), AnchorError> {
             self.0 = Some(advanced(self.0, now, next)?);
             Ok(())
+        }
+        fn wear(&self) -> Option<Wear> {
+            None
         }
     }
 

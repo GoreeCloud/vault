@@ -8,7 +8,7 @@
 //! The catalog and reference rules stay in the catalog crate. Nothing here
 //! authorizes a caller; that must happen before a chamber is opened.
 
-use crate::anchor::{Anchor, Mark};
+use crate::anchor::{Anchor, Mark, Wear};
 use crate::contents::{
     Contents, InvalidContents, MAX_ITEMS, MAX_PAYLOAD, MAX_RECORDS, StoredRecord, StoredReference,
 };
@@ -295,5 +295,11 @@ impl<A: Anchor> LiveChamber<A> {
 
     pub fn mark(&self) -> Mark {
         self.store.mark()
+    }
+
+    /// How much use the counter has left, or `None` if it does not wear out.
+    /// Check it after opening and after each change, and tell the person.
+    pub fn wear(&self) -> Option<Wear> {
+        self.store.wear()
     }
 }

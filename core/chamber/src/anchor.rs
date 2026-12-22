@@ -29,6 +29,19 @@ pub enum AnchorError {
     Unknown,
     /// The request does not follow from the recorded save. Nothing changed.
     Conflict,
+    /// The counter reached its write limit and accepts no more changes. Nothing
+    /// changed, and reading still works.
+    Exhausted,
+}
+
+/// How much use a counter has left. Hardware survives only so many changes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Wear {
+    /// Changes left before the counter answers `Exhausted`. Every store that
+    /// uses the same counter draws on them.
+    pub left: u64,
+    /// The end is near enough that a person should be told.
+    pub warn: bool,
 }
 
 pub trait Anchor {
@@ -37,6 +50,8 @@ pub trait Anchor {
     fn register(&mut self, store: &StoreId, first: Mark) -> Result<(), AnchorError>;
     /// Replace exactly `current` with `next`, one generation higher.
     fn advance(&mut self, store: &StoreId, current: Mark, next: Mark) -> Result<(), AnchorError>;
+    /// `None` if changes do not wear this counter out. Asking must cost nothing.
+    fn wear(&self) -> Option<Wear>;
 }
 
 /// The complete rules, for implementations and tests: the save recorded after
@@ -107,6 +122,7 @@ mod tests {
                 Err(AnchorError::AlreadyRegistered) => "exists".into(),
                 Err(AnchorError::Unknown) => "unknown".into(),
                 Err(AnchorError::Unavailable) => "unavailable".into(),
+                Err(AnchorError::Exhausted) => "exhausted".into(),
             };
             assert_eq!(shown, expected, "{line}");
             checked += 1;

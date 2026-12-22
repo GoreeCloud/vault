@@ -4,7 +4,7 @@
 mod support;
 
 use goreecloud_vault_catalog::{ChamberId, RecordId, RecordKind};
-use goreecloud_vault_chamber::anchor::Mark;
+use goreecloud_vault_chamber::anchor::{Mark, Wear};
 use goreecloud_vault_chamber::contents::{Contents, StoredRecord, StoredReference};
 use goreecloud_vault_chamber::store::{ChamberStore, StoreError, restore_backup, review_backup};
 use goreecloud_vault_chamber::unlock::Unlock;
@@ -559,4 +559,75 @@ fn write_sample() {
     std::fs::write(dir.join("recovery.txt"), recovery.to_text()).unwrap();
     let mut store = ChamberStore::create(&file, key, anchor, chamber(), &contents(1, 20)).unwrap();
     store.save(&contents(2, 20)).unwrap();
+}
+
+/// A worn counter ends saving for good, so it must be told apart from a save
+/// that may have landed, and it must never cost the data.
+#[test]
+fn at_the_write_limit_a_save_is_refused_and_the_chamber_still_opens() {
+    let scratch = Scratch::new();
+    let wear = |left, warn| Some(Wear { left, warn });
+    let mut store = scratch.create(&contents(1, 20));
+    assert_eq!(store.wear(), None, "a counter that does not wear out");
+    scratch.anchor.limit.set(Some(3));
+    assert_eq!(store.wear(), wear(2, false));
+    store.save(&contents(2, 20)).unwrap();
+    assert_eq!(store.wear(), wear(1, true), "warned before the end");
+    store.save(&contents(3, 20)).unwrap();
+    assert_eq!(store.wear(), wear(0, true));
+
+    let before = store.mark();
+    for _ in 0..2 {
+        let refused = failure(store.save(&contents(4, 20)));
+        assert_eq!(refused, StoreError::LimitReached, "each time");
+    }
+    assert_eq!(store.mark(), before);
+    assert_eq!(
+        scratch.anchor.changes.get(),
+        3,
+        "the counter was not changed"
+    );
+    drop(store);
+    assert_eq!(slots(&scratch.file()), 1, "the refused save is gone");
+    assert_eq!(scratch.generation(), 3);
+
+    // With a new limit, the same open chamber can simply save again.
+    let (mut store, _) = scratch.open().unwrap();
+    assert_eq!(
+        failure(store.save(&contents(4, 20))),
+        StoreError::LimitReached
+    );
+    scratch.anchor.limit.set(Some(9));
+    store.save(&contents(4, 20)).unwrap();
+    drop(store);
+    assert_eq!(scratch.generation(), 4);
+}
+
+/// The claim is checked. If the counter did switch, or cannot be asked, then
+/// nothing may be removed.
+#[test]
+fn a_doubtful_limit_is_treated_as_an_interrupted_save() {
+    for (fault, lands_on) in [(Fault::FalseLimit, 2), (Fault::LimitThenSilent, 1)] {
+        let scratch = Scratch::new();
+        let mut store = scratch.create(&contents(1, 20));
+        scratch.anchor.fault.set(fault);
+        let unclear = failure(store.save(&contents(2, 20)));
+        assert_eq!(unclear, StoreError::Interrupted, "{fault:?}");
+        scratch.anchor.fault.set(Fault::None);
+        let again = failure(store.save(&contents(2, 20)));
+        assert_eq!(again, StoreError::Interrupted, "must be reopened first");
+        drop(store);
+        assert_eq!(slots(&scratch.file()), 2, "{fault:?}: both are kept");
+        assert_eq!(scratch.generation(), lands_on, "{fault:?}");
+    }
+}
+
+#[test]
+fn at_the_write_limit_no_chamber_can_be_made_and_none_is_left_behind() {
+    let scratch = Scratch::new();
+    scratch.anchor.limit.set(Some(0));
+    let anchor = scratch.anchor.clone();
+    let made = ChamberStore::create(&scratch.file(), key(), anchor, chamber(), &contents(1, 20));
+    assert_eq!(failure(made), StoreError::LimitReached);
+    assert!(!scratch.file().exists());
 }

@@ -81,8 +81,9 @@ Vault needs this from Keyring. A **mark** is a generation and its save label. Fo
 | `read` | Always | The current mark, or "unknown store" |
 | `register(first)` | The store is unknown and the generation is 1 | `first` is current |
 | `advance(current, next)` | `current` matches and `next` is exactly one higher | `next` is current |
+| `wear` | Always | Changes left and whether to warn, or "does not wear out" |
 
-Every other call is refused and changes nothing. A lost or unclear reply is reported as unavailable, never as success. An implementation must:
+Every other call is refused and changes nothing. A counter that has reached its write limit answers "exhausted" to `register` and `advance`: nothing changed, and `read` keeps working. It may say so only when it is certain. A lost or unclear reply is reported as unavailable, never as success. An implementation must:
 
 1. make each change atomic and durable before it replies;
 2. keep its state where someone who can replace the chamber file cannot also roll it back;
@@ -90,7 +91,7 @@ Every other call is refused and changes nothing. A lost or unclear reply is repo
 4. accept calls only from the authorized Vault for that store;
 5. never let a request take effect after it has answered a later one. Opening a chamber deletes the save that is not current, so a late change would name a save that is gone.
 
-The save label matters: two saves can share a number, for example after a copied file is used on another machine. Hardware counters may wear out; a save makes one change here, and opening makes none. The shared cases are in `core/chamber/tests/fixtures/counter-contract-v2.txt`.
+The save label matters: two saves can share a number, for example after a copied file is used on another machine. Hardware counters may wear out; a save makes one change here, and opening makes none. The changes left are shared by every store that uses the counter. The shared cases are in `core/chamber/tests/fixtures/counter-contract-v2.txt`.
 
 ## Saving and opening
 
@@ -101,6 +102,8 @@ Save:
 3. Clear the other slot. If this fails, the next save or opening does it.
 
 A failure in step 1 changes nothing. After an unclear reply in step 2, the handle stops accepting saves until the chamber is reopened.
+
+If the counter is exhausted in step 2, Vault reads it again. If it still names the old save, the new one is removed and the save is reported as refused at the limit; the chamber stays open and unchanged. Otherwise the reply counts as unclear.
 
 Open: take the file, find the slot whose header claims the counter's current mark, open its lock, and authenticate it. Nothing is removed before that succeeds.
 
