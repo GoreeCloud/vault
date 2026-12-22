@@ -48,6 +48,14 @@ impl StoreScratch for Scratch {
     }
 }
 
+/// Saves in a closed file, counted without the key.
+fn slots(path: &Path) -> i64 {
+    Connection::open(path)
+        .unwrap()
+        .query_row("SELECT count(*) FROM chamber", [], |row| row.get(0))
+        .unwrap()
+}
+
 fn id(n: u64) -> RecordId {
     RecordId::new(n).unwrap()
 }
@@ -86,6 +94,7 @@ fn saves_and_reopens() {
         store.save(&contents(generation, 20)).unwrap();
     }
     drop(store);
+    assert_eq!(slots(&scratch.file()), 1, "the old save is cleared");
     assert_eq!(scratch.generation(), 5);
 }
 
@@ -139,25 +148,36 @@ fn a_rival_save_with_the_same_generation_is_refused() {
     assert_eq!(failure(scratch.open()), StoreError::Stale);
 }
 
-/// Every point where a save can be cut short, including lost replies.
 #[test]
-fn an_interrupted_save_is_finished_or_abandoned_on_reopening() {
-    for (fault, error, lands_on) in [
-        (Fault::BeforePrepare, StoreError::AnchorUnavailable, 1),
-        (Fault::AfterPrepare, StoreError::AnchorUnavailable, 1),
-        (Fault::BeforeSettle, StoreError::Interrupted, 2),
-        (Fault::AfterSettle, StoreError::Interrupted, 2),
-    ] {
+fn a_save_changes_the_counter_once_and_opening_never_does() {
+    let scratch = Scratch::new();
+    let changes = || scratch.anchor.changes.get();
+    drop(scratch.create(&contents(1, 20)));
+    assert_eq!(changes(), 1);
+    for generation in 2..=50 {
+        let (mut store, _) = scratch.open().unwrap();
+        store.save(&contents(generation, 20)).unwrap();
+        assert_eq!(changes(), generation);
+    }
+}
+
+/// The counter fails before or after switching, or its reply is lost.
+#[test]
+fn a_save_counts_exactly_when_the_counter_switched() {
+    for (fault, lands_on) in [(Fault::BeforeAdvance, 1), (Fault::AfterAdvance, 2)] {
         let scratch = Scratch::new();
         let mut store = scratch.create(&contents(1, 20));
         scratch.anchor.fault.set(fault);
-        assert_eq!(failure(store.save(&contents(2, 20))), error, "{fault:?}");
+        let unclear = failure(store.save(&contents(2, 20)));
+        assert_eq!(unclear, StoreError::Interrupted, "{fault:?}");
         scratch.anchor.fault.set(Fault::None);
         let again = failure(store.save(&contents(2, 20)));
         assert_eq!(again, StoreError::Interrupted, "must be reopened first");
         drop(store);
+        assert_eq!(slots(&scratch.file()), 2, "both saves are still there");
 
         assert_eq!(scratch.generation(), lands_on, "{fault:?}");
+        assert_eq!(slots(&scratch.file()), 1, "the other one is removed");
         let (mut store, _) = scratch.open().unwrap();
         store.save(&contents(lands_on + 1, 20)).unwrap();
         drop(store);
@@ -165,27 +185,108 @@ fn an_interrupted_save_is_finished_or_abandoned_on_reopening() {
     }
 }
 
-/// The disk fails before the save starts, or after the counter was told.
+/// The file exactly as it is at the moment of switching must open correctly
+/// whether or not the switch happened. This is the crash that matters most.
 #[test]
-fn a_failed_write_keeps_the_previous_save() {
+fn a_crash_at_the_moment_of_switching_opens_the_right_save() {
+    for switched in [false, true] {
+        let scratch = Scratch::new();
+        let mut store = scratch.create(&contents(1, 20));
+        let before = store.mark();
+        let copy = scratch.dir.join("crash.db");
+        scratch
+            .anchor
+            .watch
+            .set(Some((scratch.file(), copy.clone())));
+        store.save(&contents(2, 20)).unwrap();
+        drop(store);
+        assert_eq!(slots(&copy), 2);
+        std::fs::copy(&copy, scratch.file()).unwrap();
+        if !switched {
+            let ids = "SELECT store FROM anchor";
+            let store = scratch.anchor.db.query_row(ids, [], |row| row.get(0));
+            scratch.anchor.put(&store.unwrap(), before);
+        }
+        assert_eq!(scratch.generation(), 1 + u64::from(switched));
+        assert_eq!(slots(&scratch.file()), 1);
+    }
+}
+
+/// A save that was never switched to must stay dead, even if its file returns.
+#[test]
+fn an_abandoned_save_cannot_come_back() {
     let scratch = Scratch::new();
     let mut store = scratch.create(&contents(1, 20));
-    // SQLite cannot use its journal while a directory has that name.
-    let journal = scratch.dir.join("chamber.db-journal");
-    std::fs::create_dir(&journal).unwrap();
-    assert_eq!(failure(store.save(&contents(2, 20))), StoreError::Refused);
-    std::fs::remove_dir(&journal).unwrap();
-    store.save(&contents(2, 20)).unwrap(); // refused means nothing happened
-
-    scratch.anchor.obstruct.set(Some(journal.clone()));
-    let error = failure(store.save(&contents(3, 20)));
-    assert_eq!(error, StoreError::Interrupted);
-    assert!(journal.is_dir(), "the write failed after prepare");
-    std::fs::remove_dir(&journal).unwrap();
+    scratch.anchor.fault.set(Fault::BeforeAdvance);
+    assert!(store.save(&contents(2, 20)).is_err());
+    scratch.anchor.fault.set(Fault::None);
     drop(store);
+    let abandoned = std::fs::read(scratch.file()).unwrap();
+    scratch.open().unwrap().0.save(&contents(2, 20)).unwrap();
+    let good = std::fs::read(scratch.file()).unwrap();
+    std::fs::write(scratch.file(), abandoned).unwrap();
+    assert_eq!(failure(scratch.open()), StoreError::Stale);
+    std::fs::write(scratch.file(), good).unwrap();
     assert_eq!(scratch.generation(), 2);
-    scratch.open().unwrap().0.save(&contents(3, 20)).unwrap();
-    assert_eq!(scratch.generation(), 3);
+}
+
+/// Replacing the file under an open chamber must not strand its next save.
+#[test]
+fn a_file_replaced_while_open_is_noticed_before_switching() {
+    for removed in [false, true] {
+        let scratch = Scratch::new();
+        let mut store = scratch.create(&contents(1, 20));
+        let aside = scratch.dir.join("aside.db");
+        std::fs::copy(scratch.file(), &aside).unwrap();
+        if removed {
+            std::fs::remove_file(scratch.file()).unwrap();
+        } else {
+            std::fs::rename(&aside, scratch.file()).unwrap();
+        }
+        assert_eq!(failure(store.save(&contents(2, 20))), StoreError::Moved);
+        drop(store);
+        if removed {
+            std::fs::rename(&aside, scratch.file()).unwrap();
+        }
+        assert_eq!(scratch.generation(), 1, "the file at the path still opens");
+    }
+}
+
+/// Damage to the slot that is not current must not matter, and damage to the
+/// current one must not promote the other.
+#[test]
+fn only_the_current_slot_decides() {
+    for (damaged, expected) in [(1, Ok(2)), (2, Err(StoreError::Stale))] {
+        let scratch = Scratch::new();
+        let mut store = scratch.create(&contents(1, 20));
+        scratch.anchor.fault.set(Fault::AfterAdvance);
+        assert!(store.save(&contents(2, 20)).is_err());
+        scratch.anchor.fault.set(Fault::None);
+        drop(store);
+        let db = Connection::open(scratch.file()).unwrap();
+        let spoil = "UPDATE chamber SET sealed = zeroblob(8276) WHERE slot = ?1";
+        assert_eq!(db.execute(spoil, [damaged]).unwrap(), 1);
+        drop(db);
+        let opened = scratch.open().map(|(store, _)| store.mark().generation);
+        assert_eq!(opened, expected, "slot {damaged}");
+    }
+}
+
+/// A valid save of another store, even with the same key, is not accepted.
+#[test]
+fn saves_of_two_stores_cannot_be_mixed() {
+    let (a, b) = (Scratch::new(), Scratch::new());
+    drop(a.create(&contents(1, 20)));
+    drop(b.create(&contents(1, 20)));
+    let other = Connection::open(b.file()).unwrap();
+    let sealed: Vec<u8> = other
+        .query_row("SELECT sealed FROM chamber", [], |row| row.get(0))
+        .unwrap();
+    let db = Connection::open(a.file()).unwrap();
+    db.execute("INSERT INTO chamber VALUES (2, ?1)", [sealed])
+        .unwrap();
+    drop(db);
+    assert_eq!(failure(a.open()), StoreError::Unreadable);
 }
 
 #[test]
@@ -200,21 +301,23 @@ fn without_a_counter_answer_nothing_is_called_current() {
 }
 
 #[test]
-fn a_second_writer_is_told_to_reopen() {
+fn an_open_chamber_belongs_to_one_program() {
     let scratch = Scratch::new();
     let mut first = scratch.create(&contents(1, 20));
-    let (mut second, _) = scratch.open().unwrap();
-    first.save(&contents(2, 20)).unwrap();
-    assert_eq!(failure(second.save(&contents(2, 20))), StoreError::Changed);
-    assert_eq!(scratch.generation(), 2);
-
-    let blocker = Connection::open(scratch.file()).unwrap();
-    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
-    assert_eq!(failure(first.save(&contents(3, 20))), StoreError::Busy);
     assert_eq!(failure(scratch.open()), StoreError::Busy);
-    drop(blocker);
-    first.save(&contents(3, 20)).unwrap(); // busy changed nothing
-    assert_eq!(scratch.generation(), 3);
+    let backup = review_backup(&scratch.file(), &key(), chamber());
+    assert_eq!(failure(backup), StoreError::Busy);
+    first.save(&contents(2, 20)).unwrap();
+    assert_eq!(failure(scratch.open()), StoreError::Busy);
+    drop(first);
+    let (second, _) = scratch.open().unwrap();
+    assert_eq!(
+        failure(scratch.open()),
+        StoreError::Busy,
+        "also after opening"
+    );
+    drop(second);
+    assert_eq!(scratch.generation(), 2);
 }
 
 #[test]
@@ -253,6 +356,28 @@ fn older_pages_in_a_newer_file_are_refused() {
     assert!(refused > 1, "the value must span several pages");
 }
 
+/// A copy taken in the middle of a save holds two saves. Both are offered.
+#[test]
+fn a_backup_made_during_a_save_shows_both_saves() {
+    let scratch = Scratch::new();
+    let mut store = scratch.create(&contents(1, 20));
+    let copy = scratch.dir.join("backup.db");
+    let watch = Some((scratch.file(), copy.clone()));
+    scratch.anchor.watch.set(watch);
+    store.save(&contents(2, 20)).unwrap();
+    let found = review_backup(&copy, &key(), chamber()).unwrap();
+    let generations: Vec<_> = found.iter().map(|(mark, _)| mark.generation).collect();
+    assert_eq!(generations, [2, 1]);
+    for (accepted, held) in found {
+        let restored = scratch.dir.join(format!("from-{}.db", accepted.generation));
+        let anchor = scratch.anchor.clone();
+        drop(restore_backup(&copy, &restored, key(), anchor, chamber(), accepted).unwrap());
+        let anchor = scratch.anchor.clone();
+        let (_, back) = ChamberStore::open(&restored, key(), anchor, chamber()).unwrap();
+        assert!(back == held);
+    }
+}
+
 /// A backup is authentic but not current. Using it takes an explicit choice,
 /// makes a separate store, and leaves the original alone.
 #[test]
@@ -267,16 +392,20 @@ fn restoring_a_backup_is_deliberate_and_separate() {
 
     let as_current = ChamberStore::open(&backup, key(), scratch.anchor.clone(), chamber());
     assert_eq!(failure(as_current), StoreError::Stale);
-    let (mark, found) = review_backup(&backup, &key(), chamber()).unwrap();
+    let found = review_backup(&backup, &key(), chamber()).unwrap();
+    let [(mark, ref held)] = found[..] else {
+        panic!("one save");
+    };
     assert_eq!(mark.generation, 1);
-    assert!(found == contents(1, 20));
+    assert!(*held == contents(1, 20));
 
     let restored = scratch.dir.join("restored.db");
     let restore = |destination: &Path, accepted: Mark| {
         let anchor = scratch.anchor.clone();
         restore_backup(&backup, destination, key(), anchor, chamber(), accepted)
     };
-    assert_eq!(failure(restore(&restored, current)), StoreError::Changed);
+    let wrong = failure(restore(&restored, current));
+    assert_eq!(wrong, StoreError::BackupMismatch);
     assert!(!restored.exists());
     let existing = failure(restore(&scratch.file(), mark));
     assert_eq!(existing, StoreError::AlreadyExists);
@@ -290,14 +419,23 @@ fn restoring_a_backup_is_deliberate_and_separate() {
     assert_eq!(scratch.generation(), 2, "the original still opens");
 }
 
+/// An unclear reply may mean that the store exists, so its file must stay.
 #[test]
-fn failed_creation_leaves_no_file() {
-    let scratch = Scratch::new();
-    scratch.anchor.fault.set(Fault::BeforePrepare);
-    let anchor = scratch.anchor.clone();
-    let made = ChamberStore::create(&scratch.file(), key(), anchor, chamber(), &contents(1, 20));
-    assert_eq!(failure(made), StoreError::AnchorUnavailable);
-    assert!(!scratch.file().exists());
+fn an_unclear_creation_keeps_the_only_copy() {
+    for (fault, usable) in [(Fault::BeforeRegister, false), (Fault::AfterRegister, true)] {
+        let scratch = Scratch::new();
+        scratch.anchor.fault.set(fault);
+        let anchor = scratch.anchor.clone();
+        let made =
+            ChamberStore::create(&scratch.file(), key(), anchor, chamber(), &contents(1, 20));
+        assert_eq!(failure(made), StoreError::Interrupted);
+        scratch.anchor.fault.set(Fault::None);
+        if usable {
+            assert_eq!(scratch.generation(), 1);
+        } else {
+            assert_eq!(failure(scratch.open()), StoreError::Unanchored);
+        }
+    }
 }
 
 #[test]
@@ -314,6 +452,19 @@ fn files_with_any_other_schema_are_refused() {
         drop(hostile);
         assert_eq!(failure(scratch.open()), StoreError::Unreadable, "{extra}");
     }
+    // The first version of this file had a single slot.
+    let scratch = Scratch::new();
+    drop(scratch.create(&contents(1, 20)));
+    let old = Connection::open(scratch.file()).unwrap();
+    old.execute_batch(
+        "ALTER TABLE chamber RENAME TO two;
+         CREATE TABLE chamber (one INTEGER PRIMARY KEY CHECK (one = 1), sealed BLOB NOT NULL) STRICT;
+         INSERT INTO chamber SELECT 1, sealed FROM two; DROP TABLE two;",
+    )
+    .unwrap();
+    drop(old);
+    assert_eq!(failure(scratch.open()), StoreError::Unreadable);
+
     let scratch = Scratch::new();
     std::fs::write(
         scratch.file(),
@@ -364,6 +515,8 @@ fn a_killed_writer_always_leaves_one_current_save() {
         if let Some(first) = lines.next() {
             acknowledged = first;
         }
+        let shut = failure(scratch.open());
+        assert_eq!(shut, StoreError::Busy, "held by the other program");
         std::thread::sleep(Duration::from_micros(230 * round));
         child.kill().unwrap();
         child.wait().unwrap();

@@ -13,7 +13,7 @@ from nacl.secret import Aead
 path, key = sys.argv[1], bytes([0x41]) * 32
 db = sqlite3.connect(f"{pathlib.Path(path).resolve().as_uri()}?mode=ro", uri=True)
 schema = [row[0] for row in db.execute("SELECT sql FROM sqlite_schema")]
-assert schema == ["CREATE TABLE chamber (one INTEGER PRIMARY KEY CHECK (one = 1), sealed BLOB NOT NULL) STRICT"]
+assert schema == ["CREATE TABLE chamber (slot INTEGER PRIMARY KEY CHECK (slot IN (1, 2)), sealed BLOB NOT NULL) STRICT"]
 (sealed,), = db.execute("SELECT sealed FROM chamber").fetchall()
 head, rest = sealed[:68], sealed[68:]
 assert head[:12] == b"GCVCHMBR" + bytes([0, 1, 0, 1])

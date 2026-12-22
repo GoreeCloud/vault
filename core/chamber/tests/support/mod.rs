@@ -3,7 +3,7 @@
 #![allow(dead_code, reason = "each test file uses a different part")]
 
 use goreecloud_vault_catalog::ChamberId;
-use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Anchored, Mark, StoreId};
+use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Mark, StoreId, advanced, registered};
 use goreecloud_vault_chamber::envelope::ChamberKey;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::cell::Cell;
@@ -17,11 +17,11 @@ pub enum Fault {
     #[default]
     None,
     Read,
-    BeforePrepare,
+    BeforeRegister,
+    BeforeAdvance,
     /// The change happened, but the caller never hears about it.
-    AfterPrepare,
-    BeforeSettle,
-    AfterSettle,
+    AfterRegister,
+    AfterAdvance,
 }
 
 /// Test counter in a second file. A real one must live somewhere that cannot
@@ -30,8 +30,10 @@ pub enum Fault {
 pub struct TestAnchor {
     pub db: Rc<Connection>,
     pub fault: Rc<Cell<Fault>>,
-    /// Block this path once, right after the next `prepare` is recorded.
-    pub obstruct: Rc<Cell<Option<PathBuf>>>,
+    /// Copy this file at the instant the counter is asked to switch.
+    pub watch: Rc<Cell<Option<(PathBuf, PathBuf)>>>,
+    /// Changes made. Real counters wear out.
+    pub changes: Rc<Cell<u64>>,
 }
 
 impl TestAnchor {
@@ -40,14 +42,15 @@ impl TestAnchor {
         db.pragma_update(None, "synchronous", "FULL").unwrap();
         db.busy_timeout(Duration::from_secs(2)).unwrap();
         db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS anchor (store BLOB PRIMARY KEY, generation INTEGER,
-             save BLOB, next_generation INTEGER, next_save BLOB)",
+            "CREATE TABLE IF NOT EXISTS anchor
+             (store BLOB PRIMARY KEY, generation INTEGER NOT NULL, save BLOB NOT NULL)",
         )
         .unwrap();
         Self {
             db: Rc::new(db),
             fault: Rc::default(),
-            obstruct: Rc::default(),
+            watch: Rc::default(),
+            changes: Rc::default(),
         }
     }
 
@@ -58,39 +61,21 @@ impl TestAnchor {
         Ok(())
     }
 
-    fn put(&self, store: &StoreId, state: Anchored) {
-        let next = state
-            .pending
-            .map(|mark| (mark.generation as i64, mark.save));
+    pub fn put(&self, store: &StoreId, mark: Mark) {
+        self.changes.set(self.changes.get() + 1);
+        let row = params![store, mark.generation as i64, mark.save];
         self.db
-            .execute(
-                "REPLACE INTO anchor VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![
-                    store,
-                    state.current.generation as i64,
-                    state.current.save,
-                    next.map(|n| n.0),
-                    next.map(|n| n.1)
-                ],
-            )
+            .execute("REPLACE INTO anchor VALUES (?1, ?2, ?3)", row)
             .unwrap();
     }
 
-    fn state(&self, store: &StoreId) -> Option<Anchored> {
+    fn recorded(&self, store: &StoreId) -> Option<Mark> {
+        let sql = "SELECT generation, save FROM anchor WHERE store = ?1";
         self.db
-            .query_row("SELECT * FROM anchor WHERE store = ?1", [store], |row| {
-                let mark = |at: usize| -> rusqlite::Result<Option<Mark>> {
-                    let Some(generation) = row.get::<_, Option<i64>>(at)? else {
-                        return Ok(None);
-                    };
-                    Ok(Some(Mark {
-                        generation: generation as u64,
-                        save: row.get(at + 1)?,
-                    }))
-                };
-                Ok(Anchored {
-                    current: mark(1)?.unwrap(),
-                    pending: mark(3)?,
+            .query_row(sql, [store], |row| {
+                Ok(Mark {
+                    generation: row.get::<_, i64>(0)? as u64,
+                    save: row.get(1)?,
                 })
             })
             .optional()
@@ -99,35 +84,24 @@ impl TestAnchor {
 }
 
 impl Anchor for TestAnchor {
-    fn read(&self, store: &StoreId) -> Result<Option<Anchored>, AnchorError> {
+    fn read(&self, store: &StoreId) -> Result<Option<Mark>, AnchorError> {
         self.fail(Fault::Read)?;
-        Ok(self.state(store))
+        Ok(self.recorded(store))
     }
 
     fn register(&mut self, store: &StoreId, first: Mark) -> Result<(), AnchorError> {
-        self.fail(Fault::BeforePrepare)?;
-        if self.state(store).is_some() {
-            return Err(AnchorError::AlreadyRegistered);
-        }
-        self.put(store, Anchored::first(first)?);
-        Ok(())
+        self.fail(Fault::BeforeRegister)?;
+        self.put(store, registered(self.recorded(store), first)?);
+        self.fail(Fault::AfterRegister)
     }
 
-    fn prepare(&mut self, store: &StoreId, current: Mark, next: Mark) -> Result<(), AnchorError> {
-        self.fail(Fault::BeforePrepare)?;
-        let state = self.state(store).ok_or(AnchorError::Unknown)?;
-        self.put(store, state.prepare(current, next)?);
-        if let Some(path) = self.obstruct.take() {
-            std::fs::create_dir(path).unwrap();
+    fn advance(&mut self, store: &StoreId, current: Mark, next: Mark) -> Result<(), AnchorError> {
+        if let Some((file, copy)) = self.watch.take() {
+            std::fs::copy(file, copy).unwrap();
         }
-        self.fail(Fault::AfterPrepare)
-    }
-
-    fn settle(&mut self, store: &StoreId, landed: Mark) -> Result<(), AnchorError> {
-        self.fail(Fault::BeforeSettle)?;
-        let state = self.state(store).ok_or(AnchorError::Unknown)?;
-        self.put(store, state.settle(landed)?);
-        self.fail(Fault::AfterSettle)
+        self.fail(Fault::BeforeAdvance)?;
+        self.put(store, advanced(self.recorded(store), current, next)?);
+        self.fail(Fault::AfterAdvance)
     }
 }
 
