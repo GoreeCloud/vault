@@ -82,23 +82,34 @@ An ordinary passphrase change uses the same steps, but waiting changes count in 
 
 ## What the tests show
 
-- 1,000 random histories with four devices, a server that hands out any copy it ever had, and devices put back to earlier states: 29,975 saves and 6,088 restores. After every step, the items were compared with a separate record of what should be there. Nothing was lost or brought back.
+- 1,000 random histories with four devices, a server that hands out old copies, and devices put back to earlier states: about 24,000 saves and 6,000 restores. After every step, the items were compared with a separate record of what should be there. Nothing was lost or brought back.
+- The devices often change the same items and give out the same names: about 2,100 conflicts and 600 disputed names. The first version of this test had 73 conflicts counted this way, and no names. A retired name never came back, and no name moved to another item.
 - Combining in any order and grouping gave the same result.
-- In 7,925 cases a device received a copy with nothing new, and nothing changed.
+- In about 11,700 cases a device received a copy with nothing new, and nothing changed.
 - 500 random histories with three devices and a thief who edits, removes, claims false saves and uses the server freely under the old key: the thief made 5,125 saves. Devices that had not moved yet combined 2,869 copies from the server, the thief's among them. Devices that had moved refused 2,939 copies under the old key. Everything that was in the chamber when the loss was reported stayed, unless a device with the new key changed it. All devices ended up the same.
 - 2,000 random histories in which two people report the loss at different times, after the thief reached their devices in different ways: everything that either one still had when reporting, or added afterwards, was on every device in the end. That includes about 10,000 values that only one of them still had. The first version of the rules failed this.
 - A backup used with the report brought back what the thief had removed, on every device.
-- 24 parts of the rules, and then 9 parts of the rule for two reports, were broken one at a time, and the tests caught all of them.
+- After every step of the thief's histories, and at the end of the others, the result was stored and read back unchanged.
+- 39 parts of the rules and the test encoding were broken one at a time, and the tests caught all of them.
+
+Six more tests carry the model inside real sealed chamber files. Each device has its own file and its own counter:
+
+- A save on one device was accepted on the other. An older file, or the other device's file, in a device's own place was refused by its counter.
+- An old copy from the server changed nothing and made no counter change.
+- A changed copy, and a copy from another chamber with the same passphrase, were refused.
+- A phone restored together with its counter got its lost work back from the laptop and kept its new work.
+- After a passphrase change, copies under the old key were refused. The other device was given the new passphrase once, took the new key, and kept a change that was still waiting.
+- A thief with the phone's file, its key and the old passphrase could not open what was saved after the loss was reported, and could not replace a password through a tablet that had not moved yet.
 
 A save that existed only on the device that was put back is gone. Nothing can bring that back.
 
 ## Limits and open work
 
-- The model trusts every copy. In real use, each one must first be opened with the chamber's key, which proves that it came from someone who holds that key.
+- The model trusts every copy. Each one must first be opened with the chamber's key, as the file tests do, which proves that it came from someone who holds that key.
 - **Labels must be secret.** Today a save's label is readable on the outside of the file. The labels used here must be separate and sealed inside. A test shows that a thief who learns one can block combining, though nothing is lost.
 - **A server that works with the thief** can hide the new key from a device. That device then keeps sending under the old key. So the owner must open every device after a loss, and an app should show which ones still have the old key.
 - The thief can also upload junk that makes devices ask about a passphrase change that never happened. The account must be blocked at the server as well.
-- The encryption in the model is imitated. The real locks are tested in the chamber crate.
+- Most rules for a lost device are tested with imitated encryption. The central ones are also tested with real files.
 - **Adding a device** needs a way to confirm that it is the right one.
 - Links between items are not modelled yet.
 - The list of saves costs about 0.6 MB a year for five devices with 20 saves a day each. Shortening it safely is open.

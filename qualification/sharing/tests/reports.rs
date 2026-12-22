@@ -263,6 +263,9 @@ fn nothing_that_a_reporter_still_had_is_lost_in_two_thousand_histories() {
         for device in &devices {
             assert_eq!(device.shared(), devices[0].shared(), "seed {seed}");
         }
+        let bytes = devices[0].shared().to_bytes();
+        let stored = Shared::from_bytes(&bytes);
+        assert_eq!(stored.as_ref(), Some(devices[0].shared()), "seed {seed}");
         let end = values(devices[0].shared());
         for kept in &kept {
             assert!(kept.is_subset(&end), "seed {seed}");
@@ -271,4 +274,27 @@ fn nothing_that_a_reporter_still_had_is_lost_in_two_thousand_histories() {
     }
     println!("{thefts} thief saves, {saved} values that only one reporter still had");
     assert!(saved > 5_000);
+}
+
+/// Whatever the rules can produce must also survive being stored.
+#[test]
+fn every_result_of_the_rules_can_be_stored() {
+    let stored = |shared: &Shared| Shared::from_bytes(&shared.to_bytes());
+    // An item made and then changed while the new key was still unknown.
+    let [mut laptop, mut tablet] = family();
+    tablet.save(label(2), &[add("first")]).unwrap();
+    tablet.save(label(4), &[replace(id(2), "second")]).unwrap();
+    laptop
+        .report_loss(label(110), label(111), LAPTOP, None)
+        .unwrap();
+    tablet.move_to(&laptop.send().unwrap(), LAPTOP).unwrap();
+    assert_eq!(texts(tablet.shared(), id(2)), ["second"]);
+    assert_eq!(stored(tablet.shared()).as_ref(), Some(tablet.shared()));
+    // A name for such an item, from the other of two reports.
+    let old = start();
+    let mine = old.save(label(5), &[remove(id(1))]).unwrap();
+    let theirs = tablet.shared().save(label(6), &[name(id(2), "mail")]);
+    let both = mine.keep_both(&theirs.unwrap()).unwrap();
+    assert_eq!(both.named("mail"), Named::Item(id(2)));
+    assert_eq!(stored(&both), Some(both));
 }

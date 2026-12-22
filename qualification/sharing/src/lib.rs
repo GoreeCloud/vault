@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+mod bytes;
 pub mod device;
 
 use std::collections::{BTreeMap, BTreeSet};
