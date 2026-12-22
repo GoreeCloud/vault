@@ -12,8 +12,8 @@ use crate::anchor::{Anchor, Mark};
 use crate::contents::{
     Contents, InvalidContents, MAX_ITEMS, MAX_PAYLOAD, MAX_RECORDS, StoredRecord, StoredReference,
 };
-use crate::envelope::ChamberKey;
 use crate::store::{ChamberStore, StoreError};
+use crate::unlock::{ChamberKey, Unlock};
 use goreecloud_vault_catalog::reference_review::{
     BindingError, BindingReview, CatalogFinding, CredentialReference, RecordRetirement,
     RetirementError, ReviewTarget,
@@ -248,11 +248,11 @@ impl<A: Anchor> LiveChamber<A> {
 
     pub fn open(
         path: &Path,
-        key: ChamberKey,
+        unlock: &Unlock,
         anchor: A,
         chamber: ChamberId,
     ) -> Result<Self, LiveError> {
-        let (store, saved) = ChamberStore::open(path, key, anchor, chamber)?;
+        let (store, saved) = ChamberStore::open(path, unlock, anchor, chamber)?;
         Draft::new(chamber, &saved)?;
         Ok(Self {
             store,
@@ -276,6 +276,17 @@ impl<A: Anchor> LiveChamber<A> {
         self.store.save(&next)?;
         self.saved = next;
         Ok(outcome)
+    }
+
+    /// Change the passphrase and the recovery key together. The earlier ones stop
+    /// opening this chamber, but still open copies and backups made before.
+    pub fn change_key(&mut self, key: ChamberKey) -> Result<(), LiveError> {
+        Ok(self.store.save_with_key(&self.saved, key)?)
+    }
+
+    /// Keep a copy to reopen the chamber without asking for the passphrase.
+    pub fn key(&self) -> &ChamberKey {
+        self.store.key()
     }
 
     pub fn contents(&self) -> &Contents {

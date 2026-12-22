@@ -96,3 +96,7 @@ The chamber store protects secrecy, integrity and, with a trustworthy counter, f
 ## Live chamber boundary
 
 While a chamber is open, its payloads are in ordinary process memory. Buffers are cleared when dropped, but copies made by the operating system are not controlled. Every operation assumes that the caller was authorized before the chamber was opened. Retiring a record removes it from the current save; it does not revoke the credential at its service, and older backups still contain it.
+
+## Passphrase and recovery key boundary
+
+Either secret alone opens a chamber, so the recovery key must be guarded like the passphrase. Someone who copies a chamber file can guess passphrases without limit; Argon2id only makes each guess slow and memory-hungry. Changing the passphrase protects later saves, not copies already taken: they still open with the secrets they were made with. The recovery key is written down by a person, and Vault keeps no copy. Losing both secrets loses the chamber. Common or leaked passphrases are not detected yet, and secrets in use are not protected from swap or from other programs of the same user.

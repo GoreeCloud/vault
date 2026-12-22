@@ -25,15 +25,37 @@ All numbers are unsigned and big-endian.
 | Offset | Size | Field |
 | --- | --- | --- |
 | 0 | 8 | `GCVCHMBR` |
-| 8 | 2 | Sealed value version, 1 |
-| 10 | 2 | Suite, 1 = XChaCha20-Poly1305 |
+| 8 | 2 | Sealed value version, 2 |
+| 10 | 2 | Suite, 1 = XChaCha20-Poly1305 with the Argon2id setting below |
 | 12 | 16 | Store label, random, fixed for the life of the store |
 | 28 | 8 | Chamber ID, not zero |
 | 36 | 8 | Generation, not zero |
 | 44 | 24 | Save label, random for every save; also the nonce |
-| 68 | rest | Encrypted contents, then the 16-byte tag |
+| 68 | 88 | Passphrase lock |
+| 156 | 88 | Recovery lock |
+| 244 | rest | Encrypted contents, then the 16-byte tag |
 
-The first 68 bytes are the associated data. The decrypted text is an 8-byte length, the contents, then the fewest zero bytes that reach a multiple of 4096. Unknown versions and suites are refused, never guessed.
+The first 244 bytes are the associated data, so the locks cannot be exchanged for those of another save. The decrypted text is an 8-byte length, the contents, then the fewest zero bytes that reach a multiple of 4096. Unknown versions and suites are refused, never guessed.
+
+Version 1 had no locks and held only test data. It is refused.
+
+## Locks
+
+Contents are encrypted under a random 32-byte chamber key. Each lock holds a copy of that key.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 16 | Salt, random |
+| 16 | 24 | Nonce, random |
+| 40 | 48 | The chamber key under XChaCha20-Poly1305, with its tag |
+
+The wrapping key is Argon2id version 1.3 of the secret and the salt: 256 MiB of memory, 3 passes, 1 lane, 32 bytes out. This is libsodium's "moderate" setting. The associated data is `GCVLOCK1` for the passphrase and `GCVLOCK2` for the recovery key. The cost belongs to the suite number and is not stored, so a file cannot ask for a weaker or an exhausting one. A higher cost needs a new suite number.
+
+**Passphrase.** At least 15 characters and at most 1,024 bytes of text. It is put in Unicode form NFC and encoded as UTF-8. Characters that Unicode has not assigned are refused. Spaces count. Both rules follow NIST SP 800-63B-4.
+
+**Recovery key.** 16 random bytes; these raw bytes are the secret. It is written as 32 symbols in groups of four: the 16 bytes, then the first 4 bytes of BLAKE2b-512 over `GCVRECOV` and the 16 bytes, in Crockford's Base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), highest bit first. Reading ignores case, spaces and dashes, and takes O as 0 and I or L as 1. The last symbols only find typing mistakes.
+
+**Changing them.** New secrets always come with a new chamber key and both locks remade. The change is an ordinary save, so the counter switches passphrase and contents together. Without a new chamber key, an old copy of the file and the old passphrase would open every later save.
 
 ## Contents
 
@@ -80,19 +102,20 @@ Save:
 
 A failure in step 1 changes nothing. After an unclear reply in step 2, the handle stops accepting saves until the chamber is reopened.
 
-Open: take the file, authenticate both slots, read the counter.
+Open: take the file, find the slot whose header claims the counter's current mark, open its lock, and authenticate it. Nothing is removed before that succeeds.
 
 | A slot holds | Outcome |
 | --- | --- |
-| The current mark | Opens; the other slot is cleared |
+| The current mark, and the secret opens it | Opens; the other slot is cleared |
+| The current mark, but it does not open | Refused: wrong secret or damage |
 | Only other marks | Refused as stale |
 | A store the counter does not know | Refused; needs a deliberate restore |
 | Any mark, and the counter does not answer | Refused |
 
 A damaged slot is ignored. If it was the current one, the chamber is refused rather than falling back to the other save.
 
-Restoring a backup never overwrites a chamber. A copy made in the middle of a save can hold two saves, and both are shown. A person accepts one exact mark after seeing its age, and the contents become a new store with a new label.
+Restoring a backup never overwrites a chamber. A backup opens with the secrets it was made with, and the restored chamber keeps them. A copy made in the middle of a save can hold two saves, and both are shown. A person accepts one exact mark after seeing its age, and the contents become a new store with a new label.
 
 ## What this does not cover
 
-Key custody, unlock, authorization, memory protection, power loss, and a real counter. A person holding the key can write any valid state. The store label, chamber ID, generation and size to the nearest 4 KiB are readable without the key.
+Protected key custody, authorization, memory protection, power loss, and a real counter. A person holding the key can write any valid state. Someone who copies the file can guess passphrases for as long as they like; only the passphrase's strength and the Argon2id cost slow them down. The store label, chamber ID, generation and size to the nearest 4 KiB are readable without the key.

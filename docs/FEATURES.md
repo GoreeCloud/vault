@@ -79,8 +79,12 @@ A standalone synthetic crate compares SQLCipher, per-record sealing and whole-st
 
 ## Sealed chamber store
 
-`core/chamber` stores one chamber as one encrypted, authenticated value and refuses any save that a trusted outside counter does not call current. Synthetic data only: the counter, key custody, unlock and authorization do not exist yet. See [the format](CHAMBER-FORMAT.md) and [test evidence](STORAGE-QUALIFICATION.md#sealed-chamber-store--december-22-2026).
+`core/chamber` stores one chamber as one encrypted, authenticated value and refuses any save that a trusted outside counter does not call current. Synthetic data only: a real counter, protected key custody and authorization do not exist yet. See [the format](CHAMBER-FORMAT.md) and [test evidence](STORAGE-QUALIFICATION.md#sealed-chamber-store--december-22-2026).
 
 ## Live chamber
 
 One chamber's catalog, references and payloads can be edited and saved as one unit. A change is either stored completely or not at all, in the file and in memory. Synthetic data only. See [test evidence](STORAGE-QUALIFICATION.md#live-chamber--december-22-2026).
+
+## Passphrase and recovery key
+
+A chamber opens with a passphrase or a recovery key. Changing the passphrase replaces the recovery key and the chamber's own key, so the earlier ones stop opening later saves. There is no user interface yet, and it is for synthetic data only. See [the format](CHAMBER-FORMAT.md#locks) and [test evidence](STORAGE-QUALIFICATION.md#passphrase-and-recovery-key--december-22-2026).

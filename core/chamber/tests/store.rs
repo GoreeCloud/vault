@@ -6,14 +6,14 @@ mod support;
 use goreecloud_vault_catalog::{ChamberId, RecordId, RecordKind};
 use goreecloud_vault_chamber::anchor::Mark;
 use goreecloud_vault_chamber::contents::{Contents, StoredRecord, StoredReference};
-use goreecloud_vault_chamber::envelope::ChamberKey;
 use goreecloud_vault_chamber::store::{ChamberStore, StoreError, restore_backup, review_backup};
+use goreecloud_vault_chamber::unlock::Unlock;
 use rusqlite::Connection;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
-use support::{Fault, Scratch, TestAnchor, chamber, key};
+use support::{Fault, PASSPHRASE, Scratch, TestAnchor, chamber, key, passphrase, unlock};
 
 const MARKER: &str = "SYNTHETIC-CHAMBER-MARKER";
 
@@ -36,7 +36,7 @@ impl StoreScratch for Scratch {
     }
 
     fn open(&self) -> Result<(ChamberStore<TestAnchor>, Contents), StoreError> {
-        ChamberStore::open(&self.file(), key(), self.anchor.clone(), chamber())
+        ChamberStore::open(&self.file(), &unlock(), self.anchor.clone(), chamber())
     }
 
     /// Generation held by the file, after a successful open.
@@ -102,16 +102,16 @@ fn saves_and_reopens() {
 fn wrong_key_and_wrong_chamber_are_refused() {
     let scratch = Scratch::new();
     drop(scratch.create(&contents(1, 20)));
-    let other_key = ChamberKey::new([0x42; 32]);
+    let (other_key, _) = support::secrets(PASSPHRASE);
     let wrong = ChamberStore::open(
         &scratch.file(),
-        other_key,
+        &Unlock::Key(&other_key),
         scratch.anchor.clone(),
         chamber(),
     );
     assert_eq!(failure(wrong), StoreError::Unreadable);
     let other = ChamberId::new(8).unwrap();
-    let wrong = ChamberStore::open(&scratch.file(), key(), scratch.anchor.clone(), other);
+    let wrong = ChamberStore::open(&scratch.file(), &unlock(), scratch.anchor.clone(), other);
     assert_eq!(failure(wrong), StoreError::WrongChamber);
 }
 
@@ -139,7 +139,8 @@ fn a_rival_save_with_the_same_generation_is_refused() {
     std::fs::copy(scratch.file(), rival.file()).unwrap();
     std::fs::copy(scratch.dir.join("anchor.db"), rival.dir.join("anchor.db")).unwrap();
     let rival_anchor = TestAnchor::at(&rival.dir.join("anchor.db"));
-    let (mut other, _) = ChamberStore::open(&rival.file(), key(), rival_anchor, chamber()).unwrap();
+    let (mut other, _) =
+        ChamberStore::open(&rival.file(), &unlock(), rival_anchor, chamber()).unwrap();
     other.save(&contents(2, 20)).unwrap();
     drop(other);
 
@@ -305,7 +306,7 @@ fn an_open_chamber_belongs_to_one_program() {
     let scratch = Scratch::new();
     let mut first = scratch.create(&contents(1, 20));
     assert_eq!(failure(scratch.open()), StoreError::Busy);
-    let backup = review_backup(&scratch.file(), &key(), chamber());
+    let backup = review_backup(&scratch.file(), &unlock(), chamber());
     assert_eq!(failure(backup), StoreError::Busy);
     first.save(&contents(2, 20)).unwrap();
     assert_eq!(failure(scratch.open()), StoreError::Busy);
@@ -365,15 +366,15 @@ fn a_backup_made_during_a_save_shows_both_saves() {
     let watch = Some((scratch.file(), copy.clone()));
     scratch.anchor.watch.set(watch);
     store.save(&contents(2, 20)).unwrap();
-    let found = review_backup(&copy, &key(), chamber()).unwrap();
+    let found = review_backup(&copy, &unlock(), chamber()).unwrap();
     let generations: Vec<_> = found.iter().map(|(mark, _)| mark.generation).collect();
     assert_eq!(generations, [2, 1]);
     for (accepted, held) in found {
         let restored = scratch.dir.join(format!("from-{}.db", accepted.generation));
         let anchor = scratch.anchor.clone();
-        drop(restore_backup(&copy, &restored, key(), anchor, chamber(), accepted).unwrap());
+        drop(restore_backup(&copy, &restored, &unlock(), anchor, chamber(), accepted).unwrap());
         let anchor = scratch.anchor.clone();
-        let (_, back) = ChamberStore::open(&restored, key(), anchor, chamber()).unwrap();
+        let (_, back) = ChamberStore::open(&restored, &unlock(), anchor, chamber()).unwrap();
         assert!(back == held);
     }
 }
@@ -390,9 +391,9 @@ fn restoring_a_backup_is_deliberate_and_separate() {
     let current = store.mark();
     drop(store);
 
-    let as_current = ChamberStore::open(&backup, key(), scratch.anchor.clone(), chamber());
+    let as_current = ChamberStore::open(&backup, &unlock(), scratch.anchor.clone(), chamber());
     assert_eq!(failure(as_current), StoreError::Stale);
-    let found = review_backup(&backup, &key(), chamber()).unwrap();
+    let found = review_backup(&backup, &unlock(), chamber()).unwrap();
     let [(mark, ref held)] = found[..] else {
         panic!("one save");
     };
@@ -402,7 +403,7 @@ fn restoring_a_backup_is_deliberate_and_separate() {
     let restored = scratch.dir.join("restored.db");
     let restore = |destination: &Path, accepted: Mark| {
         let anchor = scratch.anchor.clone();
-        restore_backup(&backup, destination, key(), anchor, chamber(), accepted)
+        restore_backup(&backup, destination, &unlock(), anchor, chamber(), accepted)
     };
     let wrong = failure(restore(&restored, current));
     assert_eq!(wrong, StoreError::BackupMismatch);
@@ -414,7 +415,7 @@ fn restoring_a_backup_is_deliberate_and_separate() {
     copy.save(&contents(2, 20)).unwrap();
     drop(copy);
     let (_, found) =
-        ChamberStore::open(&restored, key(), scratch.anchor.clone(), chamber()).unwrap();
+        ChamberStore::open(&restored, &unlock(), scratch.anchor.clone(), chamber()).unwrap();
     assert!(found == contents(2, 20));
     assert_eq!(scratch.generation(), 2, "the original still opens");
 }
@@ -535,8 +536,10 @@ fn crash_writer() {
         return;
     };
     let anchor = TestAnchor::at(&dir.join("anchor.db"));
+    let secret = passphrase(PASSPHRASE);
+    let unlock = Unlock::Passphrase(&secret);
     let (mut store, _) =
-        ChamberStore::open(&dir.join("chamber.db"), key(), anchor, chamber()).unwrap();
+        ChamberStore::open(&dir.join("chamber.db"), &unlock, anchor, chamber()).unwrap();
     loop {
         let generation = store.mark().generation + 1;
         store.save(&contents(generation, 20)).unwrap();
@@ -552,7 +555,8 @@ fn write_sample() {
     let dir = PathBuf::from(std::env::var_os("VAULT_CHAMBER_SAMPLE_DIR").unwrap());
     let anchor = TestAnchor::at(&dir.join("anchor.db"));
     let file = dir.join("chamber.db");
-    let mut store =
-        ChamberStore::create(&file, key(), anchor, chamber(), &contents(1, 20)).unwrap();
+    let (key, recovery) = support::secrets(PASSPHRASE);
+    std::fs::write(dir.join("recovery.txt"), recovery.to_text()).unwrap();
+    let mut store = ChamberStore::create(&file, key, anchor, chamber(), &contents(1, 20)).unwrap();
     store.save(&contents(2, 20)).unwrap();
 }
