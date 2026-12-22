@@ -111,7 +111,7 @@ Required before any real credential:
 
 ## Sealed chamber store — December 22, 2026
 
-The founder chose whole-chamber sealing. `core/chamber` implements it for synthetic data; [the format and counter contract](CHAMBER-FORMAT.md) specify it.
+The founder chose whole-chamber sealing. The two-step counter described here was replaced the same day; see [one counter change per save](#one-counter-change-per-save--december-22-2026). `core/chamber` implements it for synthetic data; [the format and counter contract](CHAMBER-FORMAT.md) specify it.
 
 Tested behaviour:
 
@@ -137,3 +137,22 @@ The live catalog, references and payloads of one chamber are now saved together 
 - Authentic contents beyond this version's limits are refused without being changed.
 
 Limits: 256 references per chamber over its lifetime, counting retired ones, set by the current reference registry. Every change rewrites the chamber. A restored backup is a separate store and may give out numbers that the original also used later. Synthetic data only; the missing pieces listed above still apply.
+
+## One counter change per save — December 22, 2026
+
+Keyring's test against a simulated TPM showed that the TPM's write endurance is the limiting resource, and that each save cost two TPM writes. The file now has two slots, and one counter change makes a new save current. This halves the wear and removes the pending state.
+
+What the tests show, with the test counter:
+
+- 49 saves cause 49 counter changes, and opening causes none.
+- A chamber file captured at the exact moment of switching opens as the old save if the counter had not switched, and as the new one if it had.
+- A save the counter never switched to stays dead, even if its file is put back later.
+- Damage to the slot that is not current changes nothing. Damage to the current one is refused, never answered with the other save.
+- Saves from two stores in one file are refused, even under the same key.
+- A chamber file replaced or removed while open is noticed before the counter is changed, so the file at that path still opens. The check is only made on Unix, and a replacement in the instant between the check and the change is not covered.
+- An open chamber is held by one program. A second one is told that it is busy.
+- A full disk refuses the save, changes nothing, and saving works again once there is room.
+
+The cost is room for two copies of the chamber while saving. Holding the file also means that only one program can have a chamber open, for reading too.
+
+File version 1 is not readable by this code. It only ever held synthetic data. The limits listed for the sealed store still apply.

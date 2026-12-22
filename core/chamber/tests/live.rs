@@ -113,12 +113,7 @@ fn retiring_a_record_saves_every_consequence_together() {
 /// The same retirement, cut short at every step of saving.
 #[test]
 fn an_interrupted_retirement_is_all_or_nothing() {
-    for (fault, landed) in [
-        (Fault::BeforePrepare, false),
-        (Fault::AfterPrepare, false),
-        (Fault::BeforeSettle, true),
-        (Fault::AfterSettle, true),
-    ] {
+    for (fault, landed) in [(Fault::BeforeAdvance, false), (Fault::AfterAdvance, true)] {
         let scratch = Scratch::new();
         let mut live = create(&scratch);
         sample(&mut live);
@@ -354,10 +349,8 @@ fn random_edits_and_interruptions_match_a_simple_model() {
             }),
         };
         let fault = match roll(12) {
-            0 => Fault::BeforePrepare,
-            1 => Fault::AfterPrepare,
-            2 => Fault::BeforeSettle,
-            3 => Fault::AfterSettle,
+            0 | 1 => Fault::BeforeAdvance,
+            2 | 3 => Fault::AfterAdvance,
             _ => Fault::None,
         };
         scratch.anchor.fault.set(fault);
@@ -388,7 +381,7 @@ fn random_edits_and_interruptions_match_a_simple_model() {
             );
             drop(live);
             live = reopened(&scratch);
-            if matches!(fault, Fault::BeforeSettle | Fault::AfterSettle) {
+            if fault == Fault::AfterAdvance {
                 model = next;
                 kept += 1;
             } else {

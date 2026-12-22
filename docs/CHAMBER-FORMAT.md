@@ -1,18 +1,22 @@
 # Sealed chamber format and counter contract
 
-Status: version 1 candidate, implemented in `core/chamber` for synthetic data. It carries no compatibility promise until it is admitted for real credentials. Decision and test evidence: [storage qualification](STORAGE-QUALIFICATION.md).
+Status: file version 2 and counter contract version 2, candidates, implemented in `core/chamber` for synthetic data. It carries no compatibility promise until it is admitted for real credentials. Decision and test evidence: [storage qualification](STORAGE-QUALIFICATION.md).
 
 One chamber is one authenticated value, replaced as a whole. A trusted counter outside the file says which save is current.
 
 ## File
 
-An SQLite database whose only object is this table, with one row:
+An SQLite database whose only object is this table:
 
 ```sql
-CREATE TABLE chamber (one INTEGER PRIMARY KEY CHECK (one = 1), sealed BLOB NOT NULL) STRICT
+CREATE TABLE chamber (slot INTEGER PRIMARY KEY CHECK (slot IN (1, 2)), sealed BLOB NOT NULL) STRICT
 ```
 
-A reader refuses any other schema. SQLite provides atomic, durable replacement and writer exclusion only. It is not trusted for secrecy or authenticity.
+Normally one slot is in use. During a save, or after an interrupted one, both are: one holds the current save and the other a save that is not current. Only the counter says which is which; the slot number and the higher generation mean nothing. Two slots with different store labels are refused.
+
+A reader refuses any other schema, including the single-slot table of file version 1, which held only test data. SQLite provides atomic, durable writes and exclusion only. It is not trusted for secrecy or authenticity.
+
+A chamber is held by one program for as long as it is open. A program must not open and close the file a second time by other means, such as to copy it, while it holds the chamber: on many systems that silently drops the lock.
 
 ## Sealed value
 
@@ -21,7 +25,7 @@ All numbers are unsigned and big-endian.
 | Offset | Size | Field |
 | --- | --- | --- |
 | 0 | 8 | `GCVCHMBR` |
-| 8 | 2 | Format version, 1 |
+| 8 | 2 | Sealed value version, 1 |
 | 10 | 2 | Suite, 1 = XChaCha20-Poly1305 |
 | 12 | 16 | Store label, random, fixed for the life of the store |
 | 28 | 8 | Chamber ID, not zero |
@@ -48,39 +52,46 @@ Kind codes are permanent: 1 password, 2 passkey, 3 TOTP, 4 HOTP, 5 recovery code
 
 ## Counter contract
 
-Vault needs this from Keyring. A **mark** is a generation and its save label. For each store label the counter keeps the current mark and at most one pending mark.
+Vault needs this from Keyring. A **mark** is a generation and its save label. For each store label the counter keeps one mark, the current save.
 
 | Call | Allowed when | Result |
 | --- | --- | --- |
-| `read` | Always | Current and pending marks, or "unknown store" |
+| `read` | Always | The current mark, or "unknown store" |
 | `register(first)` | The store is unknown and the generation is 1 | `first` is current |
-| `prepare(current, next)` | `current` matches, nothing is pending, `next` is exactly one higher | `next` is pending |
-| `settle(landed)` | `landed` is the current or the pending mark | `landed` is current, nothing is pending |
+| `advance(current, next)` | `current` matches and `next` is exactly one higher | `next` is current |
 
 Every other call is refused and changes nothing. A lost or unclear reply is reported as unavailable, never as success. An implementation must:
 
 1. make each change atomic and durable before it replies;
 2. keep its state where someone who can replace the chamber file cannot also roll it back;
 3. never lower a generation, and never forget a store without a deliberate decision by its owner;
-4. accept calls only from the authorized Vault for that store.
+4. accept calls only from the authorized Vault for that store;
+5. never let a request take effect after it has answered a later one. Opening a chamber deletes the save that is not current, so a late change would name a save that is gone.
 
-The save label matters: two saves can share a number, for example after a copied file is used on another machine. Hardware counters may wear out; a save makes two changes here.
+The save label matters: two saves can share a number, for example after a copied file is used on another machine. Hardware counters may wear out; a save makes one change here, and opening makes none. The shared cases are in `core/chamber/tests/fixtures/counter-contract-v2.txt`.
 
 ## Saving and opening
 
-Save: lock the file, check it still holds the expected save, `prepare`, write and commit, `settle`. If anything after `prepare` is uncertain, the handle stops accepting saves until the chamber is reopened.
+Save:
 
-Open: lock the file, authenticate it, then compare it with the counter.
+1. Write the new save into the free slot and commit. The current save is untouched.
+2. Check that the path still leads to the same file, then `advance`. This single change makes the new save current.
+3. Clear the other slot. If this fails, the next save or opening does it.
 
-| The file holds | Outcome |
+A failure in step 1 changes nothing. After an unclear reply in step 2, the handle stops accepting saves until the chamber is reopened.
+
+Open: take the file, authenticate both slots, read the counter.
+
+| A slot holds | Outcome |
 | --- | --- |
-| The current mark | Opens; a pending save is abandoned |
-| The pending mark | Opens; that save becomes current |
-| Anything else | Refused as stale |
+| The current mark | Opens; the other slot is cleared |
+| Only other marks | Refused as stale |
 | A store the counter does not know | Refused; needs a deliberate restore |
 | Any mark, and the counter does not answer | Refused |
 
-Restoring a backup never overwrites a chamber. A person accepts one exact mark after seeing its age, and the contents become a new store with a new label.
+A damaged slot is ignored. If it was the current one, the chamber is refused rather than falling back to the other save.
+
+Restoring a backup never overwrites a chamber. A copy made in the middle of a save can hold two saves, and both are shown. A person accepts one exact mark after seeing its age, and the contents become a new store with a new label.
 
 ## What this does not cover
 

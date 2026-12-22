@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! One sealed chamber in one SQLite file, checked against an outside counter.
 //!
-//! SQLite supplies atomic, durable replacement and writer exclusion. It is not
-//! trusted for secrecy or authenticity; the sealed value provides both.
+//! The file has two slots. A new save goes into the free slot while the current
+//! one stays untouched. The counter then switches to it in a single step, and
+//! the old slot is cleared. Whatever interrupts this, the save that the counter
+//! names is complete in one of the slots.
+//!
+//! SQLite supplies atomic, durable writes and keeps other programs out for as
+//! long as a chamber is open. It is not trusted for secrecy or authenticity;
+//! the sealed values provide both.
 
 use crate::anchor::{Anchor, AnchorError, Mark, StoreId};
 use crate::contents::Contents;
-use crate::envelope::{self, ChamberKey, EnvelopeError, HEADER, Header, MAX_SEALED};
+use crate::envelope::{self, ChamberKey, EnvelopeError, Header, MAX_SEALED};
 use goreecloud_vault_catalog::ChamberId;
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
-use std::path::Path;
+use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior, params};
+use std::path::{Path, PathBuf};
 
-const TABLE: &str =
-    "CREATE TABLE chamber (one INTEGER PRIMARY KEY CHECK (one = 1), sealed BLOB NOT NULL) STRICT";
+const TABLE: &str = "CREATE TABLE chamber (slot INTEGER PRIMARY KEY CHECK (slot IN (1, 2)), sealed BLOB NOT NULL) STRICT";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StoreError {
@@ -26,14 +31,16 @@ pub enum StoreError {
     Unanchored,
     /// The counter gave no answer, so nothing can be called current.
     AnchorUnavailable,
-    /// Another process is using the file.
+    /// The chamber is already open somewhere.
     Busy,
-    /// Someone else saved first. Reopen to continue from their version.
-    Changed,
+    /// The file was moved or replaced while open. The save was not made.
+    Moved,
     /// Uncertain whether the save landed. Reopen to find out.
     Interrupted,
     InvalidContents,
     AlreadyExists,
+    /// The backup does not hold the save that was agreed to.
+    BackupMismatch,
     /// Nothing was changed.
     Refused,
 }
@@ -65,6 +72,8 @@ fn connect(path: &Path) -> Result<Connection, StoreError> {
         db.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false)?;
         db.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_VIEW, false)?;
         db.busy_timeout(std::time::Duration::ZERO)?;
+        // Keep the lock between transactions, until this connection closes.
+        db.pragma_update_and_check(None, "locking_mode", "EXCLUSIVE", |_| Ok(()))?;
         db.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))?;
         db.pragma_update(None, "synchronous", "EXTRA")?;
         // Overwrite replaced ciphertext instead of leaving older saves behind.
@@ -74,29 +83,87 @@ fn connect(path: &Path) -> Result<Connection, StoreError> {
     setup().map_err(unreadable)
 }
 
-/// Take the write lock first, so no save is half way while we look.
+/// Take the only lock there is. It is held until the connection closes.
 fn lock(db: &mut Connection) -> Result<Transaction<'_>, StoreError> {
-    db.transaction_with_behavior(TransactionBehavior::Immediate)
+    db.transaction_with_behavior(TransactionBehavior::Exclusive)
         .map_err(unreadable)
 }
 
-fn sealed_value(tx: &Transaction<'_>) -> Result<Vec<u8>, StoreError> {
-    let read = || -> rusqlite::Result<Option<Vec<u8>>> {
+/// One occupied slot that authenticated.
+struct Found {
+    slot: i64,
+    header: Header,
+    contents: Contents,
+}
+
+/// Authenticate what the file holds: one save, or two around an interruption.
+fn saves(
+    tx: &Transaction<'_>,
+    key: &ChamberKey,
+    chamber: ChamberId,
+) -> Result<Vec<Found>, StoreError> {
+    let read = || -> rusqlite::Result<Vec<(i64, Option<Vec<u8>>)>> {
         let expected: bool = tx.query_row(
             "SELECT count(*) = 1 AND max(sql) IS ?1 FROM sqlite_schema",
             [TABLE],
             |row| row.get(0),
         )?;
         if !expected {
-            return Ok(None);
+            return Ok(Vec::new());
         }
-        let size: i64 = tx.query_row("SELECT length(sealed) FROM chamber", [], |r| r.get(0))?;
-        if usize::try_from(size).is_ok_and(|size| size <= MAX_SEALED) {
-            return tx.query_row("SELECT sealed FROM chamber", [], |r| r.get(0));
-        }
-        Ok(None)
+        // An oversized value is never loaded.
+        tx.prepare(
+            "SELECT slot, CASE WHEN length(sealed) <= ?1 THEN sealed END FROM chamber ORDER BY slot",
+        )?
+        .query_map([MAX_SEALED as i64], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
     };
-    read().map_err(unreadable)?.ok_or(StoreError::Unreadable)
+    let mut found = Vec::new();
+    for (slot, sealed) in read().map_err(unreadable)? {
+        let Some(Ok((header, contents))) = sealed.map(|sealed| envelope::open(key, &sealed)) else {
+            continue; // damaged; the other slot decides
+        };
+        found.push(Found {
+            slot,
+            header,
+            contents,
+        });
+    }
+    let first = found.first().ok_or(StoreError::Unreadable)?.header;
+    if found.iter().any(|f| f.header.store != first.store) {
+        return Err(StoreError::Unreadable); // two stores were mixed
+    }
+    if found.iter().any(|f| f.header.chamber != chamber) {
+        return Err(StoreError::WrongChamber);
+    }
+    Ok(found)
+}
+
+fn put(tx: &Transaction<'_>, slot: i64, sealed: &[u8]) -> rusqlite::Result<usize> {
+    tx.execute(
+        "INSERT INTO chamber VALUES (?1, ?2) ON CONFLICT (slot) DO UPDATE SET sealed = excluded.sealed",
+        params![slot, sealed],
+    )
+}
+
+/// Remove the save that is not current. Failure is harmless: the counter still
+/// says which one counts, and the next save or opening tries again.
+fn clear_all_but(db: &mut Connection, slot: i64) {
+    let _ = db.execute("DELETE FROM chamber WHERE slot <> ?1", [slot]);
+}
+
+/// Identity of the file at a path, to notice when another one takes its place.
+#[cfg(unix)]
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let found = std::fs::symlink_metadata(path).ok()?;
+    Some((found.dev(), found.ino()))
+}
+
+/// Not checked on this platform.
+#[cfg(not(unix))]
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    path.exists().then_some((0, 0))
 }
 
 fn anchor_failed(error: AnchorError) -> StoreError {
@@ -124,9 +191,13 @@ fn claim(path: &Path) -> Result<(), StoreError> {
 
 pub struct ChamberStore<A: Anchor> {
     db: Connection,
+    path: PathBuf,
+    identity: Option<(u64, u64)>,
     key: ChamberKey,
     anchor: A,
     header: Header,
+    /// Slot of the current save.
+    slot: i64,
     /// False after an uncertain save. Only reopening can clear it.
     certain: bool,
 }
@@ -143,28 +214,33 @@ impl<A: Anchor> ChamberStore<A> {
         getrandom::fill(&mut store).map_err(|_| StoreError::Refused)?;
         let (header, sealed) = envelope::seal(&key, store, chamber, 1, contents)?;
         claim(path)?;
-        // Registered first: a leftover entry is harmless, but a chamber the
-        // counter has never heard of could not be opened again.
-        let written = anchor
-            .register(&store, header.mark)
-            .map_err(anchor_failed)
-            .and_then(|()| {
-                let mut db = connect(path)?;
-                let tx = lock(&mut db)?;
-                tx.execute_batch(TABLE)
-                    .and_then(|()| tx.execute("INSERT INTO chamber VALUES (1, ?1)", [&sealed]))
-                    .and_then(|_| tx.commit())
-                    .map_err(|_| StoreError::Refused)?;
-                Ok(db)
-            });
-        match written {
+        // Registered last: until then the file is only an unused draft, and a
+        // refusal leaves nothing behind in the counter.
+        let mut write = || {
+            let mut db = connect(path)?;
+            let tx = lock(&mut db)?;
+            tx.execute_batch(TABLE)
+                .and_then(|()| put(&tx, 1, &sealed))
+                .and_then(|_| tx.commit())
+                .map_err(|_| StoreError::Refused)?;
+            anchor
+                .register(&store, header.mark)
+                .map_err(anchor_failed)?;
+            Ok(db)
+        };
+        match write() {
             Ok(db) => Ok(Self {
                 db,
+                path: path.to_owned(),
+                identity: identity(path),
                 key,
                 anchor,
                 header,
+                slot: 1,
                 certain: true,
             }),
+            // An unclear reply may mean that the store now exists: keep it.
+            Err(StoreError::AnchorUnavailable) => Err(StoreError::Interrupted),
             Err(error) => {
                 let _ = std::fs::remove_file(path); // ours: `claim` made it
                 Err(error)
@@ -172,41 +248,49 @@ impl<A: Anchor> ChamberStore<A> {
         }
     }
 
-    /// Open the current save. Finishes or abandons an interrupted one.
+    /// Open the current save. An interrupted one counts only if the counter
+    /// had already switched to it; otherwise it is removed.
     pub fn open(
         path: &Path,
         key: ChamberKey,
-        mut anchor: A,
+        anchor: A,
         chamber: ChamberId,
     ) -> Result<(Self, Contents), StoreError> {
         let mut db = connect(path)?;
         let tx = lock(&mut db)?;
-        let (header, contents) = envelope::open(&key, &sealed_value(&tx)?)?;
-        if header.chamber != chamber {
-            return Err(StoreError::WrongChamber);
-        }
-        let known = anchor
-            .read(&header.store)
+        let found = saves(&tx, &key, chamber)?;
+        drop(tx); // the file stays locked
+        let current = anchor
+            .read(&found[0].header.store)
             .map_err(anchor_failed)?
             .ok_or(StoreError::Unanchored)?;
-        if known.current != header.mark || known.pending.is_some() {
-            anchor
-                .settle(&header.store, header.mark)
-                .map_err(anchor_failed)?;
-        }
-        drop(tx);
+        let Found {
+            slot,
+            header,
+            contents,
+        } = found
+            .into_iter()
+            .find(|f| f.header.mark == current)
+            .ok_or(StoreError::Stale)?;
+        clear_all_but(&mut db, slot);
         let store = Self {
             db,
+            path: path.to_owned(),
+            identity: identity(path),
             key,
             anchor,
             header,
+            slot,
             certain: true,
         };
         Ok((store, contents))
     }
 
-    /// Replace the chamber. On `Changed`, `AnchorUnavailable` or `Interrupted`
-    /// this handle refuses further saves until the chamber is reopened.
+    /// Replace the chamber's contents.
+    ///
+    /// `Refused` and `InvalidContents` mean nothing happened and saving may be
+    /// tried again. After any other error this handle refuses to save until the
+    /// chamber is reopened, which also shows whether the save landed.
     pub fn save(&mut self, contents: &Contents) -> Result<(), StoreError> {
         if !self.certain {
             return Err(StoreError::Interrupted);
@@ -219,34 +303,30 @@ impl<A: Anchor> ChamberStore<A> {
         let generation = mark.generation.checked_add(1).ok_or(StoreError::Refused)?;
         let (next, sealed) = envelope::seal(&self.key, store, chamber, generation, contents)?;
 
-        // A disk problem here is not a sign of a wrong key or damaged chamber.
-        let not_started = |error| match error {
-            StoreError::Busy => StoreError::Busy,
-            _ => StoreError::Refused,
-        };
-        let tx = lock(&mut self.db).map_err(not_started)?;
-        let stored: Vec<u8> = tx
-            .query_row(
-                "SELECT substr(sealed, 1, ?1) FROM chamber",
-                [HEADER as i64],
-                |row| row.get(0),
-            )
-            .map_err(|error| not_started(unreadable(error)))?;
+        // 1. Store the new save beside the current one.
+        let free = 3 - self.slot;
+        let tx = lock(&mut self.db).map_err(|_| StoreError::Refused)?;
+        put(&tx, free, &sealed)
+            .and_then(|_| tx.commit())
+            .map_err(|_| StoreError::Refused)?;
+
+        // 2. Switch. Never to a save that nobody could find afterwards.
         self.certain = false;
-        if Header::parse(&stored) != Some(self.header) {
-            return Err(StoreError::Changed);
+        if self.identity.is_none() || identity(&self.path) != self.identity {
+            return Err(StoreError::Moved);
         }
         self.anchor
-            .prepare(&store, mark, next.mark)
-            .map_err(anchor_failed)?;
-        tx.execute("UPDATE chamber SET sealed = ?1", [&sealed])
-            .and_then(|_| tx.commit())
-            .map_err(|_| StoreError::Interrupted)?;
-        self.anchor
-            .settle(&store, next.mark)
-            .map_err(|_| StoreError::Interrupted)?;
+            .advance(&store, mark, next.mark)
+            .map_err(|error| match error {
+                AnchorError::Unavailable => StoreError::Interrupted,
+                other => anchor_failed(other),
+            })?;
         self.header = next;
+        self.slot = free;
         self.certain = true;
+
+        // 3. Remove the old save.
+        clear_all_but(&mut self.db, free);
         Ok(())
     }
 
@@ -255,19 +335,21 @@ impl<A: Anchor> ChamberStore<A> {
     }
 }
 
-/// Authenticate a backup without asking whether it is current.
+/// Authenticate a backup without asking whether it is current. Newest first; a
+/// copy made during a save can hold two saves, and both are shown.
 pub fn review_backup(
     path: &Path,
     key: &ChamberKey,
     chamber: ChamberId,
-) -> Result<(Mark, Contents), StoreError> {
+) -> Result<Vec<(Mark, Contents)>, StoreError> {
     let mut db = connect(path)?;
     let tx = lock(&mut db)?;
-    let (header, contents) = envelope::open(key, &sealed_value(&tx)?)?;
-    if header.chamber != chamber {
-        return Err(StoreError::WrongChamber);
-    }
-    Ok((header.mark, contents))
+    let mut found: Vec<_> = saves(&tx, key, chamber)?
+        .into_iter()
+        .map(|f| (f.header.mark, f.contents))
+        .collect();
+    found.sort_by_key(|(mark, _)| std::cmp::Reverse(mark.generation));
+    Ok(found)
 }
 
 /// Restore a backup into a new file, as a new store with its own counter entry.
@@ -282,9 +364,75 @@ pub fn restore_backup<A: Anchor>(
     chamber: ChamberId,
     accepted: Mark,
 ) -> Result<ChamberStore<A>, StoreError> {
-    let (mark, contents) = review_backup(backup, &key, chamber)?;
-    if mark != accepted {
-        return Err(StoreError::Changed);
-    }
+    let contents = review_backup(backup, &key, chamber)?
+        .into_iter()
+        .find_map(|(mark, contents)| (mark == accepted).then_some(contents))
+        .ok_or(StoreError::BackupMismatch)?;
     ChamberStore::create(destination, key, anchor, chamber, &contents)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::anchor::{advanced, registered};
+    use crate::contents::StoredRecord;
+    use goreecloud_vault_catalog::{RecordId, RecordKind};
+
+    #[derive(Default)]
+    struct Memory(Option<Mark>);
+
+    impl Anchor for Memory {
+        fn read(&self, _: &StoreId) -> Result<Option<Mark>, AnchorError> {
+            Ok(self.0)
+        }
+        fn register(&mut self, _: &StoreId, first: Mark) -> Result<(), AnchorError> {
+            self.0 = Some(registered(self.0, first)?);
+            Ok(())
+        }
+        fn advance(&mut self, _: &StoreId, now: Mark, next: Mark) -> Result<(), AnchorError> {
+            self.0 = Some(advanced(self.0, now, next)?);
+            Ok(())
+        }
+    }
+
+    /// The disk fills up while the new save is stored beside the current one.
+    #[test]
+    fn a_full_disk_refuses_the_save_and_changes_nothing() {
+        let name = format!("vault-chamber-full-{}.db", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let chamber = ChamberId::new(7).unwrap();
+        let key = ChamberKey::new([0x41; 32]);
+        let empty = Contents::default();
+        let mut store =
+            ChamberStore::create(&path, key, Memory::default(), chamber, &empty).unwrap();
+        let pages: i64 = store
+            .db
+            .pragma_query_value(None, "page_count", |row| row.get(0))
+            .unwrap();
+        let allow = |store: &ChamberStore<Memory>, pages: i64| {
+            store
+                .db
+                .pragma_update_and_check(None, "max_page_count", pages, |_| Ok(()))
+                .unwrap();
+        };
+        let id = RecordId::new(1).unwrap();
+        let large = Contents {
+            records: vec![StoredRecord {
+                id,
+                kind: RecordKind::SecureNote,
+                payload: vec![0; 60_000].into(),
+            }],
+            issued: vec![id],
+            ..Contents::default()
+        };
+        allow(&store, pages);
+        let before = store.mark();
+        assert_eq!(store.save(&large), Err(StoreError::Refused));
+        assert_eq!((store.mark(), store.anchor.0), (before, Some(before)));
+        allow(&store, 1_000_000);
+        store.save(&large).unwrap(); // refused means it can simply be retried
+        assert_eq!(store.anchor.0, Some(store.mark()));
+        drop(store);
+        std::fs::remove_file(&path).unwrap();
+    }
 }

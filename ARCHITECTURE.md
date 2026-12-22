@@ -64,7 +64,7 @@ The read-only catalog comparison checks the detached binding registry against ca
 
 ## Sealed chamber store
 
-`core/chamber` depends on the catalog for identifiers and kinds; the catalog does not depend on it. It converts one chamber snapshot to a sealed value and back, replaces that value atomically through SQLite, and asks an `Anchor` which save is current. Keyring is the intended owner of the anchor. See [the format and contract](docs/CHAMBER-FORMAT.md).
+`core/chamber` depends on the catalog for identifiers and kinds; the catalog does not depend on it. It converts one chamber snapshot to a sealed value and back, stores a new save beside the current one through SQLite, and asks an `Anchor` which of them is current. One change in the anchor switches between them. Keyring is the intended owner of the anchor. See [the format and contract](docs/CHAMBER-FORMAT.md).
 
 ### Live chamber
 
