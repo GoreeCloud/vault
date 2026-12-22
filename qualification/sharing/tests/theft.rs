@@ -365,6 +365,8 @@ fn a_thief_never_undoes_or_removes_anything_in_five_hundred_histories() {
                 _ => {}
             }
             for device in devices.iter().filter(|d| moved(d)) {
+                let stored = Shared::from_bytes(&device.shared().to_bytes());
+                assert_eq!(stored.as_ref(), Some(device.shared()), "seed {seed}");
                 for (item, save) in &kept {
                     let values = device.shared().values(*item);
                     assert!(values.iter().any(|v| v.save == *save), "seed {seed}");

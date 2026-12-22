@@ -225,6 +225,35 @@ impl Shared {
         next
     }
 
+    /// Every value that either copy has, whatever the other says about it.
+    ///
+    /// For two copies that a thief may both have changed before the loss was
+    /// reported. Neither is trusted when it says that something was replaced,
+    /// removed or retired. A person may see a value again that was replaced on
+    /// purpose, which is better than losing one.
+    pub fn keep_both(&self, other: &Self) -> Result<Self, Contradiction> {
+        let mut next = self.clone();
+        for (id, values) in &other.items {
+            let known = next.items.entry(*id).or_default();
+            for (save, value) in values {
+                next.seen.insert(*save);
+                let mine = known.entry(*save).or_insert_with(|| value.clone());
+                if mine.payload != value.payload {
+                    return Err(Contradiction);
+                }
+                mine.exposed |= value.exposed;
+            }
+        }
+        for (name, given) in &other.names {
+            let known = next.names.entry(name.clone()).or_default();
+            for (item, retired) in given {
+                let mine = known.entry(*item).or_insert(*retired);
+                *mine &= retired;
+            }
+        }
+        Ok(next)
+    }
+
     /// Mark every present value as known to a lost device.
     pub fn mark_exposed(&mut self) {
         let values = self.items.values_mut().flat_map(BTreeMap::values_mut);

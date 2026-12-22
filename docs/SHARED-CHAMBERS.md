@@ -49,7 +49,7 @@ Assume the worst: whoever has the phone can open its copy, knows the passphrase 
 
 **What the owner does**
 
-1. On another device, choose "I lost a device" and a new passphrase. The chamber gets a new key and a new recovery key.
+1. On another device, choose "I lost a device" and a new passphrase. The chamber gets a new key and a new recovery key. If something is already missing or changed, use a backup from before the loss in this same step.
 2. Type the new passphrase once on every other device.
 3. Change the passwords on the list that the chamber shows. The thief may have those, and no new key can take them back.
 
@@ -69,11 +69,14 @@ Assume the worst: whoever has the phone can open its copy, knows the passphrase 
 | Changes that a device brings along from the old key can add values, but never replace, remove or name anything | The thief could spoil good passwords through a device that has not moved yet |
 | Only saves that brought such a value are listed as known | A false list would make a new password look like a removed one |
 | Everything a key says about itself is fixed when it is made | The thief could rewrite the old key so that it "ends" the new one |
+| If the loss was reported on two devices that did not know of each other, everything that either one still had is kept, and no other device may remove it again | The thief's removals, accepted by one device before its report, would be carried out on the other |
 | An old passphrase never opens a new key, and can never be chosen again | The thief could set a trap for someone who types the old one out of habit |
 
 Until a device has the new passphrase, it still accepts what the thief sends. Afterwards, such changes show up as second values to choose from. A device's own waiting changes are treated the same way, because it cannot tell them apart. So a removal made there must be repeated, and so must a new `vault://` name.
 
-If the passphrase was changed on two devices at once, the first one to notice asks for a third passphrase, which ends both.
+If the passphrase was changed on two devices at once, the first one to notice asks for a third passphrase, which ends both. Two people reporting the same lost phone is the likely case. Something that one of them replaced or removed in between can then show up again, and a person has to repeat it.
+
+**Before the report, nothing protects the chamber.** Every device accepts what the thief sends, removals included. A backup brings back what it holds, but only as part of the report. Later, the other devices would take the returned items for removed ones. Without a backup, a removal from before the report stands. So the "I lost a device" step must offer a backup, and each device should keep one.
 
 An ordinary passphrase change uses the same steps, but waiting changes count in full and no list is shown.
 
@@ -84,7 +87,10 @@ An ordinary passphrase change uses the same steps, but waiting changes count in 
 - Combining in any order and grouping gave the same result.
 - In about 11,700 cases a device received a copy with nothing new, and nothing changed.
 - 500 random histories with three devices and a thief who edits, removes, claims false saves and uses the server freely under the old key: the thief made 5,125 saves. Devices that had not moved yet combined 2,869 copies from the server, the thief's among them. Devices that had moved refused 2,939 copies under the old key. Everything that was in the chamber when the loss was reported stayed, unless a device with the new key changed it. All devices ended up the same.
-- 29 parts of the rules and the test encoding were broken one at a time, and the tests caught all of them.
+- 2,000 random histories in which two people report the loss at different times, after the thief reached their devices in different ways: everything that either one still had when reporting, or added afterwards, was on every device in the end. That includes about 10,000 values that only one of them still had. The first version of the rules failed this.
+- A backup used with the report brought back what the thief had removed, on every device.
+- After every step of the thief's histories, and at the end of the others, the result was stored and read back unchanged.
+- 39 parts of the rules and the test encoding were broken one at a time, and the tests caught all of them.
 
 Six more tests carry the model inside real sealed chamber files. Each device has its own file and its own counter:
 

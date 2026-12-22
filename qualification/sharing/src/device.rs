@@ -174,9 +174,14 @@ impl Device {
             return Err(Refusal::OldPassphrase);
         }
         let (key, theirs) = copy.unlock(passphrase).ok_or(Refusal::WrongPassphrase)?;
-        // The side that knows of a loss is trusted, and the other only adds.
         let mine = &self.key.lost_keys;
-        self.shared = if !key.lost_keys.is_subset(mine) {
+        let apart = !key.replaces.contains(&self.key.label);
+        self.shared = if apart && !mine.is_empty() && !key.lost_keys.is_empty() {
+            // Both sides reported a loss without knowing of each other. The
+            // thief may have changed either one before its report.
+            self.shared.keep_both(theirs)?
+        // The side that knows of a loss is trusted, and the other only adds.
+        } else if !key.lost_keys.is_subset(mine) {
             theirs.add_only(&self.shared)
         } else if !mine.is_subset(&key.lost_keys) {
             self.shared.add_only(theirs)
@@ -202,6 +207,27 @@ impl Device {
         old(&self.key) || self.also.iter().any(old)
     }
 
+    /// Report a lost device. A thief may already have removed or replaced things
+    /// that this device then accepted. `backup` is an earlier copy of the
+    /// chamber, and everything in it comes back. It must be used here, before
+    /// the new key is made: later, other devices would take the returned values
+    /// for removed ones.
+    pub fn report_loss(
+        &mut self,
+        label: Label,
+        secret: Label,
+        passphrase: &str,
+        backup: Option<&Shared>,
+    ) -> Result<(), Refusal> {
+        if self.is_old(passphrase) {
+            return Err(Refusal::OldPassphrase);
+        }
+        if let Some(backup) = backup {
+            self.shared = self.shared.keep_both(backup)?;
+        }
+        self.change_key(label, secret, passphrase, true)
+    }
+
     /// Choose a new passphrase. With `lost`, every value that the lost device
     /// may have is marked, so that the person knows which passwords to change.
     pub fn change_key(
@@ -215,6 +241,8 @@ impl Device {
             return Err(Refusal::OldPassphrase);
         }
         let mut next = Key::first(label, secret, passphrase);
+        let told = |key: &&Key| !key.lost_keys.is_empty();
+        let reports = self.also.iter().chain([&self.key]).filter(told).count();
         for key in self.also.drain(..).chain([self.key.clone()]) {
             next.replaces.extend(key.replaces);
             next.replaces.insert(key.label);
@@ -222,8 +250,12 @@ impl Device {
             next.ended_passphrases.insert(key.passphrase);
             next.lost_keys.extend(key.lost_keys);
         }
-        if lost {
+        if lost || reports > 1 {
+            // After two reports made apart, no device that still has one of
+            // those keys may remove what was just put together.
             next.lost_keys = next.replaces.clone();
+        }
+        if lost {
             self.shared.mark_exposed();
         }
         self.key = next;

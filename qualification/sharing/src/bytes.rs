@@ -103,12 +103,12 @@ impl Shared {
             }
             state.names.insert(name, given);
         }
-        let known = |id: &ItemId| state.seen.contains(&id.save);
-        let items = state.items.iter().all(|(id, values)| {
-            known(id) && !values.is_empty() && values.keys().all(|save| state.seen.contains(save))
+        // An item may come from a save that is not listed: after a loss, only
+        // the saves that wrote the present values are.
+        let items = state.items.values().all(|values| {
+            !values.is_empty() && values.keys().all(|save| state.seen.contains(save))
         });
-        let names = state.names.values();
-        let names = { names }.all(|given| !given.is_empty() && given.keys().all(known));
+        let names = state.names.values().all(|given| !given.is_empty());
         // Writing it again finds repeats, wrong order and anything left over.
         (items && names && state.to_bytes() == bytes).then_some(state)
     }

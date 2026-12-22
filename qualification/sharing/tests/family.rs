@@ -430,6 +430,6 @@ fn stored_states_that_cannot_exist_are_refused() {
     assert!(state(1, &[1]).is_some());
     assert_eq!(state(1, &[]), None, "an item without a value");
     assert_eq!(state(1, &[2]), None, "a value from an unknown save");
-    assert_eq!(state(2, &[1]), None, "an item from an unknown save");
+    assert!(state(2, &[1]).is_some(), "made under an ended key");
     assert_eq!(state(1, &[1, 1]), None, "the same value twice");
 }
