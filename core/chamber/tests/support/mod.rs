@@ -29,6 +29,12 @@ pub enum Fault {
     FalseLimit,
     /// Says that the limit is reached, and then answers nothing.
     LimitThenSilent,
+    /// Too many changes for now. The change did not happen.
+    Later,
+    /// Says the same although the change happened.
+    FalseLater,
+    /// Says the same, and then answers nothing.
+    LaterThenSilent,
 }
 
 /// Test counter in a second file. A real one must live somewhere that cannot
@@ -104,6 +110,7 @@ impl Anchor for TestAnchor {
     fn read(&self, store: &StoreId) -> Result<Option<Mark>, AnchorError> {
         self.fail(Fault::Read)?;
         self.fail(Fault::LimitThenSilent)?;
+        self.fail(Fault::LaterThenSilent)?;
         Ok(self.recorded(store))
     }
 
@@ -111,6 +118,9 @@ impl Anchor for TestAnchor {
         self.fail(Fault::BeforeRegister)?;
         let first = registered(self.recorded(store), first)?;
         self.worn()?;
+        if self.fault.get() == Fault::Later {
+            return Err(AnchorError::Later);
+        }
         self.put(store, first);
         self.fail(Fault::AfterRegister)
     }
@@ -125,7 +135,13 @@ impl Anchor for TestAnchor {
         if self.fault.get() == Fault::LimitThenSilent {
             return Err(AnchorError::Exhausted);
         }
+        if matches!(self.fault.get(), Fault::Later | Fault::LaterThenSilent) {
+            return Err(AnchorError::Later);
+        }
         self.put(store, next);
+        if self.fault.get() == Fault::FalseLater {
+            return Err(AnchorError::Later);
+        }
         if self.fault.get() == Fault::FalseLimit {
             return Err(AnchorError::Exhausted);
         }

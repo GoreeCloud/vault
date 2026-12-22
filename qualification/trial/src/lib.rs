@@ -499,6 +499,9 @@ fn explain(error: LiveError) -> &'static str {
             StoreError::LimitReached => {
                 "Not saved: the counter has reached its limit. Nothing was changed."
             }
+            StoreError::TryLater => {
+                "Not saved: too many changes in a short time. Nothing was changed. Wait a little."
+            }
             StoreError::Refused => "That could not be saved. Nothing was changed.",
             StoreError::NoMemory => "There is not enough free memory. This step needs 256 MiB.",
             StoreError::WrongChamber

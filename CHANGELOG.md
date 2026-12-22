@@ -78,3 +78,5 @@ No release or deployment.
 - Test the shared chamber model through real sealed files, with a separate counter for each device, including a passphrase change that one device missed. The random histories now include names and far more conflicts. Tests and documentation only; synthetic data only.
 
 - Fix the lost-device rules for two people who report the same loss on two devices: what the thief removed on one of them is no longer carried out on the other. A backup can be used as part of the report, to undo what the thief did before it. Model only; made-up data only.
+
+- Give a counter's "too many changes, try later" its own answer. The save is reported as not made, the chamber stays open, and saving works again after a while. Counters may now answer `Later`. No change to the file or to the shared contract cases. Synthetic data only.
