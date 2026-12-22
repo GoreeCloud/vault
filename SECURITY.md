@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.15 |
-| Last edited | 2026-12-22T07:13:26+00:00 |
+| Internal revision | rev.16 |
+| Last edited | 2026-12-22T07:50:07+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -84,3 +84,7 @@ Structural agreement is not identity authentication, authorization, freshness or
 ## Coordinated retirement boundary
 
 Coordinated retirement is all-or-nothing within one process only. It does not revoke a credential, end a lease, prove authorization or survive interruption between separately persisted stores. A durable implementation must commit record removal, retained chamber history and alias retirement in one transaction.
+
+## Storage replay boundary
+
+Encryption and authentication do not prove that stored state is current. In synthetic tests every candidate accepted a complete older file, and page-level encryption also accepted individual older pages, which could reactivate a retired alias. Real storage requires a generation held in a separate trusted place and checked at unlock. If that check is unavailable, say so and refuse to treat the state as current.

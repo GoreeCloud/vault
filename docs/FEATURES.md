@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.20 |
-| Last edited | 2026-12-22T07:13:26+00:00 |
+| Internal revision | rev.21 |
+| Last edited | 2026-12-22T07:50:07+00:00 |
 | External edition | Not assigned |
 
 ## Verified development evidence
@@ -72,3 +72,7 @@ The synthetic registry can compare against a structurally validated catalog with
 ## Retained record-to-chamber history and coordinated retirement
 
 Every issued record ID keeps the chamber that first held it, including after the record, or the chamber itself, is removed and after typed reconstruction. The detached comparison now confirms or refuses a retired alias against that history; the earlier unverified finding is withdrawn. Coordinated retirement removes one synthetic record and retires all of its aliases together, or changes nothing. Ten additional synthetic tests (98 Rust total). In-memory only: no durable atomicity, authentication, freshness or authorization. A structurally plausible rewrite of a removed record's history is not detectable without authentication, and a test documents that limit.
+
+## Encrypted storage comparison
+
+A standalone synthetic crate compares SQLCipher, per-record sealing and whole-state sealing under the same faults (29 tests). It is a decision aid, not Vault storage. See [storage qualification](STORAGE-QUALIFICATION.md#encrypted-storage-comparison--december-22-2026).

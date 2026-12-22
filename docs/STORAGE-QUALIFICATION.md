@@ -62,3 +62,49 @@ Reviewed [Keyring draft PR #1](https://github.com/GoreeCloud/keyring/pull/1), ex
 | Privacy and review | No raw keys or credentials in cross-component diagnostics, AI or support; independent security review and all applicable platform integration evidence required. |
 
 The new detached catalog comparison is a Vault-only structural prerequisite. It is not a provider interface, key-management service or security admission. The catalog now retains each record's original chamber in memory, including for removed records, which closes the retention gap structurally. Authenticated and fresh durable history, one-transaction persistence of removal with alias retirement, and independent durable custody remain open.
+
+## Encrypted storage comparison — December 22, 2026
+
+Status: recommendation from synthetic tests. No storage engine is admitted, and no Vault component stores credentials.
+
+**Recommendation:** seal the complete state of each chamber as one authenticated value (XChaCha20-Poly1305) and let plain SQLite provide only atomic, durable replacement. Reconsider SQLCipher after version 5 is stable. Do not encrypt records one by one beside readable metadata.
+
+The [comparison crate](../qualification/storage-engines/README.md) applies the same faults to three designs:
+
+| Test | SQLCipher pages | Record by record | Whole state |
+| --- | --- | --- | --- |
+| Wrong key refused | Yes | Yes | Yes |
+| Alias names hidden on disk, including the write-ahead log | Yes | **No** | Yes |
+| Sampled single-byte changes never alter the state unnoticed | Yes | **No** | Yes |
+| Older pages mixed into a newer file are refused | **No** | Not tested | Yes |
+| Full disk or stale writer leaves the previous state | Yes | Yes | Yes |
+| Writer killed 12 times leaves one complete generation | Yes | Yes | Yes |
+| Whole older file detected without outside help | **No** | **No** | **No** |
+
+The deciding result: SQLCipher authenticates each page separately. With the newest generation required and its own integrity check passing, it still accepted 5 of 9 older pages placed in a newer file. One made a retired alias active again. Someone who can write to the file can do this without the key, provided they kept an earlier copy. Sealing the state as one value closes this gap because every part shares one authentication tag. It hides everything except a random store label, the generation number and the approximate size.
+
+Other findings:
+
+- SQLCipher 5 is at release candidate 1. It changes the default format to AES-256-GCM and is not compatible with version 4 by default, so adopting version 4 now would mean an early migration. This suite did not test version 5.
+- `rusqlite` 0.44.0 pins SQLCipher 4.21.0. SQLCipher recommends upgrading to 4.22.0 for fixes in SQLite 3.55.0. `libsqlite3-sys` 0.39.0 and 0.39.1 with bundled SQLCipher are affected by RUSTSEC-2026-0502; do not use them.
+- SQLCipher writes an ordinary unencrypted file if no key is given, and logs errors to standard error by default. The test wrapper checks the file header and turns logging off.
+- The packaged SQLCipher source was regenerated from the official v4.21.0 tag (367f8d64f4252a7c1dd478a56ebe4b31c66b1867) and matched byte for byte.
+- `chacha20poly1305` 0.11.0 has no known advisory in the OSV database as of December 22, 2026. Its published audit covers a 2020 version, not this one. libsodium 1.0.18, through PyNaCl, opened and reproduced the same published example, so either library can read the other's output.
+
+Measured on the Home Server, release build, rewriting the complete state on each save. This favours the whole-state design: SQLCipher could update single rows, which was not measured.
+
+| Records | SQLCipher save / open | Whole-state save / open |
+| --- | --- | --- |
+| 100 | 0.4 ms / 0.6 ms | 0.1 ms / 0.3 ms |
+| 1,000 | 3.4 ms / 2.4 ms | 1.0 ms / 1.3 ms |
+| 10,000 | 56 ms / 20 ms | 15 ms / 13 ms |
+
+Whole-state costs: every change rewrites the chamber, all of it is in memory while unlocked, and damage to any byte loses the whole value rather than one record. Tested backups are therefore essential, and large attachments need separate storage.
+
+Required before any real credential:
+
+1. A trusted place for the current generation, outside the file. All three designs accept a complete older file without it. Keyring is the intended owner and has no such interface yet.
+2. Key custody, unlock, memory protection and recovery. These tests keep keys in ordinary memory.
+3. Power-loss testing. Killing a process does not simulate it.
+4. A specified, versioned format with bounded decoding, fuzzing and migration tests. The format in the test crate is disposable.
+5. Dependency admission of the exact plain-SQLite build and AEAD version, with notices.
