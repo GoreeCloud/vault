@@ -156,3 +156,36 @@ What the tests show, with the test counter:
 The cost is room for two copies of the chamber while saving. Holding the file also means that only one program can have a chamber open, for reading too.
 
 File version 1 is not readable by this code. It only ever held synthetic data. The limits listed for the sealed store still apply.
+
+## Passphrase and recovery key — December 22, 2026
+
+A chamber now opens with a passphrase or a recovery key. [The format](CHAMBER-FORMAT.md#locks) specifies both.
+
+| Choice | Reason |
+| --- | --- |
+| Argon2id, 256 MiB, 3 passes, 1 lane | RFC 9106 recommends Argon2id. The cost is libsodium's "moderate" setting, above the OWASP minimum, and libsodium can check it independently because it only supports one lane. |
+| One fixed cost for each suite | Nothing in the file can lower the cost or demand unlimited memory. |
+| The same cost for the recovery key | It has 128 random bits and does not need it, but one path is simpler to review. |
+| A new recovery key with every passphrase change | The chamber key must change too, and the old recovery key cannot be fitted to the new one without being typed in. |
+| The recovery key must be typed back | Nobody should depend on one that was never written down. |
+
+What the tests show:
+
+- Either secret opens the chamber. Wrong ones, a lock moved to the other's place, and locks taken from another save are refused.
+- After a change, the earlier passphrase, recovery key and chamber key open neither that save nor a later one.
+- If a change is interrupted, exactly one of the two passphrases works. Trying the wrong one first removes nothing.
+- The same accented letter typed in two ways gives the same passphrase.
+- Every single wrong symbol in a recovery key is reported as a typing mistake.
+- With too little memory, the answer says so instead of calling the passphrase wrong.
+- No passphrase, recovery key or payload appears in any file.
+- The separate Python reader opened a chamber with both secrets, using libsodium's Argon2id.
+
+Dependencies added: `argon2` 0.6.0, `blake2` 0.11.0 and `unicode-normalization` 0.1.26, all pinned. On this date the RustSec advisory database listed nothing for the first and the last, and for `blake2` only an issue fixed in 0.8.1.
+
+Limits:
+
+- An old copy or backup still opens with the secrets it was made with. A test records this. Changing the passphrase does not protect what was already copied.
+- Losing both the passphrase and the recovery key loses the chamber.
+- Passphrases are not checked against lists of common or leaked ones, which NIST also asks for.
+- Secrets are cleared when dropped, including Argon2's memory, but are not kept out of swap or away from other programs of the same user.
+- Nothing limits guesses against a copied file. A TPM could add that later.

@@ -4,11 +4,12 @@
 
 use goreecloud_vault_catalog::ChamberId;
 use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Mark, StoreId, advanced, registered};
-use goreecloud_vault_chamber::envelope::ChamberKey;
+use goreecloud_vault_chamber::unlock::{ChamberKey, Passphrase, Proposal, RecoveryKey, Unlock};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -136,8 +137,32 @@ impl Drop for Scratch {
     }
 }
 
+pub const PASSPHRASE: &str = "synthetic passphrase only";
+
+pub fn passphrase(text: &str) -> Passphrase {
+    Passphrase::new(text).unwrap()
+}
+
+/// New secrets, with the recovery key typed back as a person would.
+pub fn secrets(text: &str) -> (ChamberKey, RecoveryKey) {
+    let proposal = Proposal::new(&passphrase(text)).unwrap();
+    let written = proposal.recovery_text();
+    let recovery = RecoveryKey::parse(&written).unwrap();
+    (proposal.confirm(&written).unwrap(), recovery)
+}
+
+/// One key for each test program. Making it is slow on purpose.
+pub fn key_ref() -> &'static ChamberKey {
+    static KEY: OnceLock<ChamberKey> = OnceLock::new();
+    KEY.get_or_init(|| secrets(PASSPHRASE).0)
+}
+
 pub fn key() -> ChamberKey {
-    ChamberKey::new([0x41; 32])
+    key_ref().clone()
+}
+
+pub fn unlock() -> Unlock<'static> {
+    Unlock::Key(key_ref())
 }
 
 pub fn chamber() -> ChamberId {

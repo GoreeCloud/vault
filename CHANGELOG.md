@@ -64,3 +64,5 @@ No release or deployment.
 - Connect the live catalog, references and payloads of one chamber to the sealed store, saved as one unit. Expose one chamber's issued numbers and links, and canonical reference text, for sealed storage. The format now requires one chamber name across a chamber's references. Synthetic data only.
 
 - Change the counter once per save instead of twice. The chamber file now has two slots, and a single counter change makes the new save current; the pending state is gone. An open chamber is held by one program, and a file replaced while open is noticed before the counter changes. File version 1, which held only synthetic data, is no longer readable. Counter contract version 2 replaces version 1. Synthetic data only.
+
+- Open a chamber with a passphrase or a recovery key. Argon2id at 256 MiB and three passes protects both. Changing the passphrase also replaces the recovery key and the chamber's own key, in one step that an interruption cannot split. Sealed value version 2; version 1 held only synthetic data and is no longer readable. Adds the pinned dependencies `argon2`, `blake2` and `unicode-normalization`. Synthetic data only.

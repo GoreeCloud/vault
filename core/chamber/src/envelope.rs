@@ -1,44 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The sealed value: a readable header followed by encrypted contents.
 //!
-//! The whole header is authenticated, so contents cannot be moved to another
+//! The header holds the two locks through which a person reaches the key. All
+//! of it is authenticated, so contents cannot be moved to another
 //! store, chamber or generation. Encryption is XChaCha20-Poly1305 with a fresh
 //! random nonce for each save; that nonce also identifies the save.
 
 use crate::anchor::{Mark, StoreId};
 use crate::contents::{Contents, MAX_BODY};
-use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+use crate::unlock::{ChamberKey, LOCKS, Locks, Unlock, UnlockError};
+use chacha20poly1305::XNonce;
+use chacha20poly1305::aead::{Aead, Payload};
 use goreecloud_vault_catalog::ChamberId;
 use zeroize::Zeroizing;
 
-pub const HEADER: usize = 68;
+const FIXED: usize = 68;
+pub const HEADER: usize = FIXED + LOCKS;
 const MAGIC: [u8; 8] = *b"GCVCHMBR";
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
 const SUITE: u16 = 1;
 const TAG: usize = 16;
 /// Contents are padded to this size, so small edits do not change the length.
 const BLOCK: usize = 4096;
 pub const MAX_SEALED: usize = HEADER + (MAX_BODY + 8).next_multiple_of(BLOCK) + TAG;
 
-/// Test key material only. Cleared on drop, but not protected while in use.
-pub struct ChamberKey(Zeroizing<[u8; 32]>);
-
-impl ChamberKey {
-    pub fn new(bytes: [u8; 32]) -> Self {
-        Self(Zeroizing::new(bytes))
-    }
-
-    fn cipher(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new(&Key::from(*self.0))
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Header {
     pub store: StoreId,
     pub chamber: ChamberId,
     pub mark: Mark,
+    pub locks: Locks,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,6 +38,7 @@ pub enum EnvelopeError {
     Unreadable,
     InvalidContents,
     NoRandomness,
+    NoMemory,
 }
 
 impl Header {
@@ -58,7 +50,8 @@ impl Header {
         out[12..28].copy_from_slice(&self.store);
         out[28..36].copy_from_slice(&self.chamber.get().to_be_bytes());
         out[36..44].copy_from_slice(&self.mark.generation.to_be_bytes());
-        out[44..].copy_from_slice(&self.mark.save);
+        out[44..FIXED].copy_from_slice(&self.mark.save);
+        out[FIXED..].copy_from_slice(&self.locks.0);
         out
     }
 
@@ -71,8 +64,9 @@ impl Header {
             chamber: ChamberId::new(number(28))?,
             mark: Mark {
                 generation: number(36),
-                save: head[44..].try_into().unwrap(),
+                save: head[44..FIXED].try_into().unwrap(),
             },
+            locks: Locks(head[FIXED..].try_into().unwrap()),
         };
         // Rebuilding also checks the magic, version and suite.
         (header.mark.generation != 0 && header.bytes() == *head).then_some(header)
@@ -93,6 +87,7 @@ pub fn seal(
         store,
         chamber,
         mark: Mark { generation, save },
+        locks: key.locks,
     };
     let body = contents
         .encode()
@@ -112,7 +107,11 @@ pub fn seal(
     Ok((header, [&head[..], &encrypted].concat()))
 }
 
-pub fn open(key: &ChamberKey, sealed: &[u8]) -> Result<(Header, Contents), EnvelopeError> {
+/// Also returns the key, for saving again and for reopening.
+pub fn open(
+    unlock: &Unlock,
+    sealed: &[u8],
+) -> Result<(Header, ChamberKey, Contents), EnvelopeError> {
     let unreadable = EnvelopeError::Unreadable;
     let header = Header::parse(sealed).ok_or(unreadable)?;
     let (head, encrypted) = sealed.split_at(HEADER);
@@ -123,6 +122,11 @@ pub fn open(key: &ChamberKey, sealed: &[u8]) -> Result<(Header, Contents), Envel
     if sealed.len() > MAX_SEALED || !whole_blocks {
         return Err(unreadable);
     }
+    let key = unlock.open(header.locks).map_err(|error| match error {
+        UnlockError::Wrong => unreadable,
+        UnlockError::NoMemory => EnvelopeError::NoMemory,
+        UnlockError::NoRandomness => EnvelopeError::NoRandomness,
+    })?;
     let payload = Payload {
         msg: encrypted,
         aad: head,
@@ -141,7 +145,7 @@ pub fn open(key: &ChamberKey, sealed: &[u8]) -> Result<(Header, Contents), Envel
         return Err(unreadable);
     }
     let contents = Contents::decode(body).map_err(|_| unreadable)?;
-    Ok((header, contents))
+    Ok((header, key, contents))
 }
 
 #[cfg(test)]
@@ -169,7 +173,11 @@ mod tests {
     }
 
     fn key(byte: u8) -> ChamberKey {
-        ChamberKey::new([byte; 32])
+        ChamberKey::for_test(byte)
+    }
+
+    fn open(key: &ChamberKey, sealed: &[u8]) -> Result<(Header, Contents), EnvelopeError> {
+        super::open(&Unlock::Key(key), sealed).map(|(header, _, contents)| (header, contents))
     }
 
     #[test]
@@ -220,7 +228,8 @@ mod tests {
     fn unknown_versions_suites_and_zero_numbers_are_refused() {
         let (_, value) = sealed(1);
         for (range, replacement) in [
-            (8..10, vec![0, 2]),
+            (8..10, vec![0, 1]),
+            (8..10, vec![0, 3]),
             (10..12, vec![0, 2]),
             (28..36, vec![0; 8]),
             (36..44, vec![0; 8]),

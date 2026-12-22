@@ -8,7 +8,7 @@ use goreecloud_vault_catalog::{CatalogError, RecordId, RecordKind};
 use goreecloud_vault_chamber::contents::{Contents, MAX_PAYLOAD};
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError, MAX_REFERENCES};
 use goreecloud_vault_chamber::store::{ChamberStore, StoreError};
-use support::{Fault, Scratch, TestAnchor, chamber, key};
+use support::{Fault, Scratch, TestAnchor, chamber, key, unlock};
 use zeroize::Zeroizing;
 
 type Live = LiveChamber<TestAnchor>;
@@ -18,7 +18,12 @@ fn create(scratch: &Scratch) -> Live {
 }
 
 fn open(scratch: &Scratch) -> Result<Live, LiveError> {
-    LiveChamber::open(&scratch.file(), key(), scratch.anchor.clone(), chamber())
+    LiveChamber::open(
+        &scratch.file(),
+        &unlock(),
+        scratch.anchor.clone(),
+        chamber(),
+    )
 }
 
 fn reopened(scratch: &Scratch) -> Live {
@@ -239,7 +244,7 @@ fn contents_beyond_this_version_are_not_damaged() {
         contents.references.push(more);
     }
     let anchor = scratch.anchor.clone();
-    let (mut store, _) = ChamberStore::open(&scratch.file(), key(), anchor, chamber()).unwrap();
+    let (mut store, _) = ChamberStore::open(&scratch.file(), &unlock(), anchor, chamber()).unwrap();
     store.save(&contents).unwrap();
     drop(store);
     let bytes = std::fs::read(scratch.file()).unwrap();
