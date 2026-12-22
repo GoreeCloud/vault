@@ -88,3 +88,7 @@ One chamber's catalog, references and payloads can be edited and saved as one un
 ## Passphrase and recovery key
 
 A chamber opens with a passphrase or a recovery key. Changing the passphrase replaces the recovery key and the chamber's own key, so the earlier ones stop opening later saves. There is no user interface yet, and it is for synthetic data only. See [the format](CHAMBER-FORMAT.md#locks) and [test evidence](STORAGE-QUALIFICATION.md#passphrase-and-recovery-key--december-22-2026).
+
+## Chamber trial program
+
+[A small terminal program](../qualification/trial/README.md) lets a person try the chamber with made-up data. It is test-only and is not a password manager: its counter is an ordinary file, and it has no way to enter a real item.

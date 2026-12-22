@@ -1,0 +1,41 @@
+# Vault trial
+
+A small terminal program for trying a Vault chamber by hand. **Test only.** It is not a password manager.
+
+- Use a made-up passphrase, not one you use elsewhere.
+- The program writes its own sample items. There is no way to type one in.
+- It only uses folders that it made itself.
+
+## Run
+
+Needs Rust 1.99.1.
+
+```sh
+cd qualification/trial
+cargo +1.99.1 run --release --locked -- "$HOME/vault-trial"
+```
+
+The first run makes the folder, asks for a passphrase and shows a recovery key to write down and type back. After that it asks you to unlock the chamber.
+
+## Things to try
+
+1. Add two items, make a backup, then remove an item. Choose "Try to use an old copy". It is refused.
+2. Lock the chamber and unlock it with the recovery key, as if you had forgotten the passphrase. Then change the passphrase.
+3. Try the old passphrase and the old recovery key. Neither opens the chamber.
+4. Restore the backup. It goes into a new folder and still opens with the old passphrase.
+
+To remove everything, delete the folder and any `-restored-` folders beside it.
+
+## Limits
+
+- **The counter is an ordinary file.** Putting back an old chamber file alone is refused, but putting back the whole folder is not noticed. A real counter, such as a TPM, is needed for that.
+- The recovery key stays visible in the terminal's history.
+- Common or leaked passphrases are not detected.
+- There is no graphical interface, and no GoreeCloud platform integration.
+
+## Test
+
+```sh
+cargo +1.99.1 test --locked
+cargo +1.99.1 build --locked && python3 -I test_terminal.py target/debug/vault-trial
+```
