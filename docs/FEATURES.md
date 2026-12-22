@@ -88,3 +88,7 @@ One chamber's catalog, references and payloads can be edited and saved as one un
 ## Passphrase and recovery key
 
 A chamber opens with a passphrase or a recovery key. Changing the passphrase replaces the recovery key and the chamber's own key, so the earlier ones stop opening later saves. There is no user interface yet, and it is for synthetic data only. See [the format](CHAMBER-FORMAT.md#locks) and [test evidence](STORAGE-QUALIFICATION.md#passphrase-and-recovery-key--december-22-2026).
+
+## Counter write limit
+
+A hardware counter survives only so many changes. An open chamber reports how many are left and when to warn. At the limit a save is refused with its own answer, nothing is changed, and the chamber still opens. No program shows the warning yet. See [test evidence](STORAGE-QUALIFICATION.md#counter-write-limit--december-22-2026).

@@ -3,7 +3,9 @@
 #![allow(dead_code, reason = "each test file uses a different part")]
 
 use goreecloud_vault_catalog::ChamberId;
-use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Mark, StoreId, advanced, registered};
+use goreecloud_vault_chamber::anchor::{
+    Anchor, AnchorError, Mark, StoreId, Wear, advanced, registered,
+};
 use goreecloud_vault_chamber::unlock::{ChamberKey, Passphrase, Proposal, RecoveryKey, Unlock};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::cell::Cell;
@@ -23,6 +25,10 @@ pub enum Fault {
     /// The change happened, but the caller never hears about it.
     AfterRegister,
     AfterAdvance,
+    /// Says that the limit is reached although the change happened.
+    FalseLimit,
+    /// Says that the limit is reached, and then answers nothing.
+    LimitThenSilent,
 }
 
 /// Test counter in a second file. A real one must live somewhere that cannot
@@ -35,6 +41,8 @@ pub struct TestAnchor {
     pub watch: Rc<Cell<Option<(PathBuf, PathBuf)>>>,
     /// Changes made. Real counters wear out.
     pub changes: Rc<Cell<u64>>,
+    /// Most changes this counter makes, if it wears out.
+    pub limit: Rc<Cell<Option<u64>>>,
 }
 
 impl TestAnchor {
@@ -52,6 +60,7 @@ impl TestAnchor {
             fault: Rc::default(),
             watch: Rc::default(),
             changes: Rc::default(),
+            limit: Rc::default(),
         }
     }
 
@@ -60,6 +69,13 @@ impl TestAnchor {
             return Err(AnchorError::Unavailable);
         }
         Ok(())
+    }
+
+    fn worn(&self) -> Result<(), AnchorError> {
+        match self.wear() {
+            Some(Wear { left: 0, .. }) => Err(AnchorError::Exhausted),
+            _ => Ok(()),
+        }
     }
 
     pub fn put(&self, store: &StoreId, mark: Mark) {
@@ -87,12 +103,15 @@ impl TestAnchor {
 impl Anchor for TestAnchor {
     fn read(&self, store: &StoreId) -> Result<Option<Mark>, AnchorError> {
         self.fail(Fault::Read)?;
+        self.fail(Fault::LimitThenSilent)?;
         Ok(self.recorded(store))
     }
 
     fn register(&mut self, store: &StoreId, first: Mark) -> Result<(), AnchorError> {
         self.fail(Fault::BeforeRegister)?;
-        self.put(store, registered(self.recorded(store), first)?);
+        let first = registered(self.recorded(store), first)?;
+        self.worn()?;
+        self.put(store, first);
         self.fail(Fault::AfterRegister)
     }
 
@@ -101,8 +120,24 @@ impl Anchor for TestAnchor {
             std::fs::copy(file, copy).unwrap();
         }
         self.fail(Fault::BeforeAdvance)?;
-        self.put(store, advanced(self.recorded(store), current, next)?);
+        let next = advanced(self.recorded(store), current, next)?;
+        self.worn()?;
+        if self.fault.get() == Fault::LimitThenSilent {
+            return Err(AnchorError::Exhausted);
+        }
+        self.put(store, next);
+        if self.fault.get() == Fault::FalseLimit {
+            return Err(AnchorError::Exhausted);
+        }
         self.fail(Fault::AfterAdvance)
+    }
+
+    fn wear(&self) -> Option<Wear> {
+        let left = self.limit.get()?.saturating_sub(self.changes.get());
+        Some(Wear {
+            left,
+            warn: left <= 1,
+        })
     }
 }
 

@@ -189,3 +189,21 @@ Limits:
 - Passphrases are not checked against lists of common or leaked ones, which NIST also asks for.
 - Secrets are cleared when dropped, including Argon2's memory, but are not kept out of swap or away from other programs of the same user.
 - Nothing limits guesses against a copied file. A TPM could add that later.
+
+## Counter write limit — December 22, 2026
+
+Keyring's counter now stops at a write limit. Vault used to report a save refused there as interrupted, which suggests reopening and trying again. It now has its own answer.
+
+What the tests show:
+
+- The changes left and the warning are visible before the limit.
+- At the limit a save is refused every time, the counter is not changed, and the chamber still opens as it was.
+- The refused save is removed from the file, so a backup made afterwards does not show it as the newest.
+- A passphrase change is refused too, and the old passphrase keeps working.
+- No chamber can be created at the limit, and no file is left behind.
+- If the counter claims the limit but had switched, or cannot be asked again, the save counts as interrupted and both saves are kept.
+- When the limit is raised, saving works again.
+
+In a local check outside this repository, a chamber used Keyring's counter in a simulated TPM and gave the same answers.
+
+Limits: at the limit, Vault can only be read until someone raises the limit or restores into a new counter. No program shows the warning yet. No real counter exists.
