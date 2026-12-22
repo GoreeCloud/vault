@@ -40,7 +40,7 @@ Four lists, each an 8-byte count followed by its items. Every number inside is 8
 | Records | ID, kind code, payload length, payload | At most 65,536; payload at most 65,536 bytes; ID appears in the issued list |
 | Issued IDs | ID | Every record ever issued here, including removed ones |
 | Links | Lower ID, higher ID | Both records are active |
-| References | Text length, text, record ID, retired (0 or 1) | Canonical `vault://chamber/record`; record was issued; not retired only if the record is active |
+| References | Text length, text, record ID, retired (0 or 1) | Canonical `vault://chamber/record`, with one chamber name throughout; record was issued; not retired only if the record is active |
 
 Every list is strictly ascending, references by the bytes of their text. Record and link IDs are not zero. The contents may not exceed 64 MiB. A reader refuses anything else, so equal contents always have equal bytes.
 

@@ -124,4 +124,16 @@ Tested behaviour:
 
 SQLite now runs with a rollback journal and `synchronous=EXTRA`, not the write-ahead log used in the comparison, so a closed chamber is a single file. It also overwrites replaced ciphertext, which storage hardware may not honour.
 
-Still missing: a real counter, key custody, unlock, authorization, memory protection, power-loss tests, and conversion between the catalog and stored contents. The counter used in tests is an ordinary file, which can be rolled back together with the chamber; it exists only in the test code. Keyring has a matching in-memory model of the rules, checked against the same case file, but no durable counter.
+Still missing: a real counter, key custody, unlock, authorization, memory protection, and power-loss tests. The counter used in tests is an ordinary file, which can be rolled back together with the chamber; it exists only in the test code. Keyring has a matching in-memory model of the rules, checked against the same case file, but no durable counter.
+
+## Live chamber — December 22, 2026
+
+The live catalog, references and payloads of one chamber are now saved together through the sealed store.
+
+- Retiring a record removes its payload and links, retires its references and keeps its number in the history in one save. The same retirement was interrupted at every step of saving; each time all of it or none of it was found on reopening.
+- 700 random edits with random interruptions and reopenings matched a separate simple model after every step.
+- One refused edit discards the whole change, and nothing is written.
+- Record numbers and retired names are never given out again, including after reopening.
+- Authentic contents beyond this version's limits are refused without being changed.
+
+Limits: 256 references per chamber over its lifetime, counting retired ones, set by the current reference registry. Every change rewrites the chamber. A restored backup is a separate store and may give out numbers that the original also used later. Synthetic data only; the missing pieces listed above still apply.

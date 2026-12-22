@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.17 |
-| Last edited | 2026-12-22T08:05:45+00:00 |
+| Internal revision | rev.18 |
+| Last edited | 2026-12-22T08:32:59+00:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -92,3 +92,7 @@ Encryption and authentication do not prove that stored state is current. In synt
 ## Sealed chamber boundary
 
 The chamber store protects secrecy, integrity and, with a trustworthy counter, freshness of a file at rest. It does not decide who may open a chamber. Keys are cleared from memory when dropped but are not otherwise protected while in use. Anyone holding the key can write any valid state. The store label, chamber ID, generation and approximate size are readable without the key. Never pair it with a counter that can be rolled back together with the file.
+
+## Live chamber boundary
+
+While a chamber is open, its payloads are in ordinary process memory. Buffers are cleared when dropped, but copies made by the operating system are not controlled. Every operation assumes that the caller was authorized before the chamber was opened. Retiring a record removes it from the current save; it does not revoke the credential at its service, and older backups still contain it.

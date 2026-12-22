@@ -79,6 +79,16 @@ pub struct BindingCheckpoint {
     entries: Vec<(CredentialReference, ReviewTarget, bool)>,
 }
 
+impl BindingCheckpoint {
+    /// Every reference with its target and whether it is retired, for sealed
+    /// storage only. This names targets, so it must not answer lookups.
+    pub fn entries(&self) -> impl Iterator<Item = (&CredentialReference, ReviewTarget, bool)> {
+        self.entries
+            .iter()
+            .map(|(name, target, retired)| (name, *target, *retired))
+    }
+}
+
 /// Bounded in-memory review fixture. All ever-admitted aliases are retained
 /// for this instance, including retired ones. No persistence or authoritative
 /// identity resolution; caller labels and target IDs are synthetic.

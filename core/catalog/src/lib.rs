@@ -181,6 +181,29 @@ pub struct CatalogCheckpoint {
     links: Vec<(ChamberId, RecordId, RecordId)>,
 }
 
+impl CatalogCheckpoint {
+    /// Assemble one chamber from separately stored parts. Nothing is checked
+    /// here; [`Catalog::from_checkpoint`] refuses any inconsistency. The caller
+    /// must already have authenticated the parts and their freshness.
+    pub fn single_chamber(
+        chamber: ChamberId,
+        records: impl IntoIterator<Item = (RecordId, RecordKind)>,
+        issued: impl IntoIterator<Item = RecordId>,
+        links: impl IntoIterator<Item = (RecordId, RecordId)>,
+    ) -> Self {
+        Self {
+            chambers: vec![chamber],
+            records: records
+                .into_iter()
+                .map(|(id, kind)| (chamber, id, kind))
+                .collect(),
+            issued_chambers: vec![chamber],
+            issued_records: issued.into_iter().map(|id| (id, chamber)).collect(),
+            links: links.into_iter().map(|(a, b)| (chamber, a, b)).collect(),
+        }
+    }
+}
+
 /// An in-memory catalog with explicit chamber selection and bounded cardinality.
 /// Callers must separately authenticate and authorize every operation. Chamber
 /// selection is a consistency constraint, not proof of access permission.
@@ -426,6 +449,37 @@ impl Catalog {
             .ok_or(CatalogError::UnknownChamber)?
             .iter()
             .map(|(&id, &kind)| (id, kind)))
+    }
+
+    /// Every record ever issued in an existing chamber, ascending, including
+    /// removed ones. Work is bounded by all issued records in the catalog.
+    pub fn issued_in(
+        &self,
+        chamber: ChamberId,
+    ) -> Result<impl Iterator<Item = RecordId> + '_, CatalogError> {
+        if !self.chambers.contains(&chamber) {
+            return Err(CatalogError::UnknownChamber);
+        }
+        Ok(self
+            .issued_records
+            .iter()
+            .filter(move |&(_, &original)| original == chamber)
+            .map(|(&id, _)| id))
+    }
+
+    /// Every link in an existing chamber, ascending, lower record first.
+    pub fn links_in(
+        &self,
+        chamber: ChamberId,
+    ) -> Result<impl Iterator<Item = (RecordId, RecordId)> + '_, CatalogError> {
+        if !self.chambers.contains(&chamber) {
+            return Err(CatalogError::UnknownChamber);
+        }
+        let (min, max) = (RecordId(NonZeroU64::MIN), RecordId(NonZeroU64::MAX));
+        Ok(self
+            .links
+            .range((chamber, min, min)..=(chamber, max, max))
+            .map(|&(_, a, b)| (a, b)))
     }
 
     /// Count record kinds in an explicitly selected chamber in one pass.
@@ -1635,5 +1689,60 @@ mod tests {
         )
         .unwrap();
         assert_eq!(restored.issued_records.get(&record(1)), Some(&chamber(2)));
+    }
+
+    #[test]
+    fn one_chamber_can_be_taken_apart_and_reassembled() {
+        let mut c = Catalog::new(2, 8, 8, 16, 8);
+        c.add_chamber(chamber(1)).unwrap();
+        c.add_chamber(chamber(2)).unwrap();
+        for n in [2, 4, 6] {
+            c.add_record(chamber(1), record(n), RecordKind::Password)
+                .unwrap();
+            c.add_record(chamber(2), record(n + 1), RecordKind::Totp)
+                .unwrap();
+        }
+        c.link_records(chamber(1), record(6), record(4)).unwrap();
+        c.link_records(chamber(2), record(3), record(5)).unwrap();
+        c.remove_record(chamber(1), record(2)).unwrap();
+
+        let issued: Vec<_> = c.issued_in(chamber(1)).unwrap().collect();
+        assert_eq!(issued, [record(2), record(4), record(6)]);
+        let links: Vec<_> = c.links_in(chamber(1)).unwrap().collect();
+        assert_eq!(links, [(record(4), record(6))]);
+        assert!(c.issued_in(chamber(3)).is_err() && c.links_in(chamber(3)).is_err());
+
+        let parts = |issued: &[RecordId]| {
+            CatalogCheckpoint::single_chamber(
+                chamber(1),
+                c.records(chamber(1)).unwrap(),
+                issued.iter().copied(),
+                links.iter().copied(),
+            )
+        };
+        let limits = || CatalogLimits {
+            chambers: 1,
+            records: 8,
+            issued_chambers: 1,
+            issued_records: 16,
+            links: 8,
+        };
+        let mut alone = Catalog::from_checkpoint(parts(&issued), limits()).unwrap();
+        assert!(
+            alone
+                .records(chamber(1))
+                .unwrap()
+                .eq(c.records(chamber(1)).unwrap())
+        );
+        assert!(alone.issued_in(chamber(1)).unwrap().eq(issued.clone()));
+        assert!(alone.links_in(chamber(1)).unwrap().eq(links.clone()));
+        assert_eq!(
+            alone.add_record(chamber(1), record(2), RecordKind::Password),
+            Err(CatalogError::RetiredRecord)
+        );
+        assert!(matches!(
+            Catalog::from_checkpoint(parts(&issued[..2]), limits()),
+            Err(CatalogError::InconsistentState)
+        ));
     }
 }
