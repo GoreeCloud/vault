@@ -13,6 +13,8 @@
 
 #![forbid(unsafe_code)]
 
+mod bytes;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Random, never reused.

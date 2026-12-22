@@ -197,6 +197,8 @@ struct Done {
     knew: BTreeSet<Label>,
     wrote: Vec<(ItemId, Vec<u8>)>,
     ended: Vec<ItemId>,
+    /// Names that this save retired, knowingly.
+    retired: Vec<String>,
 }
 
 type Values = BTreeSet<(ItemId, Label, Vec<u8>)>;
@@ -227,6 +229,28 @@ fn actual(state: &Shared) -> Values {
     all.collect()
 }
 
+const NAMES: [&str; 26] = [
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s",
+    "t", "u", "v", "w", "x", "y", "z",
+];
+
+/// A name that was retired stays so, and it never changes to another item.
+fn check_names(before: &Shared, after: &Shared, log: &[Done]) {
+    for done in log.iter().filter(|d| after.seen().contains(&d.save)) {
+        for name in &done.retired {
+            assert!(!matches!(after.named(name), Named::Item(_)), "{name}");
+        }
+    }
+    for name in NAMES {
+        match (before.named(name), after.named(name)) {
+            (Named::Item(old), Named::Item(new)) => assert_eq!(old, new, "{name}"),
+            (Named::Disputed, now) => assert_eq!(now, Named::Disputed, "{name}"),
+            (Named::Unknown, _) => {}
+            (_, now) => assert_ne!(now, Named::Unknown, "{name}"),
+        }
+    }
+}
+
 /// One random save, and a separate note of what it did.
 fn random_save(random: &mut Random, device: &Shared) -> (Shared, Done) {
     let items: Vec<_> = device.items().collect();
@@ -236,21 +260,51 @@ fn random_save(random: &mut Random, device: &Shared) -> (Shared, Done) {
         knew: device.seen().clone(),
         wrote: Vec::new(),
         ended: Vec::new(),
+        retired: Vec::new(),
     };
-    let choice = if items.is_empty() { 3 } else { random.below(4) };
+    // Mostly changes to the same few items, so that devices disagree.
+    let choice = if items.is_empty() {
+        9
+    } else {
+        random.below(10)
+    };
+    let few = items.len().min(3);
+    // The next two unused names, so that devices apart often pick the same one.
+    let unused = |n: &&&str| device.named(n) == Named::Unknown;
+    let word = match choice {
+        8 => NAMES[random.below(NAMES.len())],
+        _ => NAMES
+            .iter()
+            .filter(unused)
+            .nth(random.below(2))
+            .unwrap_or(&"a"),
+    }
+    .to_owned();
     let edit = match choice {
-        0 | 1 => {
-            let item = items[random.below(items.len())];
+        0..=4 => {
+            let item = items[random.below(few)];
             done.wrote.push((item, text.clone()));
             Edit::Replace {
                 item,
                 payload: text,
             }
         }
-        2 => {
-            let item = items[random.below(items.len())];
+        5 => {
+            let item = items[random.below(few)];
             done.ended.push(item);
+            let held = NAMES
+                .iter()
+                .filter(|n| device.named(n) == Named::Item(item));
+            done.retired.extend(held.map(|&n| n.to_owned()));
             Edit::Remove { item }
+        }
+        6 | 7 if device.named(&word) == Named::Unknown => {
+            let item = items[random.below(few)];
+            Edit::Name { item, name: word }
+        }
+        8 if device.named(&word) != Named::Unknown => {
+            done.retired.push(word.clone());
+            Edit::RetireName { name: word }
         }
         _ => {
             done.wrote.push((ItemId { save, index: 0 }, text.clone()));
@@ -266,29 +320,50 @@ fn random_save(random: &mut Random, device: &Shared) -> (Shared, Done) {
 #[test]
 fn nothing_is_lost_or_brought_back_in_a_thousand_random_histories() {
     let (mut saves, mut restores, mut conflicts, mut stale) = (0, 0, 0, 0);
+    let mut disputes = 0;
     for seed in 0..1000 {
         let mut random = Random(seed);
-        let mut devices = vec![Shared::default(); 4];
-        let mut past = vec![vec![Shared::default()]; 4];
-        let mut server = vec![Shared::default()];
         let mut log = Vec::new();
+        // A family that already shares a few items.
+        let mut shared = Shared::default();
+        while shared.items().count() < 3 {
+            let (next, done) = random_save(&mut random, &shared);
+            log.push(done);
+            shared = next;
+        }
+        let mut devices = vec![shared.clone(); 4];
+        let mut past = vec![vec![shared.clone()]; 4];
+        let mut server = vec![shared];
         for _ in 0..60 {
             let at = random.below(4);
             let device = devices[at].clone();
             devices[at] = match random.below(10) {
-                0..=4 => {
+                0..=3 => {
                     let (next, done) = random_save(&mut random, &device);
                     log.push(done);
                     saves += 1;
                     next
                 }
-                5 | 6 => {
+                4 | 5 => {
                     server.push(device.clone());
-                    device
+                    device.clone()
                 }
-                7 | 8 => {
-                    let copy = &server[random.below(server.len())];
+                6..=8 => {
+                    // Usually a recent copy, sometimes any old one.
+                    let back = if random.below(4) == 0 {
+                        server.len()
+                    } else {
+                        4
+                    };
+                    let back = random.below(back.min(server.len()));
+                    let copy = &server[server.len() - 1 - back];
                     let next = device.combine(copy).unwrap();
+                    let new = |id: &ItemId| device.values(*id).len() < 2;
+                    conflicts += next.conflicts().filter(new).count();
+                    check_names(copy, &next, &log);
+                    let open = |n: &&&str| next.named(n) == Named::Disputed;
+                    let was = |n: &&&str| device.named(n) != Named::Disputed;
+                    disputes += NAMES.iter().filter(open).filter(was).count();
                     assert!(next.includes(&device) && next.includes(copy));
                     if device.includes(copy) {
                         assert_eq!(next, device, "an old copy changed something");
@@ -298,10 +373,15 @@ fn nothing_is_lost_or_brought_back_in_a_thousand_random_histories() {
                 }
                 _ => {
                     restores += 1;
-                    past[at][random.below(past[at].len())].clone()
+                    let back = random.below(past[at].len().min(8));
+                    past[at][past[at].len() - 1 - back].clone()
                 }
             };
             let state = &devices[at];
+            if state.includes(&device) {
+                check_names(&device, state, &log);
+            }
+            assert_eq!(Shared::from_bytes(&state.to_bytes()).as_ref(), Some(state));
             assert_eq!(actual(state), expected(&log, state.seen()), "seed {seed}");
             past[at].push(state.clone());
         }
@@ -321,10 +401,13 @@ fn nothing_is_lost_or_brought_back_in_a_thousand_random_histories() {
         let grouped = a.combine(&b.combine(c).unwrap());
         assert_eq!(a.combine(b).unwrap().combine(c), grouped, "seed {seed}");
         assert_eq!(a.combine(b), b.combine(a), "seed {seed}");
-        conflicts += forward.conflicts().count();
     }
-    println!("{saves} saves, {restores} restores, {stale} old copies, {conflicts} conflicts");
-    assert!(saves > 20_000 && restores > 4_000 && conflicts > 300 && stale > 2_000);
+    println!(
+        "{saves} saves, {restores} restores, {stale} old copies, \
+         {conflicts} conflicts, {disputes} disputed names"
+    );
+    assert!(saves > 20_000 && restores > 4_000 && conflicts > 500 && stale > 2_000);
+    assert!(disputes > 500);
 }
 
 /// The rejected design, in its smallest form: each device numbers its saves,
@@ -363,4 +446,27 @@ fn limit_numbered_saves_lose_a_change_after_a_device_is_restored() {
     let laptop = backup.save(label(1), &[add("before")]).unwrap();
     let phone = backup.save(label(2), &[add("after")]).unwrap();
     assert_eq!(laptop.combine(&phone).unwrap().items().count(), 2);
+}
+
+#[test]
+fn damaged_bytes_are_never_a_state() {
+    let state = start()
+        .save(label(2), &[add("new"), name(id(1), "mail")])
+        .unwrap();
+    let good = state.to_bytes();
+    assert_eq!(Shared::from_bytes(&good), Some(state.clone()));
+    for end in 0..good.len() {
+        assert_eq!(Shared::from_bytes(&good[..end]), None);
+    }
+    assert_eq!(Shared::from_bytes(&[&good[..], &[0]].concat()), None);
+    // Any single change either is refused or means something else.
+    for at in 0..good.len() {
+        let mut bad = good.clone();
+        bad[at] ^= 1;
+        assert_ne!(Shared::from_bytes(&bad), Some(state.clone()), "byte {at}");
+    }
+    // An item from a save that the copy does not list.
+    let mut foreign = good.clone();
+    foreign[8] ^= 1;
+    assert_eq!(Shared::from_bytes(&foreign), None);
 }

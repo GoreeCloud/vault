@@ -45,17 +45,26 @@ The server can see how many devices there are, and when and how much each one st
 
 ## What the tests show
 
-- 1,000 random histories with four devices, a server that hands out any copy it ever had, and devices put back to earlier states: 29,975 saves and 6,088 restores. After every step, the items were compared with a separate record of what should be there. Nothing was lost or brought back.
+- 1,000 random histories with four devices, a server that hands out old copies, and devices put back to earlier states: about 24,000 saves and 6,000 restores. After every step, the items were compared with a separate record of what should be there. Nothing was lost or brought back.
+- The devices often change the same items and give out the same names: about 2,100 conflicts and 600 disputed names. The first version of this test had 73 conflicts counted this way, and no names. A retired name never came back, and no name moved to another item.
 - Combining in any order and grouping gave the same result.
-- In 7,925 cases a device received a copy with nothing new, and nothing changed.
-- 10 parts of the rule were broken one at a time, and the tests caught all of them.
+- In about 11,700 cases a device received a copy with nothing new, and nothing changed.
+- 14 parts of the rule and its test encoding were broken one at a time, and the tests caught all of them.
+
+Five more tests carry the model inside real sealed chamber files. Each device has its own file and its own counter:
+
+- A save on one device was accepted on the other. An older file, or the other device's file, in a device's own place was refused by its counter.
+- An old copy from the server changed nothing and made no counter change.
+- A changed copy, and a copy from another chamber with the same passphrase, were refused.
+- A phone restored together with its counter got its lost work back from the laptop and kept its new work.
+- After a passphrase change, copies under the old key were refused. The other device was given the new passphrase once, took the new key, and kept a change that was still waiting.
 
 A save that existed only on the device that was put back is gone. Nothing can bring that back.
 
 ## Limits and open work
 
-- The model trusts every copy. In real use, each one must first be opened with the chamber's key, which proves that it came from someone who holds that key.
-- **Lost or stolen device.** The passphrase must be changed, which gives the chamber a new key. How the other devices move to that key, and what happens to changes still waiting under the old one, is not designed in detail or tested.
+- The model trusts every copy. Each one must first be opened with the chamber's key, as the file tests do, which proves that it came from someone who holds that key.
+- **Lost or stolen device.** The passphrase must be changed, which gives the chamber a new key. A device that stays can follow with the new passphrase, as tested, but it must be given that passphrase. Two passphrase changes made apart, and a device that is never told, are not designed.
 - **Adding a device** needs a way to confirm that it is the right one.
 - Links between items are not modelled yet.
 - The list of saves costs about 0.6 MB a year for five devices with 20 saves a day each. Shortening it safely is open.
