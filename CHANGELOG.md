@@ -74,3 +74,5 @@ No release or deployment.
 - Propose how one chamber can be used on several devices, and test the rule for combining copies as a separate model. No change to the chamber format or to any program. Made-up data only.
 
 - Propose how a lost or stolen device is shut out of a shared chamber, and test it as a model against a thief who has the old key, the passphrase and the server. No change to the chamber format or to any program. Made-up data only.
+
+- Fix the lost-device rules for two people who report the same loss on two devices: what the thief removed on one of them is no longer carried out on the other. A backup can be used as part of the report, to undo what the thief did before it. Model only; made-up data only.
