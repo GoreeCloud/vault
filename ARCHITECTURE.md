@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.17 |
-| Last edited | 2026-12-22T08:05:45+00:00 |
+| Internal revision | rev.18 |
+| Last edited | 2026-12-22T08:32:59+00:00 |
 | External edition | Not assigned |
 
 The imported MFA engine and original in-memory metadata catalog are implemented development components; a separate local-generation qualification component exercises four generator families. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -60,8 +60,12 @@ The synthetic history comparison and disposable transaction harness are independ
 
 ## Cross-component metadata comparison
 
-The read-only catalog comparison checks the detached binding registry against catalog structure and issued identities. An active or retired alias referencing a live record must agree on chamber. The catalog permanently associates each issued record ID with the chamber that first held it, so a removed record with a retired alias is checked against that retained history. `retire_record` removes one record and retires every alias bound to it in a single in-memory step: all checks run first, and a refusal changes neither side. This is not durable atomicity; persisted history, crash recovery across separate stores and Keyring integration are not implemented.
+The read-only catalog comparison checks the detached binding registry against catalog structure and issued identities. An active or retired alias referencing a live record must agree on chamber. The catalog permanently associates each issued record ID with the chamber that first held it, so a removed record with a retired alias is checked against that retained history. `retire_record` removes one record and retires every alias bound to it in a single in-memory step: all checks run first, and a refusal changes neither side. In the catalog this is in-memory only. Durable, all-or-nothing storage of the same change is provided by the live chamber described below.
 
 ## Sealed chamber store
 
-`core/chamber` depends on the catalog for identifiers and kinds; the catalog does not depend on it. It converts one chamber snapshot to a sealed value and back, replaces that value atomically through SQLite, and asks an `Anchor` which save is current. Keyring is the intended owner of the anchor. Converting between the live catalog and a stored snapshot is not implemented. See [the format and contract](docs/CHAMBER-FORMAT.md).
+`core/chamber` depends on the catalog for identifiers and kinds; the catalog does not depend on it. It converts one chamber snapshot to a sealed value and back, replaces that value atomically through SQLite, and asks an `Anchor` which save is current. Keyring is the intended owner of the anchor. See [the format and contract](docs/CHAMBER-FORMAT.md).
+
+### Live chamber
+
+`LiveChamber` joins the catalog, the reference registry and the payloads of one chamber to the sealed store. A change edits a draft rebuilt from the last saved contents. The draft becomes the live state only after the store has saved all of it, so memory never runs ahead of the file. The catalog crate keeps all record, link and reference rules; it exposes one chamber's parts for storage and still depends on nothing in `core/chamber`. Each change rebuilds and reseals the whole chamber.

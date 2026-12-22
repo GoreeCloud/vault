@@ -44,6 +44,17 @@ impl CredentialReference {
             record: record.to_owned(),
         })
     }
+
+    /// Canonical text, for sealed storage. The text is sensitive metadata:
+    /// do not log it. [`Self::parse`] returns an equal reference.
+    pub fn to_text(&self) -> String {
+        format!("vault://{}/{}", self.chamber, self.record)
+    }
+
+    /// The chamber's name. Every reference in one chamber shares it.
+    pub fn chamber_name(&self) -> &str {
+        &self.chamber
+    }
 }
 
 /// Distinct actions for reviewing a proposed policy. None implies another.
@@ -313,5 +324,13 @@ mod tests {
             review(&request(&reference), &rows),
             ReviewFinding::NoMatchingRule
         );
+    }
+
+    #[test]
+    fn canonical_text_round_trips() {
+        let text = "vault://example-chamber/sample-record";
+        let parsed = CredentialReference::parse(text).unwrap();
+        assert_eq!(parsed.to_text(), text);
+        assert_eq!(parsed.chamber_name(), "example-chamber");
     }
 }

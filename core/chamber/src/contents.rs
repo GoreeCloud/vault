@@ -72,6 +72,11 @@ fn code(kind: RecordKind) -> u64 {
     }
 }
 
+/// Everything before the last slash; the text is checked separately.
+fn chamber_name(reference: &str) -> Option<&str> {
+    reference.rsplit_once('/').map(|(chamber, _)| chamber)
+}
+
 fn ascending<T: Ord>(items: impl Iterator<Item = T>) -> bool {
     items.is_sorted_by(|a, b| a < b)
 }
@@ -100,7 +105,11 @@ impl Contents {
                 CredentialReference::parse(&r.reference).is_ok()
                     && issued(&r.record)
                     && (r.retired || active(&r.record))
-            });
+            })
+            && self
+                .references
+                .windows(2)
+                .all(|pair| chamber_name(&pair[0].reference) == chamber_name(&pair[1].reference));
         sound.then_some(()).ok_or(InvalidContents)
     }
 
@@ -297,7 +306,7 @@ mod tests {
     #[test]
     fn inconsistent_contents_are_refused() {
         type Change = fn(&mut Contents);
-        let changes: [(&str, Change); 16] = [
+        let changes: [(&str, Change); 17] = [
             ("records out of order", |c| c.records.reverse()),
             ("duplicate record", |c| c.records[1] = c.records[0].clone()),
             ("record never issued", |c| c.issued.retain(|&i| i != id(1))),
@@ -315,6 +324,9 @@ mod tests {
             ("references out of order", |c| c.references.reverse()),
             ("malformed reference", |c| {
                 c.references[0].reference = "vault://Example/first".into()
+            }),
+            ("two chamber names", |c| {
+                c.references[1].reference = "vault://other/removed".into()
             }),
             ("reference never issued", |c| c.references[1].record = id(9)),
             ("live reference to removed record", |c| {
