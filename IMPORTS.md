@@ -10,6 +10,6 @@ Qualification command (run from engine directory with reviewed dependency cache 
 
 ## GoreeCloud Open Sync (test dependency, not copied)
 
-Source: https://github.com/GoreeCloud/open-sync at 3aefadb189cb71117659c76fb629060592902991. License: Apache-2.0, first-party. Used unmodified by `qualification/open-sync` only: `open-sync-core`, which has no dependencies, and for one local test `open-sync-postgres`. No other part of Vault depends on it.
+Source: https://github.com/GoreeCloud/open-sync at 30a4f3bfe79b080ca6829852a9afbbb075b8d989. License: Apache-2.0, first-party. Used unmodified by `qualification/open-sync` only: `open-sync-core`, which has no dependencies, and for one local test `open-sync-postgres`. No other part of Vault depends on it.
 
 No Passkey-rs or Bitwarden source is included in this baseline.

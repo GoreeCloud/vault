@@ -115,6 +115,8 @@ pub struct Storage {
     pub fault: Option<(usize, Fault)>,
     /// What the server says instead of the truth.
     pub lie: Option<Change>,
+    /// Stored by somebody else as soon as a reading has another page to come.
+    pub meanwhile: Option<(Principal, Collection, Vec<Mutation>)>,
 }
 
 impl Storage {
@@ -176,8 +178,13 @@ impl StorageBackend for Shared {
         after: u64,
         limit: usize,
     ) -> Result<Page, Error> {
-        let storage = self.0.borrow();
+        let mut storage = self.0.borrow_mut();
         let mut page = storage.engine.pull(p, c, after, limit)?;
+        if page.has_more
+            && let Some((p, c, batch)) = storage.meanwhile.take()
+        {
+            storage.engine.push(&p, &c, &batch)?;
+        }
         if let Some(lie) = &storage.lie {
             page.events.iter_mut().for_each(lie);
         }
