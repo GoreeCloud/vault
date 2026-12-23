@@ -147,11 +147,11 @@ def main():
         gnome.plug_in_a_keyboard()
         vault = gnome.start("vault", program, WAYLAND_DISPLAY=sockets[0])
         gnome.wait(lambda: [VAULT, 0] in [[window[0], window[2]] for window in gnome.windows()], "Vault shows no Wayland window")
-        gnome.ask("Main.overview.hide(); 1")
-        gnome.each(VAULT, "w.move_frame(true, 40, 60);")
+        gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
         gnome.use(VAULT)
+        x, y, width, height = gnome.ask(f"{WINDOWS}.filter(w => w.title == '{VAULT}').map(w => w.get_frame_rect()).map(r => [r.x, r.y, r.width, r.height])[0]")
         # Inside the window, without its frame and what the other one hides.
-        box = (60, 120, 1200, 800)
+        box = (x + 20, y + 80, min(x + width - 20, 1270), min(y + height - 20, 810))
         before = gnome.picture("gnome-1-in-front")
         gnome.type("made up words here")
         typed = gnome.picture("gnome-2-typed")
@@ -170,7 +170,7 @@ def main():
         back = gnome.picture("gnome-4-back")
         assert cover(back, box) < 0.7, "the cover stays"
         # The line under the field counts what was typed. The field itself blinks.
-        counted = (700, 610, 1240, 645)
+        counted = (x + 655, y + 550, x + 1180, y + 584)
         assert back.crop(counted).tobytes() == typed.crop(counted).tobytes(), "the page is not as it was"
         assert back.crop(counted).tobytes() != before.crop(counted).tobytes(), "the counting line was not looked at"
 
@@ -178,7 +178,7 @@ def main():
         gnome.ask("Main.overview.show(); 1")
         time.sleep(2)
         overview = gnome.picture("gnome-5-overview")
-        white = [count for count, color in overview.crop((180, 260, 960, 900)).getcolors(1 << 24) if color == (0xF3, 0xF5, 0xFB)]
+        white = [count for count, color in overview.getcolors(1 << 24) if color == (0xF3, 0xF5, 0xFB)]
         assert not white or white[0] < 500, "the overview shows the page"
         gnome.ask("Main.overview.hide(); 1")
         time.sleep(1)
