@@ -2,8 +2,8 @@
 """Runs the real program in a pseudo-terminal. Usage: test_terminal.py <program>
 
 Checks what the scripted tests cannot: that typed passphrases stay invisible,
-that recovery keys and the counter's warning are visible, and that the files on
-disk hold no secrets.
+that recovery keys and the counter's warning are visible, that two values can be
+chosen between by typing alone, and that the files on disk hold no secrets.
 """
 import os
 import pathlib
@@ -66,8 +66,24 @@ with tempfile.TemporaryDirectory() as scratch:
     assert "WARNING" not in shown
     for _ in range(6):
         shown += visit.answer("Number: ", "2")
+    # Two devices disagree about item 1, and the phone's value is chosen.
+    shown += visit.answer("Number: ", "10")
+    for answer in ("3", "5", "3"):
+        shown += visit.answer("Number: ", answer)
+        if answer == "3":
+            shown += visit.answer("to change: ", "1")
+    shown += visit.answer("Number: ", "6")
     shown += visit.answer("Number: ", "7")
-    shown += visit.answer("Number: ", "4") + visit.finish()
+    choice = visit.answer("(empty to decide later): ", "2")
+    assert "1  Change 1, made on the laptop" in choice and "2  Change 2, made on the phone" in choice
+    shown += choice
+    for answer in ("6", "8", "1", "7", "4"):
+        shown += visit.answer("Number: ", answer)
+    shown += visit.finish()
+    assert shown.count("  1  Change 2, made on the phone") == 1 and "Item 1 is now: Change 2" in shown
+    # Plain lines only: nothing moves the cursor, colors or erases, which a
+    # screen reader could miss.
+    assert not set(shown) - {"\r", "\n"} & {chr(code) for code in [*range(32), 127]}
     assert "Added item 7." in shown
     assert "WARNING: the counter can save only 4 more changes." in shown
     assert PASSPHRASE not in shown, "a passphrase was shown"
@@ -75,7 +91,7 @@ with tempfile.TemporaryDirectory() as scratch:
     files = [path for path in folder.rglob("*") if path.is_file()]
     assert {path.name for path in files} == {"TEST-ONLY.txt", "chamber.db", "counter.txt", "lock"}
     for path in files:
-        for secret in (PASSPHRASE, key, "Made-up item"):
+        for secret in (PASSPHRASE, key, "Made-up item", "made on the"):
             assert secret.encode() not in path.read_bytes(), path
         assert path.name in ("counter.txt", "lock") or path.stat().st_mode & 0o077 == 0, path
     assert folder.stat().st_mode & 0o077 == 0

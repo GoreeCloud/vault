@@ -124,7 +124,7 @@ fn a_whole_life_of_a_chamber() {
         "Removed item 1",
         "Refused, as it should be",
         "  2  Made-up item 2",
-        "Removed so far: 1",
+        "Numbers no longer in use: 1",
         "The chamber is locked",
     ];
     assert_in_order(&shown, &expected);
@@ -179,7 +179,11 @@ fn a_whole_life_of_a_chamber() {
     let (shown, _) = visit(&folder, &["1", SECOND, "1", "7", "4"]);
     assert_in_order(
         &shown,
-        &["  2  Made-up", "  3  Made-up", "Removed so far: 1"],
+        &[
+            "  2  Made-up",
+            "  3  Made-up",
+            "Numbers no longer in use: 1",
+        ],
     );
 }
 
@@ -375,7 +379,7 @@ fn item_text_cannot_control_the_terminal() {
         .unwrap();
     drop(live);
     let (shown, _) = visit(&scratch.folder(), &["1", FIRST, "1", "7", "4"]);
-    assert!(shown.contains("  -  \\u{1b}[2Jhidden\\nline"));
+    assert!(shown.contains("  x1  \\u{1b}[2Jhidden\\nline"));
     assert!(!shown.contains('\x1b'));
 }
 
@@ -446,4 +450,218 @@ fn the_counter_warns_and_then_stops_without_losing_anything() {
     assert_in_order(&shown, &["HAS REACHED", "12 more changes", &added]);
     let text = std::fs::read_to_string(folder.join("counter.txt")).unwrap();
     assert!(text.starts_with("changes 13 of 24\n"), "{text}");
+}
+
+const SAME: &str = "Both devices now have the same items.";
+const LAPTOP: &str = "Change 1, made on the laptop";
+const PHONE: &str = "Change 2, made on the phone";
+
+/// Unlock a chamber with one item, and change that item on both devices.
+fn disagreement(folder: &Path, then: &[&str]) -> String {
+    visit(folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let start = ["1", FIRST, "10", "3", "1", "5", "3", "1", "6"];
+    visit(folder, &[&start, then].concat()).0
+}
+
+#[test]
+fn a_person_sees_both_values_and_the_chosen_one_is_on_both_devices() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let answers = [
+        "1", "7", "3", "0", "two", "2", // choose on the phone
+        "1", "5", "1", "6", "1", "8", // the laptop follows
+        "1", "9", "7", "4",
+    ];
+    let shown = disagreement(&folder, &answers);
+    let expected = [
+        "You are using the laptop",
+        LAPTOP,
+        "You are using the phone",
+        PHONE,
+        SAME,
+        "1 item was changed on both",
+        "  1  2 values. Please choose one of:\n       Change 1",
+        "       Change 2",
+        "Item 1 has 2 values:\n  1  Change 1, made on the laptop\n  2  Change 2, made on the phone\n",
+        "Please type one of the numbers shown.",
+        "Please type one of the numbers shown.",
+        "Please type one of the numbers shown.",
+        "Item 1 is now: Change 2",
+        "The laptop still has every value until you exchange copies",
+        "  1  Change 2, made on the phone\n",
+        "You are using the laptop",
+        "  1  2 values", // not told yet
+        SAME,
+        "  1  Change 2, made on the phone\n",
+        "The phone is gone. The laptop keeps everything.",
+        "  1  Change 2, made on the phone\n",
+        "nothing to choose",
+    ];
+    assert_in_order(&shown, &expected);
+    assert_eq!(shown.matches("changed on both").count(), 1);
+    assert!(!folder.join("pretend-phone").exists());
+}
+
+/// Nobody has to decide at once, and nothing decides for them.
+#[test]
+fn an_undecided_item_stays_undecided_until_somebody_chooses() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let shown = disagreement(&folder, &["7", "", "3", "1", "6", "8", "7", "4"]);
+    let expected = [
+        "1 item was changed on both",
+        "All values are still there",
+        "choose one of them first",
+        SAME,
+        "1 item was changed on both",
+        "The laptop keeps everything",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains("Change 3"));
+    let answers = ["1", FIRST, "1", "9", "1", "1", "7", "4"];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "2 values",
+        "Item 1 has 2 values",
+        "is now: Change 1",
+        "  1  Change 1",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(
+        !shown.contains("exchange copies"),
+        "there is no other device"
+    );
+}
+
+#[test]
+fn different_choices_on_both_devices_are_asked_about_again() {
+    let scratch = Scratch::new();
+    let answers = [
+        "7", "1", "5", "7", "2", "6", "7", "1", "6", "5", "1", "8", "7", "4",
+    ];
+    let shown = disagreement(&scratch.folder(), &answers);
+    let expected = [
+        "is now: Change 1",
+        "is now: Change 2",
+        "1 item was changed on both",
+        "is now: Change 1",
+        SAME,
+        "  1  Change 1",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+/// New items on both, and one that is removed here and changed there.
+#[test]
+fn nothing_is_lost_when_the_devices_did_different_things() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let answers = [
+        "1", FIRST, "10", "2", "4", "1", "5", "2", "3", "1", "2", "6", "1", // together
+        "4", "x1", "4", "1", "6", "1", "8", "7", "4",
+    ];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "Added item 2 on the laptop",
+        "Removed item 1",
+        "Added item phone-1 on the phone",
+        "Item 1 is now: Change 1, made on the phone",
+        "Added item phone-2",
+        SAME,
+        "  2  Made-up item 2\n  phone-1  Made-up item phone-1\n  phone-2  Made-up item phone-2\n  x1  Change 1",
+        "An item marked x has no number",
+        "Numbers no longer in use: 1.",
+        "Removed item x1",
+        "There is no such item",
+        SAME,
+        "  2  Made-up item 2\n  phone-1  Made-up item phone-1\n  phone-2",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+#[test]
+fn leaving_the_phone_with_unsent_changes_takes_a_clear_yes() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let answers = [
+        "1", FIRST, "10", "5", "3", "1", "8", "", "8", "yes", "1", "10", "8", "7", "4",
+    ];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "will be lost unless you exchange",
+        "You are using the phone",
+        "will be lost unless you exchange",
+        "with those changes",
+        "  1  Made-up item 1",
+        "The laptop keeps everything",
+    ];
+    assert_in_order(&shown, &expected);
+    // The input ends in the middle. The phone is cleaned up all the same.
+    let (shown, _) = visit(&folder, &["1", FIRST, "10", "5"]);
+    assert_in_order(&shown, &["You are using the phone", "Goodbye"]);
+    assert!(!folder.join("pretend-phone").exists());
+}
+
+/// The laptop cannot take the copy in, says so, and can after more changes are
+/// allowed. The phone's change waits.
+#[test]
+fn a_worn_counter_costs_no_change_from_the_phone() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "4"]);
+    let mut answers = vec!["1", FIRST];
+    answers.extend(vec!["2"; (LIMIT - 1) as usize]);
+    answers.extend([
+        "10", "5", "3", "1", "6", "1", "9", "6", "5", "1", "8", "7", "4",
+    ]);
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "HAS REACHED ITS LIMIT",
+        "is now: Change 1, made on the phone",
+        "Not saved: the counter has reached its limit",
+        "  1  Change 1, made on the phone",
+        "12 more changes",
+        SAME,
+        "You are using the laptop",
+        "  1  Change 1, made on the phone",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+/// After a loss a person must see which value a thief may know.
+#[test]
+fn a_value_that_a_lost_device_may_have_is_marked_when_choosing() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    disagreement(&folder, &["8", "7", "4"]);
+    let secret = Passphrase::new(FIRST).unwrap();
+    let mut live = LiveChamber::open(
+        &folder.join("chamber.db"),
+        &Unlock::Passphrase(&secret),
+        FileCounter::at(&folder.join("counter.txt")),
+        ChamberId::new(1).unwrap(),
+    )
+    .map_err(|error| format!("{error:?}"))
+    .unwrap();
+    let proposal = live
+        .propose(&Passphrase::new(SECOND).unwrap(), true)
+        .unwrap();
+    let key = proposal.confirm(&proposal.recovery_text()).unwrap();
+    live.report_loss(key, None).unwrap();
+    drop(live);
+    let (shown, _) = visit(&folder, &["1", SECOND, "9", "1", "1", "7", "4"]);
+    let note = "(a lost device may have this one)";
+    let expected = [
+        "  1  Change 1",
+        note,
+        "  2  Change 2",
+        note,
+        "is now",
+        note,
+        "  1  Change 1",
+        note,
+    ];
+    assert_in_order(&shown, &expected);
 }

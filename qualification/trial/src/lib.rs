@@ -9,17 +9,19 @@
 
 pub mod counter;
 pub mod folder;
+mod items;
+mod two;
 
 use counter::{FileCounter, LIMIT};
 use folder::{Folder, copy_new};
-use goreecloud_vault_catalog::{ChamberId, RecordKind};
+use goreecloud_vault_catalog::ChamberId;
 use goreecloud_vault_chamber::anchor::Wear;
-use goreecloud_vault_chamber::contents::{Contents, ItemId, Named};
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError, Refusal};
 use goreecloud_vault_chamber::store::{StoreError, restore_backup, review_backup};
 use goreecloud_vault_chamber::unlock::{
     ChamberKey, MIN_PASSPHRASE_CHARS, Passphrase, PassphraseError, Proposal, RecoveryKey, Unlock,
 };
+use items::Device;
 use std::path::Path;
 use zeroize::Zeroizing;
 
@@ -68,7 +70,9 @@ The chamber is unlocked.
   5  Make a backup
   6  Try to use an old copy (should be refused)
   7  Lock
-  8  Let the counter make more changes";
+  8  Let the counter make more changes
+  9  Choose between two values
+  10  Try two devices";
 
 fn chamber() -> ChamberId {
     ChamberId::new(1).expect("not zero")
@@ -122,21 +126,16 @@ fn locked(console: &mut dyn Console, path: &Path) -> Result<(), End> {
 fn unlocked(console: &mut dyn Console, folder: &Folder, mut live: Live) -> Result<(), End> {
     let mut told = None;
     loop {
-        if let Some(wear) = live.wear().filter(|wear| wear.warn)
-            && told != Some(wear.left)
-        {
-            console.say(&warning(wear));
-            told = Some(wear.left);
-        }
+        warn(console, &live, &mut told);
         let outcome = match choose(console, UNLOCKED)? {
             1 => {
-                show(console, live.contents());
+                items::show(console, live.contents());
                 Ok(())
             }
-            2 => add(&mut live).map(|id| {
-                console.say(&format!("Added item {id}."));
+            2 => items::add(&mut live, Device::Laptop).map(|label| {
+                console.say(&format!("Added item {label}."));
             }),
-            3 => remove(console, &mut live)?,
+            3 => items::remove(console, &mut live)?,
             // Asked first: nobody should write down a recovery key in vain.
             4 if live.wear().is_some_and(|wear| wear.left == 0) => {
                 console.say(
@@ -177,24 +176,42 @@ fn unlocked(console: &mut dyn Console, folder: &Folder, mut live: Live) -> Resul
                 Ok(())
             }
             7 => return Ok(()),
-            8 => {
-                let raised = FileCounter::at(&folder.counter()).raise();
-                raised
-                    .map(|()| {
-                        console.say(&format!("The counter can make {LIMIT} more changes."));
-                    })
-                    .map_err(|_| LiveError::Store(StoreError::AnchorUnavailable))
-            }
+            8 => raise(console, folder),
+            9 => items::settle(console, &mut live)?.map(drop),
+            10 => two::run(console, folder, &mut live)?,
             _ => Ok(()),
         };
         if let Err(error) = outcome {
             console.say(explain(error));
-            let unclear = [StoreError::Interrupted, StoreError::Moved].map(LiveError::Store);
-            if unclear.contains(&error) {
+            if is_unclear(error) {
                 return Ok(());
             }
         }
     }
+}
+
+/// After this the chamber must be opened again to see what was saved.
+fn is_unclear(error: LiveError) -> bool {
+    [StoreError::Interrupted, StoreError::Moved]
+        .map(LiveError::Store)
+        .contains(&error)
+}
+
+/// Say it once for each number of changes left.
+fn warn(console: &mut dyn Console, live: &Live, told: &mut Option<u64>) {
+    if let Some(wear) = live.wear().filter(|wear| wear.warn)
+        && *told != Some(wear.left)
+    {
+        console.say(&warning(wear));
+        *told = Some(wear.left);
+    }
+}
+
+fn raise(console: &mut dyn Console, folder: &Folder) -> Result<(), LiveError> {
+    let raised = FileCounter::at(&folder.counter()).raise();
+    raised.map_err(|_| LiveError::Store(StoreError::AnchorUnavailable))?;
+    console.say(&format!("The counter can make {LIMIT} more changes."));
+    Ok(())
 }
 
 /// What a person needs to know before the counter stops, and once it has.
@@ -324,68 +341,6 @@ fn ask_recovery(console: &mut dyn Console, prompt: &str) -> Result<Option<Recove
     }
 }
 
-/// Items by the number in their name. One without a name comes last.
-fn numbered(contents: &Contents) -> Vec<(Option<usize>, ItemId)> {
-    let number = |item: ItemId| {
-        let mut names = contents.names();
-        let (name, _) = names.find(|(_, now)| *now == Named::Item(item))?;
-        name.strip_prefix(NAME)?.parse().ok()
-    };
-    let mut found: Vec<_> = contents.items().map(|item| (number(item), item)).collect();
-    found.sort_by_key(|(number, _)| number.unwrap_or(usize::MAX));
-    found
-}
-
-const NAME: &str = "vault://trial/item-";
-
-fn show(console: &mut dyn Console, contents: &Contents) {
-    let items = numbered(contents);
-    if items.is_empty() {
-        console.say("There are no items.");
-    }
-    for (number, item) in items {
-        let number = number.map_or("-".into(), |number| number.to_string());
-        for value in contents.values(item) {
-            // Escaped: a file from elsewhere must not control the terminal.
-            let text = String::from_utf8_lossy(&value.payload);
-            console.say(&format!("  {number}  {}", text.escape_debug()));
-        }
-    }
-    let names = contents.names();
-    let retired = names.filter(|(_, now)| *now == Named::Retired).count();
-    if retired > 0 {
-        console.say(&format!(
-            "Removed so far: {retired}. Their numbers are never used again."
-        ));
-    }
-}
-
-fn add(live: &mut Live) -> Result<usize, LiveError> {
-    live.change(|draft| {
-        let number = draft.contents().names().len() + 1;
-        let text = format!("Made-up item {number}").into_bytes();
-        let item = draft.add_record(RecordKind::SecureNote, text.into())?;
-        draft.add_reference(&format!("{NAME}{number}"), item)?;
-        Ok(number)
-    })
-}
-
-fn remove(console: &mut dyn Console, live: &mut Live) -> Result<Result<(), LiveError>, End> {
-    show(console, live.contents());
-    let typed = console
-        .ask("Number of the item to remove: ")
-        .ok_or(End::Quit)?;
-    let wanted: Option<usize> = typed.trim().parse().ok();
-    let items = numbered(live.contents());
-    let found = items.iter().find(|(n, _)| n.is_some() && *n == wanted);
-    let Some(&(Some(number), item)) = found else {
-        console.say("There is no such item. Nothing was changed.");
-        return Ok(Ok(()));
-    };
-    let done = live.change(|draft| draft.retire_record(item));
-    Ok(done.map(|()| console.say(&format!("Removed item {number}."))))
-}
-
 fn backup(console: &mut dyn Console, folder: &Folder, key: &ChamberKey) {
     let number = folder.backups().len() as u32 + 1;
     let path = folder.backup(number);
@@ -478,7 +433,7 @@ fn restore(console: &mut dyn Console, folder: &Folder) -> Result<(), End> {
         Ok(found) => {
             let (mark, contents) = &found[0];
             console.say(&format!("Backup {number} holds save {}:", mark.generation));
-            show(console, contents);
+            items::show(console, contents);
             *mark
         }
         Err(error) => {
