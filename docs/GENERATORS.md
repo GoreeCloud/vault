@@ -1,5 +1,11 @@
 # Vault Generators — product requirements
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Status: four families implemented in a standalone synthetic qualification component; production runtime, native integration, key provisioning and secret storage remain unimplemented.
 
 ## Generator families

@@ -1,5 +1,11 @@
 # When the counter is lost
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Status: December 23, 2026. The code is in `core/chamber`, and the [trial program](../qualification/trial/README.md) plays it through with made-up data and a counter in an ordinary file. No app uses it, and it was not tried with a real TPM. The same way out was tested with [Keyring's counter service](../qualification/keyring-counter/README.md) and a simulated TPM that had been cleared.
 
 ## The problem

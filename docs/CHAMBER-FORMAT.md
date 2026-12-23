@@ -1,5 +1,11 @@
 # Sealed chamber format and counter contract
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Status: file version 2, sealed value version 4 and counter contract version 2, candidates, implemented in `core/chamber` for synthetic data. It carries no compatibility promise until it is admitted for real credentials. Decision and test evidence: [storage qualification](STORAGE-QUALIFICATION.md).
 
 One chamber is one authenticated value, replaced as a whole. A trusted counter outside the file says which save is current. Copies from other devices use the same sealed value; [one chamber on several devices](SHARED-CHAMBERS.md) explains the rules for them.

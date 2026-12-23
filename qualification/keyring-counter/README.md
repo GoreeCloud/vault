@@ -1,5 +1,11 @@
 # Vault's counter in Keyring's service
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Connects a Vault chamber to [Keyring's counter service](https://github.com/GoreeCloud/keyring/blob/main/qualification/tpm-service/README.md), which keeps the counter in a TPM and out of reach of the person's own programs. **Test only, for made-up data.** No app uses it, it is not installed anywhere, and it has only been used with a simulated TPM.
 
 ## What it does

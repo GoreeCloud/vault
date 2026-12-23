@@ -1,5 +1,11 @@
 # Adding a device
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Status: proposal, December 23, 2026. The code for it is in `core/chamber`, and the [trial program](../qualification/trial/README.md) plays it through with a pretend phone and made-up data. No app uses it, and nothing is sent over a network yet.
 
 ## The problem

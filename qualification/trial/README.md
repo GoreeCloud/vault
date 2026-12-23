@@ -1,5 +1,11 @@
 # Vault trial
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 A small terminal program for trying a Vault chamber by hand. **Test only.** It is not a password manager.
 
 - Use a made-up passphrase, not one you use elsewhere.

@@ -1,11 +1,35 @@
 # GoreeCloud Vault
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 **Your credentials. Your devices. Your control.**
 
 GoreeCloud Vault is a local-first credential management product for passwords, passkeys, multifactor authentication, SSH keys, API credentials, other digital secrets and protected personal records. Its source combines selected upstream backend components and original product design.
 
-Current state: development candidate only. This branch contains the tested TOTP engine subset and original in-memory credential metadata catalog, with bounded record and chamber lifecycle, same-chamber relationships, structural validation and chamber-local summaries across 24 metadata kinds. The [generator suite](docs/GENERATORS.md) includes a synthetic-only Python qualification component for passwords, PINs, random secrets and pinned-wordlist passphrases; production integration remains planned. [Credential references and policy review](docs/CREDENTIAL-BROKER.md) now have an offline metadata-only candidate including alias lifetime review, typed reconstruction and relative continuity checks; live credential brokerage remains planned. It is not a usable credential manager or production security product. No credential contents, encrypted storage, passkey provider, autofill, account integration, network service or release is provided. Do not use real credentials.
+**In development. Do not store real passwords in it.** There is no app, release or deployment. What exists are tested components for made-up data:
 
-See [features](docs/FEATURES.md), [roadmap](docs/ROADMAP.md), [objectives](docs/OBJECTIVES.md), [imports](IMPORTS.md), [architecture](ARCHITECTURE.md) and [security](SECURITY.md).
+- a vault file that opens with a passphrase or a recovery key, refuses older copies of itself and can be shared by several devices;
+- proposals for carrying it between devices and for a counter kept by a TPM, tested in simulation;
+- a catalog of 24 kinds of credentials, an imported library for one-time codes and a reference for generating passwords.
 
-License: original GoreeCloud material is designated GPL-3.0-only, subject to repository admission; retained TOTP-rs material remains MIT. Third-party notice files retain their original terms. No third-party material is relicensed.
+[A small terminal program](qualification/trial/README.md) lets you try a vault by hand. It writes its own sample items.
+
+## Documents
+
+| Document | What it says |
+| --- | --- |
+| [Implemented features](docs/IMPLEMENTED%20FEATURES.md) | What works, how it was tested, and its limits |
+| [Planned features](docs/PLANNED%20FEATURES.md) | What is missing, and when it counts as done |
+| [Roadmap](docs/ROADMAP.md) | The stages, and what comes next |
+| [Changelogs](docs/CHANGELOGS.md) | What changed, by day |
+| [Integrations](docs/INTEGRATIONS.md) | Other GoreeCloud products and libraries |
+| [Competitive objectives](docs/COMPETITIVE-OBJECTIVES.md) | What Vault wants to be measured against |
+| [Architecture](ARCHITECTURE.md), [security](SECURITY.md), [imports](IMPORTS.md) | How it is built, what it protects from, and where imported code comes from |
+
+## License
+
+Original GoreeCloud material is designated GPL-3.0-only, subject to repository admission; retained TOTP-rs material remains MIT. Third-party notice files retain their original terms. No third-party material is relicensed.

@@ -1,10 +1,26 @@
 # Roadmap
 
-1. Review and admit the minimized MFA engine, license notices, source and lockfile; verify the exact reviewed tree and protected checks.
-2. Select a maintained, minimal passkey graph; qualify protocol and negative tests.
-3. Select reviewed stable cryptographic libraries, implement a threat model, encrypted local storage and independent chambers with recovery tests.
-4. Implement typed encrypted credential payloads (including SSH/API credentials), the [generator suite](GENERATORS.md), scoped credential API and native/browser workflows using synthetic data. Use the standalone four-family qualification component to test the interface; admit existing qualified generator components only after rights, security and exact dependency review. Distinguish local generation from provider issuance. Qualify the [credential broker architecture](CREDENTIAL-BROKER.md), beginning with reference syntax and offline policy review, then independently reviewed identity, encrypted storage, and narrowly scoped use-only operations before any credential delivery.
-5. Verify all six applicable ecosystem platform contracts, privacy and independent self-hosting.
-6. Qualify accessibility, security, recovery, reproducible release artifacts and supported platforms before release or deployment.
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
 
-No delivery dates, release status or live integrations are asserted.
+No dates are promised. A stage is done only when its gate is met with evidence.
+
+| Stage | Work | Gate | State |
+| --- | --- | --- | --- |
+| 1 | One-time code engine | Exact source, notices and lockfile reviewed; protected checks pass | Imported and tested; not admitted for distribution |
+| 2 | Passkey library | A small, maintained selection; protocol and refusal tests pass | Not in this repository |
+| 3 | Threat model, encrypted local storage, separate chambers, recovery | Recovery, refusals, a counter for real use and protected keys are tested | Encryption, passphrase, recovery key, sharing and restore are tested with made-up data. A counter works in a simulated TPM. Protected keys and authorization are missing |
+| 4 | Records of each kind, [generators](GENERATORS.md), [credential broker](CREDENTIAL-BROKER.md), local interface, apps and browser | Made-up data first; local generation kept apart from what a provider issues; identity, storage and use-only operations reviewed before anything is delivered | Models and a generator reference only. There is no app |
+| 5 | The six GoreeCloud platforms, privacy, your own installation | Every contract verified | Proposals for Open Sync and Keyring are tested. See [integrations](INTEGRATIONS.md) |
+| 6 | Accessibility, security, recovery, repeatable builds, supported platforms | All verified before any release or deployment | Not started |
+
+## Next
+
+1. An icon of its own, approved by the owner. A first app needs it.
+2. Where an app finds the counter service, and which user that runs as. This has to come from the set-up of the computer.
+3. Protected keys and authorization, before any real credential.
+4. A counter for phones and other devices without a TPM.
+5. Trying the trial program with a screen reader.
