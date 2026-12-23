@@ -12,6 +12,7 @@ pub mod counter;
 pub mod folder;
 mod items;
 mod lost;
+mod restore;
 mod seen;
 mod two;
 
@@ -20,7 +21,7 @@ use folder::{Folder, copy_new};
 use goreecloud_vault_catalog::ChamberId;
 use goreecloud_vault_chamber::anchor::Wear;
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError, Refusal};
-use goreecloud_vault_chamber::store::{StoreError, restore_backup, review_backup};
+use goreecloud_vault_chamber::store::{StoreError, review_backup};
 use goreecloud_vault_chamber::unlock::{
     ChamberKey, MIN_PASSPHRASE_CHARS, Passphrase, PassphraseError, Proposal, RecoveryKey, Unlock,
 };
@@ -62,8 +63,9 @@ const LOCKED: &str = "
 The chamber is locked.
   1  Unlock with the passphrase
   2  Unlock with the recovery key
-  3  Restore a backup into a new folder
-  4  Quit";
+  3  Restore the chamber from a copy
+  4  Quit
+  5  Lose the counter, to see what happens then";
 
 const UNLOCKED: &str = "
 The chamber is unlocked.
@@ -118,10 +120,14 @@ fn locked(console: &mut dyn Console, path: &Path) -> Result<(), End> {
                 open(&folder, &Unlock::Recovery(&typed), &time)
             }
             3 => {
-                restore(console, &folder)?;
+                restore::run(console, &folder, &time)?;
                 continue;
             }
             4 => return Ok(()),
+            5 => {
+                restore::lose_counter(console, &folder)?;
+                continue;
+            }
             _ => continue,
         };
         match opened {
@@ -408,7 +414,7 @@ fn try_old_copy(folder: &Folder, key: &ChamberKey) -> String {
     answer
 }
 
-/// What a person typed to open a backup.
+/// What a person typed to open a copy.
 enum Secret {
     Passphrase(Passphrase),
     Recovery(RecoveryKey),
@@ -437,59 +443,6 @@ fn ask_secret(console: &mut dyn Console) -> Result<Option<Secret>, End> {
     }
 }
 
-fn restore(console: &mut dyn Console, folder: &Folder) -> Result<(), End> {
-    let backups = folder.backups();
-    let Some(last) = backups.last() else {
-        console.say("There are no backups yet.");
-        return Ok(());
-    };
-    let typed = console
-        .ask(&format!("Which backup, 1 to {last}: "))
-        .ok_or(End::Quit)?;
-    let Some(number) = typed.trim().parse().ok().filter(|n| backups.contains(n)) else {
-        console.say("There is no such backup.");
-        return Ok(());
-    };
-    console.say("Use the passphrase or recovery key from when the backup was made.");
-    let Some(secret) = ask_secret(console)? else {
-        return Ok(());
-    };
-    let unlock = secret.unlock();
-    let path = folder.backup(number);
-    let accepted = match review_backup(&path, &unlock, chamber()) {
-        Ok(found) => {
-            let (mark, contents) = &found[0];
-            console.say(&format!("Backup {number} holds save {}:", mark.generation));
-            items::show(console, contents);
-            *mark
-        }
-        Err(error) => {
-            console.say(explain(LiveError::Store(error)));
-            return Ok(());
-        }
-    };
-    let beside = folder.beside();
-    console.say(&format!(
-        "It will go into a new folder, {}.",
-        beside.display()
-    ));
-    let sure = console.ask("Type yes to restore it: ").ok_or(End::Quit)?;
-    if sure.trim() != "yes" {
-        console.say("Stopped. Nothing was changed.");
-        return Ok(());
-    }
-    let new = Folder::create(&beside)?;
-    let counter = FileCounter::at(&new.counter());
-    match restore_backup(&path, &new.chamber(), &unlock, counter, chamber(), accepted) {
-        Ok(_) => console.say(&format!(
-            "Restored. To use it: vault-trial \"{}\"\nThis chamber was not changed.",
-            beside.display()
-        )),
-        Err(error) => console.say(explain(LiveError::Store(error))),
-    }
-    Ok(())
-}
-
 /// What an answer means, in plain words.
 fn explain(error: LiveError) -> &'static str {
     match error {
@@ -498,7 +451,12 @@ fn explain(error: LiveError) -> &'static str {
                 "That did not open it. The passphrase or key is wrong, or the file is damaged."
             }
             StoreError::Stale => "Refused: this is an old copy. The counter knows a newer save.",
-            StoreError::Unanchored => "Refused: the counter does not know this chamber.",
+            StoreError::Unanchored => {
+                "Refused: the counter does not know this chamber. Nothing can say whether this\n\
+                 file is the newest. If the counter was lost, choose 3 to restore the chamber\n\
+                 from a copy. If you did not expect this, first find out what happened to this\n\
+                 computer."
+            }
             StoreError::AnchorUnavailable => "The counter file is missing or damaged.",
             StoreError::Busy => "The chamber is open in another program.",
             StoreError::Moved => {

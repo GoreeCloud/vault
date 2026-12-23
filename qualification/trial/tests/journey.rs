@@ -171,12 +171,15 @@ fn a_whole_life_of_a_chamber() {
 
     // The backup opens with the passphrase of its time, in a new folder.
     let answers = [
-        "3", "1", "p", SECOND, "3", "1", "p", FIRST, "no", "3", "1", "r", &old_key, "yes", "4",
+        "3", "p", SECOND, "t", "p", FIRST, "1", "no", "", "3", "r", &old_key, "1", "yes", "4",
     ];
     let (shown, _) = visit(&folder, &answers);
     let expected = [
-        WRONG,
+        "Backup 1 did not open with that.",
+        "  1  Backup 1: 2 items, last saved less than an hour ago",
+        "OLD: ",
         "holds save 3",
+        "Not restored.",
         "Stopped",
         "holds save 3",
         "Restored.",
@@ -443,7 +446,7 @@ fn the_counter_warns_and_then_stops_without_losing_anything() {
     assert_eq!(loud.matches("HAS REACHED").count(), 1, "said once a visit");
 
     // The next visit says so at once. A backup still leads to a working chamber.
-    let answers = ["1", FIRST, "7", "3", "1", "p", FIRST, "yes", "4"];
+    let answers = ["1", FIRST, "7", "3", "p", FIRST, "1", "yes", "4"];
     let (shown, _) = visit(&folder, &answers);
     assert_in_order(
         &shown,
@@ -1165,4 +1168,313 @@ fn stopping_in_the_middle_leaves_no_phone_behind() {
     let (shown, _) = visit(&folder, &["1", FIRST, "13", "1", "@1", "yes", FIRST, "5"]);
     assert_in_order(&shown, &["You are using the phone", "Goodbye"]);
     assert!(!folder.join("pretend-phone").exists());
+}
+
+/// Everything in a folder except its lock.
+fn files(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut found = Vec::new();
+    for folder in [folder.to_owned(), folder.join("backups")] {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_file() && !path.ends_with("lock") {
+                found.push((path.clone(), std::fs::read(path).unwrap()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+const OWN: &str = "This chamber's own file";
+
+/// A backup with one item, then a second item, then the counter is lost.
+fn without_counter(folder: &Path) {
+    visit(folder, &[FIRST, FIRST, "#1", "4"]);
+    let answers = [
+        "1", FIRST, "2", "5", "2", "7", "5", "no", "1", FIRST, "7", "5", "yes", "1", FIRST, "4",
+    ];
+    let (shown, _) = visit(folder, &answers);
+    let expected = [
+        "as if the security chip",
+        "Stopped. Nothing was changed.",
+        "The chamber is unlocked.",
+        "The counter is lost",
+        "Refused: the counter does not know this chamber.",
+        "choose 3 to restore the chamber",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+#[test]
+fn after_a_lost_counter_a_person_compares_the_copies_and_picks_one() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    without_counter(&folder);
+    let before = files(&folder);
+    let answers = ["3", "p", FIRST, "3", "0", "one", "2", "", "1", "yes", "4"];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "nothing can say for you which copy is",
+        "exchange copies with it",
+        &format!("  1  {OWN}: 2 items, last saved less than an hour ago, 20"),
+        "No copy here has changes that this one lacks.",
+        "  2  Backup 1: 1 item, last saved less than an hour ago, 20",
+        "OLDER than number 1, which has all of its changes and more.",
+        "There is no such copy.",
+        "There is no such copy.",
+        "There is no such copy.",
+        "Backup 1 holds save 2:",
+        "  1  Made-up item 1",
+        "  laptop, last saved less than an hour ago, 20",
+        "OLDER than number 1",
+        "Look for something that you changed recently.",
+        "The copy stays as it is.",
+        "Not restored. You can look at another copy.",
+        &format!("{OWN} holds save 3:"),
+        "  2  Made-up item 2",
+        "Restored. To use it: vault-trial",
+        "Goodbye.",
+    ];
+    assert_in_order(&shown, &expected);
+    for absent in ["NEWEST", "OLD:", "DIFFERENT", "BEFORE", "Not every file"] {
+        assert!(!shown.contains(absent), "{absent}");
+    }
+    assert!(files(&folder) == before, "nothing here was changed");
+
+    // The new chamber works, and the list has this computer once.
+    let restored = scratch.0.join("trial-restored-1");
+    let (shown, _) = visit(&restored, &["1", FIRST, "1", "12", "2", "7", "4"]);
+    let expected = [
+        "  2  Made-up item 2",
+        "  1  laptop (this device), last saved less than an hour ago",
+        "No other device shares this chamber.",
+        "Added item 3.",
+    ];
+    assert_in_order(&shown, &expected);
+    let counter = std::fs::read_to_string(restored.join("counter.txt")).unwrap();
+    assert!(counter.starts_with("changes 3 of 12\n"), "{counter}");
+}
+
+/// Somebody put an earlier file back. The counter notices, and says which
+/// backup is the newest. Without it, only the comparison is left.
+#[test]
+fn an_old_file_in_the_chambers_place_does_not_pass_for_the_newest() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let old = std::fs::read(folder.join("chamber.db")).unwrap();
+    visit(&folder, &["1", FIRST, "2", "5", "7", "4"]);
+    // As long as the chamber can be used, only the backups are offered.
+    let (shown, _) = visit(&folder, &["3", "p", FIRST, "", "4"]);
+    assert_in_order(&shown, &["  1  Backup 1: 2 items", "NEWEST: the counter"]);
+    assert!(!shown.contains(OWN) && !shown.contains("nothing can say"));
+
+    std::fs::write(folder.join("chamber.db"), old).unwrap();
+    let (shown, _) = visit(&folder, &["1", FIRST, "3", "p", FIRST, "1", "", "", "4"]);
+    let expected = [
+        "Refused: this is an old copy.",
+        &format!("  1  {OWN}: 1 item,"),
+        "OLD: the counter knows 1 later save.",
+        "OLDER than number 2",
+        "  2  Backup 1: 2 items",
+        "NEWEST: the counter names exactly this save.",
+        "holds save 2:",
+        "Stopped.",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains("nothing can say") && !shown.contains("Look for something"));
+
+    let answers = ["5", "yes", "3", "p", FIRST, "2", "yes", "4"];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "nothing can say",
+        "OLDER than number 2",
+        "No copy here has changes that this one lacks.",
+        "Restored.",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains("NEWEST"));
+    let restored = scratch.0.join("trial-restored-1");
+    let (shown, _) = visit(&restored, &["1", FIRST, "1", "7", "4"]);
+    assert_in_order(&shown, &["  2  Made-up item 2"]);
+}
+
+#[test]
+fn copies_under_two_passphrases_are_compared_too() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "4"]);
+    let answers = [
+        "1", FIRST, "2", "5", "4", SECOND, SECOND, "#1", "5", "7", "5", "yes", "4",
+    ];
+    visit(&folder, &answers);
+    let answers = ["3", "p", SECOND, "t", "x", "t", "p", FIRST, "3", "yes", "4"];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "Backup 1 did not open with that.",
+        &format!("  1  {OWN}: 1 item"),
+        "  2  Backup 2: 1 item",
+        "The same changes as number 1.",
+        "Not every file opened",
+        "Please type p or r.",
+        "These copies open:",
+        "  2  Backup 2: 1 item",
+        "  3  Backup 1: 1 item",
+        "BEFORE THE NEW PASSPHRASE: only the earlier one opens it.",
+        "OLDER than number 1",
+        "Backup 1 holds save 2:",
+        "BEFORE THE NEW PASSPHRASE",
+        "Restored.",
+    ];
+    assert_in_order(&shown, &expected);
+    assert_eq!(shown.matches("Not every file").count(), 1);
+    assert_eq!(shown.matches("did not open").count(), 1);
+    let restored = scratch.0.join("trial-restored-1");
+    let (shown, _) = visit(&restored, &["1", SECOND, "1", FIRST, "7", "4"]);
+    assert_in_order(&shown, &[WRONG, "The chamber is unlocked."]);
+}
+
+#[test]
+fn a_copy_from_before_a_loss_comes_with_a_warning() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "4"]);
+    let answers = [
+        "1", FIRST, "2", "5", "10", "10", "", SECOND, SECOND, "#1", "8", "7", // reported
+        "5", "yes", "3", "p", FIRST, "t", "p", SECOND, "2", "", "", "4",
+    ];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        &format!("{OWN} did not open with that."),
+        "  1  Backup 1: 1 item",
+        "Not every file opened, and one of the others may be newer.",
+        &format!("  1  {OWN}: 1 item"),
+        "  2  Backup 1: 1 item",
+        "BEFORE THE LOSS: made before you reported a lost device.",
+        "Report the loss again if you use it.",
+        "Backup 1 holds save 2:",
+        "BEFORE THE LOSS",
+        "Stopped.",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains("BEFORE THE NEW PASSPHRASE"));
+}
+
+/// Two copies that went apart, as after work on a restored chamber.
+#[test]
+fn copies_that_went_apart_are_told_from_older_ones() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    without_counter(&folder);
+    visit(&folder, &["3", "p", FIRST, "2", "yes", "4"]);
+    let restored = scratch.0.join("trial-restored-1");
+    visit(&restored, &["1", FIRST, "2", "5", "2", "5", "7", "4"]);
+    for (from, to) in [(1, 2), (2, 3)] {
+        let backup = |folder: &Path, n: u32| folder.join(format!("backups/backup-{n}.db"));
+        std::fs::copy(backup(&restored, from), backup(&folder, to)).unwrap();
+    }
+    let (shown, _) = visit(&folder, &["3", "p", FIRST, "", "4"]);
+    let expected = [
+        &format!("  1  {OWN}: 2 items"),
+        "DIFFERENT from number 2: each has changes that the other lacks.",
+        "  2  Backup 3: 3 items",
+        "DIFFERENT from number 1: each has changes that the other lacks.",
+        "  3  Backup 2: 2 items",
+        "OLDER than number 2, which has all",
+        "  4  Backup 1: 1 item",
+        "OLDER than number 1, which has all",
+    ];
+    assert_in_order(&shown, &expected);
+    assert_eq!(shown.matches("DIFFERENT").count(), 2);
+}
+
+#[test]
+fn stopping_or_damaged_files_never_harm_the_copies() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "3", "4"]);
+    let (shown, _) = visit(&folder, &["3", "4"]);
+    assert_in_order(&shown, &["There are no copies to restore from yet."]);
+    let answers = ["1", FIRST, "2", "5", "2", "7", "5", "yes", "4"];
+    visit(&folder, &answers);
+
+    let restored = scratch.0.join("trial-restored-1");
+    let before = files(&folder);
+    let answers = ["3", "p", FIRST, "1", "yes"];
+    for end in 1..answers.len() {
+        visit(&folder, &answers[..end]);
+        assert!(!restored.exists(), "after {end} answers");
+    }
+    for unsure in ["y", "no", "YES"] {
+        visit(&folder, &["3", "p", FIRST, "1", unsure, "", "4"]);
+        assert!(!restored.exists(), "after {unsure}");
+    }
+    assert!(files(&folder) == before);
+
+    // Damage in one file leaves the other usable. A missing one is not listed.
+    std::fs::write(folder.join("chamber.db"), "damaged").unwrap();
+    let (shown, _) = visit(&folder, &["3", "p", FIRST, "", "4"]);
+    let first = format!("{OWN} did not open");
+    assert_in_order(&shown, &[&first, "  1  Backup 1: 1 item"]);
+    std::fs::remove_file(folder.join("chamber.db")).unwrap();
+    let (shown, _) = visit(&folder, &["3", "p", FIRST, "1", "yes", "4"]);
+    assert_in_order(&shown, &["  1  Backup 1: 1 item", "Restored."]);
+    assert!(!shown.contains(OWN) && !shown.contains("did not open"));
+    assert!(
+        !shown.contains("No copy here"),
+        "there is nothing to compare"
+    );
+}
+
+#[test]
+fn copies_are_listed_once_and_days_that_passed_are_not_forgotten() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "4"]);
+    // Ten days pass, the laptop saves, and a backup is made.
+    let answers = ["1", FIRST, "10", "12", "2", "8", "5", "7", "5", "yes", "4"];
+    visit(&folder, &answers);
+    let answers = ["3", "p", FIRST, "t", "p", FIRST, "3", "", "4"];
+    let (shown, _) = visit(&folder, &answers);
+    let own = format!("  1  {OWN}: 1 item, last saved less than an hour ago");
+    let backup = "  2  Backup 1: 1 item, last saved less than an hour ago";
+    let expected = [&*own, backup, &own, backup, "There is no such copy."];
+    assert_in_order(&shown, &expected);
+}
+
+/// The chamber's own file is neither the oldest nor the newest of three.
+#[test]
+fn an_older_copy_names_the_newest_one_and_not_one_in_between() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "4"]);
+    visit(&folder, &["1", FIRST, "2", "5", "2", "7", "4"]);
+    let between = std::fs::read(folder.join("chamber.db")).unwrap();
+    visit(&folder, &["1", FIRST, "2", "5", "7", "5", "yes", "4"]);
+    std::fs::write(folder.join("chamber.db"), between).unwrap();
+    let (shown, _) = visit(&folder, &["3", "p", FIRST, "", "4"]);
+    let expected = [
+        &*format!("  1  {OWN}: 2 items"),
+        "OLDER than number 2",
+        "  2  Backup 2: 3 items",
+        "No copy here has changes",
+        "  3  Backup 1: 1 item",
+        "OLDER than number 2",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+/// While the counter knows a chamber, it can go on saving. So a second one that
+/// is restored beside it must not take it off the list of devices.
+#[test]
+fn a_chamber_that_can_still_be_used_stays_on_the_list_of_devices() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "4"]);
+    let answers = ["1", FIRST, "2", "5", "7", "3", "p", FIRST, "1", "yes", "4"];
+    visit(&folder, &answers);
+    let restored = scratch.0.join("trial-restored-1");
+    let (shown, _) = visit(&restored, &["1", FIRST, "2", "12", "", "7", "4"]);
+    let expected = ["  1  laptop (this device), last", "  2  laptop, last saved"];
+    assert_in_order(&shown, &expected);
 }

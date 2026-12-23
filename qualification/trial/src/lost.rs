@@ -93,8 +93,8 @@ fn backup(
             found = review_backup(&path, &secret.unlock(), chamber());
         }
         match found {
-            Ok(mut found) => {
-                let (_, contents) = found.remove(0);
+            Ok(found) => {
+                let contents = found[0].contents().clone();
                 console.say(&format!("Backup {number} holds:"));
                 items::show(console, &contents);
                 return Ok(Ok(Some(contents)));

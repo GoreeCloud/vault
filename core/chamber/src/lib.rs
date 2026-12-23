@@ -18,6 +18,7 @@ pub mod contents;
 mod device;
 pub mod envelope;
 pub mod live;
+pub mod review;
 pub mod roster;
 pub mod store;
 #[cfg(test)]

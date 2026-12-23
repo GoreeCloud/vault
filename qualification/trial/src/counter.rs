@@ -82,6 +82,16 @@ impl FileCounter {
         self.replace(&state).map_err(|_| AnchorError::Unavailable)
     }
 
+    /// Start again without knowing any store, as after a hardware counter was
+    /// cleared. No chamber opens by itself then.
+    pub fn lose(&mut self) -> io::Result<()> {
+        self.replace(&State {
+            changes: 0,
+            limit: LIMIT,
+            marks: BTreeMap::new(),
+        })
+    }
+
     fn load(&self) -> Result<State, AnchorError> {
         let text = std::fs::read_to_string(&self.0).map_err(|_| AnchorError::Unavailable)?;
         let mut lines = text.lines();

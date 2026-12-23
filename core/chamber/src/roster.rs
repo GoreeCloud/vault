@@ -15,6 +15,8 @@ use crate::unlock::KeyLabel;
 use std::collections::BTreeMap;
 
 pub const MAX_DEVICE_NAME: usize = 64;
+/// More than any device saves. See [`Roster::replace`].
+const LEAP: u64 = 1 << 32;
 
 /// A name that a person gave to a device. It has no characters that could
 /// change how the rest of a screen or a line looks.
@@ -73,6 +75,20 @@ pub struct Seen {
 pub(crate) struct Roster(pub BTreeMap<StoreId, Entry>);
 
 impl Roster {
+    /// The list for a person. `this` is the device that it is about, and `key`
+    /// the present key.
+    pub fn seen(&self, this: &StoreId, key: &KeyLabel) -> Vec<Seen> {
+        let listed = self.0.iter().filter(|(_, entry)| !entry.gone);
+        let seen = listed.map(|(store, entry)| Seen {
+            store: *store,
+            name: entry.name.clone(),
+            at: entry.at,
+            this: store == this,
+            has_key: entry.key == *key,
+        });
+        seen.collect()
+    }
+
     /// The later entry of each device. The order of combining never matters.
     pub fn combine(&self, other: &Self) -> Self {
         let mut next = self.clone();
@@ -129,6 +145,23 @@ impl Roster {
             }
             _ => false,
         }
+    }
+
+    /// Take off a store whose chamber was restored under a new label. Other
+    /// devices may know later saves of it than the restored copy does, and those
+    /// must not bring it back. If it is in use after all, it returns once it has
+    /// seen this and saves again.
+    pub fn replace(&mut self, store: StoreId, name: DeviceName, key: KeyLabel) {
+        let unheard = Entry {
+            count: 0,
+            gone: true,
+            at: 0,
+            key,
+            name,
+        };
+        let entry = self.0.entry(store).or_insert(unheard);
+        entry.gone = true;
+        entry.count = entry.count.saturating_add(LEAP);
     }
 }
 
@@ -209,6 +242,31 @@ mod tests {
         there.sign(phone, name("phone"), 11, key);
         for both in [here.combine(&there), there.combine(&here)] {
             assert_eq!(both, there);
+        }
+    }
+
+    #[test]
+    fn a_replaced_device_stays_away_until_it_learns_of_it_and_saves() {
+        let (old, key) = ([1; 16], [9; 16]);
+        let mut there = Roster::default();
+        there.sign(old, name("laptop"), 10, key);
+        let copy = there.clone();
+        for _ in 0..1_000 {
+            there.sign(old, name("laptop"), 20, key); // unknown to the copy
+        }
+        for start in [copy, Roster::default()] {
+            let mut here = start;
+            here.replace(old, name("laptop"), key);
+            assert!(here.seen(&old, &key).is_empty());
+            for both in [here.combine(&there), there.combine(&here)] {
+                assert_eq!(both, here);
+            }
+            // Its counter came back, and somebody uses it.
+            let mut back = there.combine(&here);
+            back.sign(old, name("laptop"), 30, key);
+            for both in [here.combine(&back), back.combine(&here)] {
+                assert_eq!(both.seen(&old, &key)[0].at, 30);
+            }
         }
     }
 

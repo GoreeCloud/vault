@@ -142,6 +142,7 @@ A save that existed only on the device that was put back is gone. Nothing can br
 - **A server that works with the thief** can hide the new key from a device. That device then keeps sending under the old key. So the owner must open every device after a loss. The list of devices shows which ones still have the old key.
 - The thief can also upload junk that makes devices ask about a passphrase change that never happened. Answering "nobody changed it" removes that junk from the server, but the device must be removed there as well, or it does the same again.
 - **Adding a device** has a [proposal](ADDING-DEVICES.md), which the trial program plays through. No app uses it.
+- **If a device's counter is lost**, a person picks a copy, and an exchange with another device brings back the rest. See [when the counter is lost](LOST-COUNTER.md).
 - The list of saves costs about 0.6 MB a year for five devices with 20 saves a day each. Shortening it safely is open.
 - Every copy is the whole chamber. That is simple, but large chambers would send a lot for a small change.
 - Different people sharing one chamber, with different permissions, is a separate question. Everyone who holds the key can change everything.
