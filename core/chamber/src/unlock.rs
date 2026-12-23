@@ -11,8 +11,8 @@
 //! with XChaCha20-Poly1305. The cost belongs to the format's suite number, so a
 //! file cannot ask for a weaker or an exhausting one.
 
+use crate::written;
 use argon2::{Algorithm, Argon2, Block, Params, Version};
-use blake2::{Blake2b512, Digest};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
 use std::collections::BTreeMap;
@@ -37,8 +37,8 @@ pub const LOCKS: usize = 2 * LOCK;
 pub const MIN_PASSPHRASE_CHARS: usize = 15;
 pub const MAX_PASSPHRASE_BYTES: usize = 1024;
 
-/// Letters and digits that are hard to confuse (Crockford's Base32).
-const SYMBOLS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/// What a written recovery key is checked with.
+const WRITTEN: &[u8; 8] = b"GCVRECOV";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UnlockError {
@@ -88,54 +88,13 @@ impl RecoveryKey {
         random().map(Self)
     }
 
-    /// Finds typing mistakes. It proves nothing about any chamber.
-    fn check(&self) -> [u8; 4] {
-        let hash = Blake2b512::new()
-            .chain_update(b"GCVRECOV")
-            .chain_update(*self.0)
-            .finalize();
-        [hash[0], hash[1], hash[2], hash[3]]
-    }
-
     pub fn to_text(&self) -> Zeroizing<String> {
-        let mut bits = Zeroizing::new([0; 20]);
-        bits[..16].copy_from_slice(&*self.0);
-        bits[16..].copy_from_slice(&self.check());
-        let mut out = Zeroizing::new(String::with_capacity(39));
-        for at in 0..32 {
-            if at > 0 && at % 4 == 0 {
-                out.push('-');
-            }
-            let value = (0..5).fold(0, |value, n| {
-                let bit = at * 5 + n;
-                value << 1 | (bits[bit / 8] >> (7 - bit % 8) & 1)
-            });
-            out.push(SYMBOLS[usize::from(value)].into());
-        }
-        out
+        written::write(WRITTEN, &self.0)
     }
 
-    /// Accepts small letters, spaces, any grouping, and O, I and L for 0 and 1.
     /// `None` means a typing mistake, not a wrong key.
     pub fn parse(text: &str) -> Option<Self> {
-        let mut bits = Zeroizing::new([0_u8; 20]);
-        let mut count = 0;
-        for symbol in text.chars().filter(|c| !matches!(c, '-' | ' ')) {
-            let symbol = match symbol.to_ascii_uppercase() {
-                'O' => '0',
-                'I' | 'L' => '1',
-                other => other,
-            };
-            let value = SYMBOLS.iter().position(|&s| char::from(s) == symbol)?;
-            for n in 0..5 {
-                let bit = count * 5 + n;
-                *bits.get_mut(bit / 8)? |= (value as u8 >> (4 - n) & 1) << (7 - bit % 8);
-            }
-            count += 1;
-        }
-        let mut key = Self(Zeroizing::new([0; 16]));
-        key.0.copy_from_slice(&bits[..16]);
-        (count == 32 && key.check() == bits[16..]).then_some(key)
+        written::read(WRITTEN, text).map(Self)
     }
 }
 
@@ -352,6 +311,8 @@ fn open_lock(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::arrival::DeviceCode;
+    use crate::written::SYMBOLS;
 
     fn recovery(bytes: [u8; 16]) -> RecoveryKey {
         RecoveryKey(Zeroizing::new(bytes))
@@ -390,6 +351,15 @@ mod tests {
         let zero = zero.into_iter().find(|text| text.ends_with('0')).unwrap();
         assert!(RecoveryKey::parse(&zero).is_some());
         assert!(RecoveryKey::parse(&zero[..38]).is_none());
+    }
+
+    /// A person has both on paper or on a screen at some time.
+    #[test]
+    fn a_recovery_key_and_a_device_code_are_never_mixed_up() {
+        for n in 0..=255 {
+            let key = recovery([n; 16]).to_text();
+            assert_eq!(DeviceCode::parse(&key), None);
+        }
     }
 
     #[test]

@@ -31,6 +31,7 @@ The first run makes the folder, asks for a passphrase and shows a recovery key t
 
 10. Choose "Try two devices", exchange copies once, then let the server hold back the phone's copies. Let 10 days pass and exchange again. Nothing looks wrong on the laptop, until you choose "See when each device last saved". Look at the same list on the phone and compare.
 11. Stop using two devices, then choose "See when each device last saved" and take the phone off the list.
+12. Choose "Add a phone step by step" and let everything go as it should. Then try the other ways: somebody puts their own phone in place of yours, or hands your phone another chamber.
 
 A chamber made with an earlier version of this program does not open: the file format changed. Delete its folder and start a new one.
 

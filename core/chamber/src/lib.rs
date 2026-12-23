@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 pub mod anchor;
+pub mod arrival;
 pub mod body;
 pub mod contents;
 mod device;
@@ -22,3 +23,4 @@ pub mod store;
 #[cfg(test)]
 mod testing;
 pub mod unlock;
+mod written;

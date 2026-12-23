@@ -3,6 +3,7 @@
 
 use goreecloud_vault_catalog::{ChamberId, RecordKind};
 use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Mark, Wear};
+use goreecloud_vault_chamber::arrival::DeviceCode;
 use goreecloud_vault_chamber::live::LiveChamber;
 use goreecloud_vault_chamber::unlock::{Passphrase, RecoveryKey, Unlock};
 use goreecloud_vault_trial::counter::{FileCounter, LIMIT, WARN};
@@ -16,20 +17,24 @@ use zeroize::Zeroizing;
 const FIRST: &str = "made up phrase one";
 const SECOND: &str = "made up phrase two";
 
-/// Typed answers. `#1` stands for the first recovery key that was shown.
+/// Typed answers. `#1` stands for the first recovery key that was shown, and `@1`
+/// for the first code of a device.
 struct Script {
     answers: VecDeque<String>,
     shown: String,
     keys: Vec<String>,
+    codes: Vec<String>,
 }
 
 impl Script {
     fn next(&mut self, prompt: &str) -> Option<Zeroizing<String>> {
         self.shown += prompt;
         let answer = self.answers.pop_front()?;
-        let answer = match answer.strip_prefix('#') {
-            Some(number) => self.keys[number.parse::<usize>().unwrap() - 1].clone(),
-            None => answer,
+        let number = |text: &str| text.parse::<usize>().unwrap() - 1;
+        let answer = match answer.split_at_checked(1) {
+            Some(("#", at)) => self.keys[number(at)].clone(),
+            Some(("@", at)) => self.codes[number(at)].clone(),
+            _ => answer,
         };
         Some(answer.into())
     }
@@ -39,6 +44,9 @@ impl Console for Script {
     fn say(&mut self, text: &str) {
         if RecoveryKey::parse(text).is_some() {
             self.keys.push(text.into());
+        }
+        if DeviceCode::parse(text).is_some() {
+            self.codes.push(text.into());
         }
         self.shown += text;
         self.shown += "\n";
@@ -59,6 +67,7 @@ fn visit(folder: &Path, answers: &[&str]) -> (String, Vec<String>) {
         answers: answers.iter().map(|&a| a.to_owned()).collect(),
         shown: String::new(),
         keys: Vec::new(),
+        codes: Vec::new(),
     };
     run(&mut script, folder).unwrap();
     assert!(script.answers.is_empty(), "unused: {:?}", script.answers);
@@ -238,6 +247,7 @@ fn other_folders_and_files_are_never_touched() {
         answers: VecDeque::new(),
         shown: String::new(),
         keys: Vec::new(),
+        codes: Vec::new(),
     };
     for path in [&folder, &folder.join("letter.txt")] {
         let refused = run(&mut script, path).unwrap_err();
@@ -1019,4 +1029,140 @@ fn after_a_loss_the_list_shows_where_the_new_passphrase_is_missing() {
     ];
     assert_in_order(&shown, &expected);
     assert!(!shown.contains("QUIET"));
+}
+
+const LAPTOP_ASKS: &str = "ON THE LAPTOP\nA device that calls itself \"phone\" asks";
+const NOTHING_SENT: &str = "Nothing was sent to any device.";
+const NOT_YOURS: &str = "Either the passphrase is wrong, or somebody\nhanded out a chamber";
+
+/// A chamber with one item, and one visit in which a phone is to be added.
+fn adding(folder: &Path, then: &[&str]) -> String {
+    visit(folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let (shown, _) = visit(folder, &[&["1", FIRST, "13"], then].concat());
+    for left in ["pretend-phone", "stranger"] {
+        assert!(!folder.join(left).exists(), "{left}");
+    }
+    shown
+}
+
+fn changes(folder: &Path) -> String {
+    let text = std::fs::read_to_string(folder.join("counter.txt")).unwrap();
+    text.lines().next().unwrap().to_owned()
+}
+
+#[test]
+fn a_phone_is_added_with_its_code_and_the_passphrase() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let answers = [
+        "1", "TA95", "@1", "yes", SECOND, FIRST, // a typing mistake on each device
+        "5", "1", "5", "6", "11", "", "8", "7", "4",
+    ];
+    let shown = adding(&folder, &answers);
+    let expected = [
+        "ON THE PHONE\nThe phone asks to share a chamber. It shows this code",
+        LAPTOP_ASKS,
+        "only if you read it from a device in your own hand",
+        "typing mistake in that",
+        "The code belongs to \"phone\"",
+        "Type yes to add it",
+        "From now on, and not before, it may fetch the sealed copy",
+        "ON THE PHONE\nA sealed copy has arrived",
+        NOT_YOURS,
+        "It opened, so it is your chamber",
+        "  1  phone (this device), last saved less than an hour ago",
+        "  2  laptop, last saved less than an hour ago",
+        "You are using the phone",
+        "  1  Made-up item 1\n",
+        SAME,
+        "  2  phone, last saved less than an hour ago",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains(FIRST) && !shown.contains(SECOND));
+}
+
+/// The server hands out the request of somebody else's phone with the same name.
+#[test]
+fn a_phone_that_was_put_in_between_is_refused_before_anything_is_sent() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let shown = adding(&folder, &["2", "@1", "12", "7", "4"]);
+    let expected = [
+        LAPTOP_ASKS,
+        "REFUSED: the request that arrived here does not belong to that code",
+        NOTHING_SENT,
+        "No other device shares this chamber",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains("sealed copy") && !shown.contains("Type yes"));
+    assert_eq!(changes(&folder), "changes 2 of 12");
+}
+
+/// The phone would otherwise fill itself with a chamber that somebody else can
+/// read, and new passwords would go there.
+#[test]
+fn a_strangers_chamber_does_not_open_on_the_phone() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let shown = adding(
+        &folder,
+        &["3", "@1", "yes", FIRST, FIRST, "", "1", "7", "4"],
+    );
+    let expected = [
+        "it may fetch the sealed copy",
+        NOT_YOURS,
+        NOT_YOURS,
+        "The phone kept nothing.",
+        "The chamber is unlocked",
+        "  1  Made-up item 1\n",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains("It opened"));
+    assert_eq!(changes(&folder), "changes 2 of 12");
+}
+
+#[test]
+fn a_code_does_not_count_for_ever_and_a_person_can_always_refuse() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let recovery = "008J-4CT4-ANK7-F24S-NAXW-SQFE-ZYYK-K2HS";
+    let answers = [
+        "4", "@1", // an hour later
+        "13", "1", "", "13", "1", "@3", "no", "13", "1", "@4", "Yes", // refused three times
+        "13", "1", "@1", // the code of an earlier try
+        "13", "1", recovery, "", "13", "5", "13", "6", "7", "4",
+    ];
+    let shown = adding(&folder, &answers);
+    let expected = [
+        "That took too long",
+        NOTHING_SENT,
+        "Refused.",
+        NOTHING_SENT,
+        "Type yes to add it",
+        "Refused.",
+        NOTHING_SENT,
+        "Type yes to add it",
+        "Refused.",
+        NOTHING_SENT,
+        "REFUSED: the request that arrived",
+        NOTHING_SENT,
+        "That is a recovery key. It does not belong here",
+        "Refused.",
+        NOTHING_SENT,
+        "Please type one of the numbers shown",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains("sealed copy"));
+    assert_eq!(changes(&folder), "changes 2 of 12");
+}
+
+/// The input ends while the phone is being added. Nothing of it stays.
+#[test]
+fn stopping_in_the_middle_leaves_no_phone_behind() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    adding(&folder, &["1", "@1", "yes"]);
+    let (shown, _) = visit(&folder, &["1", FIRST, "13", "1", "@1", "yes", FIRST, "5"]);
+    assert_in_order(&shown, &["You are using the phone", "Goodbye"]);
+    assert!(!folder.join("pretend-phone").exists());
 }
