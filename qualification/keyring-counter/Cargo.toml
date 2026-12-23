@@ -1,0 +1,41 @@
+[package]
+name = "goreecloud-vault-keyring-counter"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-only"
+publish = false
+description = "Vault's counter, kept by Keyring's counter service. Made-up data only."
+
+[workspace]
+
+[features]
+# Needs swtpm, a simulated TPM, and the TSS 2 development files.
+tpm = ["dep:keyring-tpm-service", "dep:keyring-tpm-counter-qualification"]
+
+[[bin]]
+name = "simulated-tpm-service"
+required-features = ["tpm"]
+
+# Apache-2.0, first-party, pinned to one reviewed revision. See IMPORTS.md.
+[dependencies]
+goreecloud-vault-chamber = { path = "../../core/chamber" }
+gc-keyring = { git = "https://github.com/GoreeCloud/keyring", rev = "cae0be2456a37673d5be27686c02e660bdb7931a" }
+keyring-counter-service = { git = "https://github.com/GoreeCloud/keyring", rev = "cae0be2456a37673d5be27686c02e660bdb7931a" }
+keyring-tpm-counter-qualification = { git = "https://github.com/GoreeCloud/keyring", rev = "cae0be2456a37673d5be27686c02e660bdb7931a", optional = true }
+keyring-tpm-service = { git = "https://github.com/GoreeCloud/keyring", rev = "cae0be2456a37673d5be27686c02e660bdb7931a", optional = true }
+
+[dev-dependencies]
+goreecloud-vault-catalog = { path = "../../core/catalog" }
+
+[profile.dev]
+opt-level = 1
+# Checking a passphrase is slow on purpose. Unoptimized, tests would take minutes.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.chacha20]
+opt-level = 3
+[profile.dev.package.poly1305]
+opt-level = 3

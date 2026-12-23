@@ -45,6 +45,8 @@ pub enum StoreError {
     /// The counter had too many changes in a short time. The save was not made.
     /// The chamber stays open, and saving works again after a while.
     TryLater,
+    /// The counter has no room for another chamber. None was made.
+    NoRoom,
     /// More than a chamber can hold. Nothing was changed.
     InvalidContents,
     AlreadyExists,
@@ -195,6 +197,7 @@ fn anchor_failed(error: AnchorError) -> StoreError {
         AnchorError::AlreadyRegistered | AnchorError::Conflict => StoreError::Stale,
         AnchorError::Exhausted => StoreError::LimitReached,
         AnchorError::Later => StoreError::TryLater,
+        AnchorError::Full => StoreError::NoRoom,
     }
 }
 
@@ -396,8 +399,8 @@ impl<A: Anchor> ChamberStore<A> {
     }
 
     /// How much use the counter has left, or `None` if it does not wear out.
-    pub fn wear(&self) -> Option<Wear> {
-        self.anchor.wear()
+    pub fn wear(&self) -> Result<Option<Wear>, StoreError> {
+        self.anchor.wear().map_err(anchor_failed)
     }
 }
 
@@ -477,8 +480,8 @@ mod tests {
             self.0 = Some(advanced(self.0, now, next)?);
             Ok(())
         }
-        fn wear(&self) -> Option<Wear> {
-            None
+        fn wear(&self) -> Result<Option<Wear>, AnchorError> {
+            Ok(None)
         }
     }
 

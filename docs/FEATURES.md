@@ -93,6 +93,10 @@ A chamber opens with a passphrase or a recovery key. Changing the passphrase rep
 
 A hardware counter survives only so many changes. An open chamber reports how many are left and when to warn. At the limit a save is refused with its own answer, nothing is changed, and the chamber still opens. Only the [trial program](#chamber-trial-program) shows the warning so far. See [test evidence](STORAGE-QUALIFICATION.md#counter-write-limit--december-22-2026).
 
+## Keyring's counter service
+
+[A small connection](../qualification/keyring-counter/README.md) lets a chamber use Keyring's counter service. Whatever goes wrong while saving, what is called saved is there afterwards. With a simulated TPM, putting back the chamber and all of the counter's files together is noticed. No app uses it, and nothing is installed. Synthetic data only; never a real TPM.
+
 ## Restoring after a lost counter
 
 If the counter is lost, a person can compare the copies of a chamber and restore one. Vault shows what each copy holds, when it was last saved, which one has more changes, and whether it is from before a new passphrase or a reported loss. Only the [trial program](#chamber-trial-program) has a screen for it, and it uses made-up data. See [when the counter is lost](LOST-COUNTER.md).

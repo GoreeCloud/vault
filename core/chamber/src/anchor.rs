@@ -35,6 +35,9 @@ pub enum AnchorError {
     /// Too many changes in a short time. Nothing changed, and the same request
     /// will be accepted after a while.
     Later,
+    /// The counter has no room for another store. Nothing changed, and the
+    /// stores that it knows are not affected.
+    Full,
 }
 
 /// How much use a counter has left. Hardware survives only so many changes.
@@ -54,7 +57,9 @@ pub trait Anchor {
     /// Replace exactly `current` with `next`, one generation higher.
     fn advance(&mut self, store: &StoreId, current: Mark, next: Mark) -> Result<(), AnchorError>;
     /// `None` if changes do not wear this counter out. Asking must cost nothing.
-    fn wear(&self) -> Option<Wear>;
+    /// Without an answer this is an error and never a guess: a person who is
+    /// told nothing would believe that all is well.
+    fn wear(&self) -> Result<Option<Wear>, AnchorError>;
 }
 
 /// The complete rules, for implementations and tests: the save recorded after
@@ -127,6 +132,7 @@ mod tests {
                 Err(AnchorError::Unavailable) => "unavailable".into(),
                 Err(AnchorError::Exhausted) => "exhausted".into(),
                 Err(AnchorError::Later) => "later".into(),
+                Err(AnchorError::Full) => "full".into(),
             };
             assert_eq!(shown, expected, "{line}");
             checked += 1;

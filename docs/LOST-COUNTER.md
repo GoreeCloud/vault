@@ -1,6 +1,6 @@
 # When the counter is lost
 
-Status: draft, December 23, 2026. The code is in `core/chamber`, and the [trial program](../qualification/trial/README.md) plays it through with made-up data and a counter in an ordinary file. No app uses it, and it was not tried with a real TPM or with Keyring's counter service.
+Status: December 23, 2026. The code is in `core/chamber`, and the [trial program](../qualification/trial/README.md) plays it through with made-up data and a counter in an ordinary file. No app uses it, and it was not tried with a real TPM. The same way out was tested with [Keyring's counter service](../qualification/keyring-counter/README.md) and a simulated TPM that had been cleared.
 
 ## The problem
 
@@ -60,5 +60,5 @@ With real files, full-cost passphrase checks and separate counters:
 - Copies on other devices or on a server are not listed. The trial program knows only its own folder.
 - If saving was interrupted during a change of the passphrase, one file holds two saves under different passphrases. Only what the typed one opens is shown, without a hint that there is more.
 - After a passphrase change on another device, its copy and an older one here can each be marked as DIFFERENT, because changes that move to a new key get new labels.
-- Vault cannot use Keyring's counter service yet.
+- The trial program uses a counter in an ordinary file. It cannot be switched to Keyring's service.
 - Not tried with a screen reader. Checked by the author only.

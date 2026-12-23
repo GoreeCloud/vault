@@ -106,9 +106,9 @@ Vault needs this from Keyring. A **mark** is a generation and its save label. Fo
 | `read` | Always | The current mark, or "unknown store" |
 | `register(first)` | The store is unknown and the generation is 1 | `first` is current |
 | `advance(current, next)` | `current` matches and `next` is exactly one higher | `next` is current |
-| `wear` | Always | Changes left and whether to warn, or "does not wear out" |
+| `wear` | Always | Changes left and whether to warn, or "does not wear out". Without an answer it says so and never guesses |
 
-Every other call is refused and changes nothing. A counter that has reached its write limit answers "exhausted" to `register` and `advance`: nothing changed, and `read` keeps working. It may say so only when it is certain. A counter may also slow down a program that changes it too often. It then answers "later": nothing changed, and the same request is accepted after a while. A lost or unclear reply is reported as unavailable, never as success. An implementation must:
+Every other call is refused and changes nothing. A counter that has reached its write limit answers "exhausted" to `register` and `advance`: nothing changed, and `read` keeps working. It may say so only when it is certain. A counter may also slow down a program that changes it too often. It then answers "later": nothing changed, and the same request is accepted after a while. A counter without room for another store answers `register` with "full": nothing changed, and the other stores are not affected. A lost or unclear reply is reported as unavailable, never as success. An implementation must:
 
 1. make each change atomic and durable before it replies;
 2. keep its state where someone who can replace the chamber file cannot also roll it back;

@@ -152,14 +152,12 @@ impl Anchor for FileCounter {
         self.change(store, |recorded| advanced(recorded, current, next))
     }
 
-    fn wear(&self) -> Option<Wear> {
-        // Without an answer, expect the worst rather than stay silent.
-        let left = self
-            .load()
-            .map_or(0, |state| state.limit.saturating_sub(state.changes));
-        Some(Wear {
+    fn wear(&self) -> Result<Option<Wear>, AnchorError> {
+        let state = self.load()?;
+        let left = state.limit.saturating_sub(state.changes);
+        Ok(Some(Wear {
             left,
             warn: left <= WARN,
-        })
+        }))
     }
 }

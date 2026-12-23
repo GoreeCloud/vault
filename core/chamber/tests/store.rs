@@ -561,9 +561,9 @@ fn crash_writer() {
 #[test]
 fn at_the_write_limit_a_save_is_refused_and_the_chamber_still_opens() {
     let scratch = Scratch::new();
-    let wear = |left, warn| Some(Wear { left, warn });
+    let wear = |left, warn| Ok(Some(Wear { left, warn }));
     let mut store = scratch.create(&contents(1, 20));
-    assert_eq!(store.wear(), None, "a counter that does not wear out");
+    assert_eq!(store.wear(), Ok(None), "a counter that does not wear out");
     scratch.anchor.limit.set(Some(3));
     assert_eq!(store.wear(), wear(2, false));
     store.save(&contents(2, 20)).unwrap();
@@ -664,4 +664,33 @@ fn after_too_many_changes_no_chamber_is_made_and_none_is_left_behind() {
     let made = ChamberStore::create(&scratch.file(), key(), anchor, chamber(), &contents(1, 20));
     assert_eq!(failure(made), StoreError::TryLater);
     assert!(!scratch.file().exists());
+}
+
+/// The counter can only remember so many stores.
+#[test]
+fn without_room_in_the_counter_no_chamber_is_made_and_the_others_work() {
+    let scratch = Scratch::new();
+    let mut store = scratch.create(&contents(1, 20));
+    let second = scratch.dir.join("second.db");
+    let make = || {
+        let anchor = scratch.anchor.clone();
+        ChamberStore::create(&second, key(), anchor, chamber(), &contents(1, 20))
+    };
+    scratch.anchor.fault.set(Fault::Full);
+    assert_eq!(failure(make()), StoreError::NoRoom);
+    assert!(!second.exists());
+    store.save(&contents(2, 20)).unwrap();
+    scratch.anchor.fault.set(Fault::None);
+    assert!(make().is_ok());
+}
+
+/// A person must not be told that all is well when nobody knows.
+#[test]
+fn a_silent_counter_is_not_taken_for_one_that_never_wears_out() {
+    let scratch = Scratch::new();
+    let store = scratch.create(&contents(1, 20));
+    scratch.anchor.fault.set(Fault::Read);
+    assert_eq!(store.wear(), Err(StoreError::AnchorUnavailable));
+    scratch.anchor.fault.set(Fault::None);
+    assert_eq!(store.wear(), Ok(None));
 }

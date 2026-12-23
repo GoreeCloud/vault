@@ -4,7 +4,7 @@
 use crate::folder::Folder;
 use crate::seen::{self, Time};
 use crate::two::{copy, refused};
-use crate::{Console, End, Live, ask_secret, chamber, items, new_secrets};
+use crate::{Console, End, Live, ask_secret, chamber, is_worn_out, items, new_secrets};
 use goreecloud_vault_chamber::contents::Contents;
 use goreecloud_vault_chamber::live::{LiveError, Received, Refusal};
 use goreecloud_vault_chamber::store::{StoreError, review_backup};
@@ -29,7 +29,7 @@ pub fn report(
     time: &Time,
 ) -> Result<Result<bool, LiveError>, End> {
     // Asked first: nobody should write down a recovery key in vain.
-    if laptop.wear().is_some_and(|wear| wear.left == 0) {
+    if is_worn_out(laptop) {
         return Ok(Err(LiveError::Store(StoreError::LimitReached)));
     }
     console.say(ABOUT);
