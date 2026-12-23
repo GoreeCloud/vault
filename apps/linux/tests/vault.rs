@@ -8,7 +8,7 @@ use goreecloud_vault_linux::folder::{CHANGES, Folder};
 use goreecloud_vault_linux::vault::{
     Ask, Clock, Effect, Page, Place, Secret, Setting, Tone, Vault,
 };
-use goreecloud_vault_passwords::Kinds;
+use goreecloud_vault_passwords::{Entry, Kinds};
 use goreecloud_vault_trial::counter::FileCounter;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -154,8 +154,11 @@ fn sets_up_in_three_steps() {
     desk.ask(Ask::Choose(secret(PHRASE)));
     let second: Vec<_> = desk.view().groups.clone();
     assert!(first != second);
-    desk.ask(Ask::WroteItDown);
     let text = |groups: &[Secret]| groups.iter().map(|g| g.to_string()).collect::<String>();
+    // Not while the key is still on the screen: nobody would have to write it down.
+    desk.ask(Ask::Confirm(secret(&text(&second))));
+    assert_eq!((desk.view().place, desk.view().step), (Place::SettingUp, 2));
+    desk.ask(Ask::WroteItDown);
     desk.ask(Ask::Confirm(secret(&text(&first))));
     assert_eq!((desk.view().step, desk.view().note.tone), (3, Tone::Bad));
     assert!(
@@ -683,7 +686,9 @@ fn leaves_alone_what_it_cannot_read() {
     let mut live = desk.behind_the_window();
     live.change(|draft| {
         draft.add_record(RecordKind::Password, b"GCVP\x02later".to_vec().into())?;
-        draft.add_record(RecordKind::SecureNote, b"a made-up note".to_vec().into())
+        // It looks like a password entry, but the chamber says that it is not one.
+        let note = Entry::new(["Not a password", "", "", "", "x"], 0);
+        draft.add_record(RecordKind::SecureNote, note.ok().unwrap().to_bytes())
     })
     .unwrap();
     drop(live);
@@ -727,4 +732,8 @@ fn keeps_to_its_own_folder() {
             .contains("Nothing was touched")
     );
     assert_eq!(std::fs::read_dir(&foreign).unwrap().count(), 1);
+    // Nor one with a file of the same name.
+    std::fs::write(foreign.join("PREVIEW-ONLY.txt"), "something else").unwrap();
+    assert!(Folder::open(&foreign).is_err());
+    assert_eq!(std::fs::read_dir(&foreign).unwrap().count(), 2);
 }
