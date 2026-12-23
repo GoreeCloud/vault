@@ -233,3 +233,7 @@ What changed in them:
 - The test for contents that were valid but beyond the live chamber's 256 names is gone with that limit. A chamber with 5,000 names is tested instead.
 
 Limits: the counter is still a test counter. Memory use grows with the chamber, because each change copies all of it.
+
+## Chamber format version 4 — December 23, 2026
+
+The sealed contents now also list the devices that share the chamber: a name, the time of the last own save, and the key it was made under. The rules and their evidence are in [one chamber on several devices](SHARED-CHAMBERS.md#seeing-when-each-device-last-saved). Nothing else in the format changed. Version 3 held only synthetic data and is refused.

@@ -9,11 +9,14 @@
 mod support;
 
 use goreecloud_vault_catalog::{ChamberId, RecordKind};
-use goreecloud_vault_chamber::contents::{Contents, ItemId, Named};
+use goreecloud_vault_chamber::contents::{Contents, EditError, ItemId, Named};
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError, Moved, Received, Refusal};
+use goreecloud_vault_chamber::roster::DeviceName;
 use goreecloud_vault_chamber::store::{StoreError, review_backup};
 use goreecloud_vault_chamber::unlock::{ChamberKey, Unlock};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use support::{Fault, Scratch, TestAnchor, chamber, passphrase, secrets};
 
 const FIRST: &str = "synthetic passphrase one";
@@ -462,9 +465,169 @@ fn a_stolen_phone_can_neither_open_nor_spoil_what_follows() {
     assert_eq!(laptop.contents().to_change().collect::<Vec<_>>(), [bait]);
 }
 
+fn identify(live: &mut Live, name: &str, clock: &Arc<AtomicU64>) {
+    let clock = clock.clone();
+    let name = DeviceName::new(name).unwrap();
+    live.identify(name, Box::new(move || clock.load(Ordering::Relaxed)));
+}
+
+/// This device first, then by name: name, last save, and whether it has the key.
+fn listed(live: &Live) -> Vec<(String, u64, bool)> {
+    let mut seen = live.devices();
+    seen.sort_by_key(|s| (!s.this, s.name.clone()));
+    let shown = seen
+        .into_iter()
+        .map(|s| (s.name.as_str().to_owned(), s.at, s.has_key));
+    shown.collect()
+}
+
+const DAY: u64 = 86_400;
+
+/// Two devices, three weeks in which one of them is quiet, and a device that is
+/// no longer used.
+#[test]
+fn each_device_shows_when_the_others_last_saved() {
+    let (at_laptop, at_phone) = (Scratch::new(), Scratch::new());
+    let clock = Arc::new(AtomicU64::new(1_000_000));
+    let (mut laptop, bank) = laptop(&at_laptop);
+    assert_eq!(listed(&laptop), [], "a device that never said its name");
+    assert_eq!(laptop.sign_of_life(DAY), Ok(false));
+    identify(&mut laptop, "laptop", &clock);
+    assert_eq!(listed(&laptop), [], "nothing was saved yet");
+    replace(&mut laptop, bank, "changed");
+    let own = |name: &str, at: u64| (name.to_owned(), at, true);
+    assert_eq!(listed(&laptop), [own("laptop", 1_000_000)]);
+
+    let mut phone = ready(join(&at_phone, &copy(&laptop), FIRST));
+    identify(&mut phone, "phone", &clock);
+    clock.store(1_000_100, Ordering::Relaxed);
+    assert_eq!(phone.sign_of_life(DAY), Ok(true));
+    assert_eq!(phone.sign_of_life(DAY), Ok(false), "once a day is enough");
+    laptop.receive(&copy(&phone)).unwrap();
+    phone.receive(&copy(&laptop)).unwrap();
+    assert_eq!(
+        listed(&laptop),
+        [own("laptop", 1_000_000), own("phone", 1_000_100)]
+    );
+    assert_eq!(
+        listed(&phone),
+        [own("phone", 1_000_100), own("laptop", 1_000_000)]
+    );
+
+    // Taking in a copy is no news for the other one. Otherwise two devices
+    // would wear out their counters without anybody doing anything.
+    let marks = (laptop.mark(), phone.mark());
+    for _ in 0..3 {
+        laptop.receive(&copy(&phone)).unwrap();
+        phone.receive(&copy(&laptop)).unwrap();
+    }
+    assert_eq!((laptop.mark(), phone.mark()), marks);
+
+    // Three weeks later only the laptop was used.
+    let later = 1_000_000 + 21 * DAY;
+    clock.store(later, Ordering::Relaxed);
+    add(&mut laptop, "mail");
+    assert_eq!(
+        listed(&laptop),
+        [own("laptop", later), own("phone", 1_000_100)]
+    );
+
+    // A day less one second is recent. A name, a clock that was ahead and a
+    // whole day are each a reason to say something.
+    clock.store(later + DAY - 1, Ordering::Relaxed);
+    assert_eq!(laptop.sign_of_life(DAY), Ok(false));
+    clock.store(later + DAY, Ordering::Relaxed);
+    assert_eq!(laptop.sign_of_life(DAY), Ok(true));
+    identify(&mut laptop, "old laptop", &clock);
+    assert_eq!(laptop.sign_of_life(DAY), Ok(true));
+    clock.store(later, Ordering::Relaxed);
+    assert_eq!(laptop.sign_of_life(DAY), Ok(true));
+    assert_eq!(listed(&laptop)[0], own("old laptop", later));
+
+    // The phone is taken off, everywhere, until it saves again.
+    let find = |live: &Live, this: bool| {
+        let mut seen = live.devices().into_iter();
+        seen.find(|s| s.this == this).unwrap().store
+    };
+    let unknown = Err(LiveError::Edit(EditError::UnknownDevice));
+    let (itself, other) = (find(&laptop, true), find(&laptop, false));
+    let before = laptop.mark();
+    assert_eq!(laptop.forget_device(&itself), unknown);
+    assert_eq!(laptop.forget_device(&[7; 16]), unknown);
+    assert_eq!(laptop.mark(), before);
+    laptop.forget_device(&other).unwrap();
+    assert_eq!(laptop.forget_device(&other), unknown);
+    laptop.receive(&copy(&phone)).unwrap();
+    assert_eq!(listed(&laptop), [own("old laptop", later)]);
+    phone.receive(&copy(&laptop)).unwrap();
+    assert_eq!(listed(&phone), [own("old laptop", later)]);
+    assert_eq!(phone.sign_of_life(DAY), Ok(true), "it is still in use");
+    laptop.receive(&copy(&phone)).unwrap();
+    assert_eq!(
+        listed(&laptop),
+        [own("old laptop", later), own("phone", later)]
+    );
+
+    // Taken off by mistake, minutes after it saved: it says so at once.
+    laptop.forget_device(&other).unwrap();
+    phone.receive(&copy(&laptop)).unwrap();
+    assert_eq!(phone.sign_of_life(DAY), Ok(true));
+    laptop.receive(&copy(&phone)).unwrap();
+    assert_eq!(listed(&laptop).len(), 2);
+
+    // All of it is stored.
+    let key = laptop.key().clone();
+    let shown = laptop.devices();
+    drop(laptop);
+    assert_eq!(ready(reopen(&at_laptop, &key)).devices(), shown);
+}
+
+/// After a loss the list shows where the new passphrase is still missing.
+#[test]
+fn a_new_passphrase_shows_which_devices_still_need_it() {
+    let (at_laptop, at_phone) = (Scratch::new(), Scratch::new());
+    let clock = Arc::new(AtomicU64::new(50));
+    let (mut laptop, _) = laptop(&at_laptop);
+    identify(&mut laptop, "laptop", &clock);
+    let mut phone = ready(join(&at_phone, &copy(&laptop), FIRST));
+    identify(&mut phone, "phone", &clock);
+    phone.sign_of_life(DAY).unwrap();
+    laptop.receive(&copy(&phone)).unwrap();
+    clock.store(60, Ordering::Relaxed);
+    let key = proposed(&laptop, SECOND, true).unwrap();
+    laptop.report_loss(key, None).unwrap();
+    let entry = |name: &str, at: u64, has_key| (name.to_owned(), at, has_key);
+    let expected = [entry("laptop", 60, true), entry("phone", 50, false)];
+    assert_eq!(listed(&laptop), expected);
+
+    clock.store(70, Ordering::Relaxed);
+    phone.move_to(&copy(&laptop), &passphrase(SECOND)).unwrap();
+    let expected = [entry("phone", 70, true), entry("laptop", 60, true)];
+    assert_eq!(listed(&phone), expected, "moving is a save of its own");
+    laptop.receive(&copy(&phone)).unwrap();
+    assert_eq!(listed(&laptop)[1], entry("phone", 70, true));
+
+    let key = proposed(&laptop, THIRD, false).unwrap();
+    laptop.change_key(key).unwrap();
+    assert_eq!(listed(&laptop)[0], entry("laptop", 70, true));
+    assert_eq!(listed(&laptop)[1], entry("phone", 70, false));
+
+    // A program that changes the passphrase before it says which device this is
+    // leaves the laptop's last word under the earlier key. It is said again.
+    let present = laptop.key().clone();
+    drop(laptop);
+    let mut laptop = ready(reopen(&at_laptop, &present));
+    let key = proposed(&laptop, "synthetic passphrase four", false).unwrap();
+    laptop.change_key(key).unwrap();
+    assert_eq!(listed(&laptop)[0], entry("laptop", 70, false));
+    identify(&mut laptop, "laptop", &clock);
+    assert_eq!(laptop.sign_of_life(DAY), Ok(true));
+    assert_eq!(listed(&laptop)[0], entry("laptop", 70, true));
+}
+
 /// Writes a chamber for `qualification/storage/read_chamber.py`, a separate
 /// reader made from the format document, with one of everything: a conflict, a
-/// link, a retired name, an ended key and a second current key.
+/// link, a retired name, an ended key, a second current key and two devices.
 #[test]
 #[ignore = "writes a file for the independent reader"]
 fn write_sample() {
@@ -472,6 +635,9 @@ fn write_sample() {
     let (at_laptop, at_phone) = (Scratch::new(), Scratch::new());
     let (mut laptop, bank) = laptop(&at_laptop);
     let mut phone = ready(join(&at_phone, &copy(&laptop), FIRST));
+    let clock = Arc::new(AtomicU64::new(1_766_448_000));
+    identify(&mut laptop, "laptop", &clock);
+    identify(&mut phone, "phone", &clock);
     laptop
         .change(|draft| {
             let code = draft.add_record(RecordKind::Totp, b"code".to_vec().into())?;

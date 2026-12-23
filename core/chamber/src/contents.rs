@@ -81,6 +81,8 @@ pub enum EditError {
     AlreadyLinked,
     NotLinked,
     NoRandomness,
+    /// Not on the list of devices, or this very device.
+    UnknownDevice,
 }
 
 /// Two copies disagree about what one save wrote. Labels are unique, so one of

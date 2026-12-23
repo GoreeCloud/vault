@@ -372,6 +372,10 @@ impl<A: Anchor> ChamberStore<A> {
         self.header.mark
     }
 
+    pub fn store_id(&self) -> StoreId {
+        self.header.store
+    }
+
     /// The current save exactly as it is stored.
     pub(crate) fn sealed(&self) -> Result<Vec<u8>, StoreError> {
         if !self.certain {

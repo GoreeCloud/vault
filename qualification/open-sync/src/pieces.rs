@@ -138,7 +138,7 @@ mod tests {
     fn copy(generation: u64, save: u8, len: usize) -> Vec<u8> {
         let mut copy = vec![0; 260];
         copy[..8].copy_from_slice(b"GCVCHMBR");
-        copy[8..12].copy_from_slice(&[0, 3, 0, 1]);
+        copy[8..12].copy_from_slice(&[0, 4, 0, 1]);
         copy[12..28].fill(7);
         copy[35] = 1;
         copy[36..44].copy_from_slice(&generation.to_be_bytes());

@@ -5,9 +5,11 @@
 //! These are the rules only. Every function returns the next state, which
 //! counts once it was saved. See `docs/SHARED-CHAMBERS.md`.
 
+use crate::anchor::StoreId;
 use crate::body::{Body, Other};
 use crate::contents::{Contents, Contradiction, NoRandomness};
 use crate::envelope::{self, EnvelopeError, Header};
+use crate::roster::DeviceName;
 use crate::unlock::{
     ChamberKey, Ended, EndedKey, KeyLabel, Lock, Passphrase, Proposal, Unlock, UnlockError,
 };
@@ -144,6 +146,7 @@ impl Device {
             return Err(Refusal::Altered);
         }
         next.body.contents = self.body.contents.combine(&theirs.contents)?;
+        next.body.devices = self.body.devices.combine(&theirs.devices);
         Ok((next, Received::Combined))
     }
 
@@ -177,20 +180,21 @@ impl Device {
         if !theirs.is_settled() {
             return Err(Refusal::Altered);
         }
+        let (here, there) = (&self.body.devices, &theirs.devices);
         let (mine, theirs) = (&self.body.contents, &theirs.contents);
         let (my_lost, their_lost) = (lost(&self.key.ended), lost(&key.ended));
         let follows = key.ended.contains_key(&self.key.label);
-        let contents = if !follows && !my_lost.is_empty() && !their_lost.is_empty() {
+        let (contents, devices) = if !follows && !my_lost.is_empty() && !their_lost.is_empty() {
             // Both sides reported a loss without knowing of each other. The
             // thief may have changed either one before its report.
-            mine.keep_both(theirs)?
+            (mine.keep_both(theirs)?, here.combine(there))
         // The side that knows of a loss is trusted, and the other only adds.
         } else if !their_lost.is_subset(&my_lost) {
-            theirs.add_only(mine)?
+            (theirs.add_only(mine)?, there.add_only(here))
         } else if !my_lost.is_subset(&their_lost) {
-            mine.add_only(theirs)?
+            (mine.add_only(theirs)?, here.add_only(there))
         } else {
-            mine.combine(theirs)?
+            (mine.combine(theirs)?, here.combine(there))
         };
         let mut others = self.body.others.clone();
         others.retain(|label, _| !key.ended.contains_key(label));
@@ -208,10 +212,16 @@ impl Device {
         };
         let body = Body {
             contents,
+            devices,
             asking: false,
             others,
         };
         Ok((Self { key: next, body }, moved))
+    }
+
+    /// Say that this device saved something of its own.
+    pub fn sign(&mut self, store: StoreId, name: DeviceName, at: u64) {
+        self.body.devices.sign(store, name, at, self.key.label);
     }
 
     /// What the next key must end.
@@ -244,7 +254,14 @@ impl Device {
         if key.ended != self.next_ended(loss) {
             return Err(Refusal::Outdated);
         }
-        let body = contents.into();
+        let mut devices = self.body.devices.clone();
+        if loss {
+            devices.doubt_all();
+        }
+        let body = Body {
+            devices,
+            ..contents.into()
+        };
         Ok(Self { key, body })
     }
 

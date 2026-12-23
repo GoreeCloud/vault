@@ -29,6 +29,9 @@ The first run makes the folder, asks for a passphrase and shows a recovery key t
 8. Make a backup, then choose "Try two devices". On the phone, remove an item and change another. Exchange copies, go back to the laptop and choose "Report the phone as lost". Use the backup: everything in it comes back. Then go on as the thief on the phone and exchange copies again. Neither device takes in the other's.
 9. Choose "Go through the passwords to change". An item leaves that list only when you say that you changed its password.
 
+10. Choose "Try two devices", exchange copies once, then let the server hold back the phone's copies. Let 10 days pass and exchange again. Nothing looks wrong on the laptop, until you choose "See when each device last saved". Look at the same list on the phone and compare.
+11. Stop using two devices, then choose "See when each device last saved" and take the phone off the list.
+
 A chamber made with an earlier version of this program does not open: the file format changed. Delete its folder and start a new one.
 
 To remove everything, delete the folder and any `-restored-` folders beside it.
@@ -38,6 +41,7 @@ To remove everything, delete the folder and any `-restored-` folders beside it.
 - **The counter is an ordinary file.** Putting back an old chamber file alone is refused, but putting back the whole folder is not noticed. A real counter, such as a TPM, is needed for that.
 - **The counter wears out early on purpose**, after 12 changes. Making the chamber is the first. A TPM lasts for thousands.
 - **The phone is only pretended.** It is a second file in the same folder, it starts as a copy each time, and it is deleted when you stop. Nothing is sent anywhere. Typing the new passphrase on a third device is not part of it.
+- **Days only pass in this program.** They are added to the real time, and are not taken back later.
 - The menus are plain text and need only the keyboard. They have not been tried with a screen reader yet.
 - The recovery key stays visible in the terminal's history.
 - Common or leaked passphrases are not detected.

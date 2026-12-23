@@ -3,6 +3,7 @@
 //! change. Sealed for real; only checking a passphrase is made quick.
 
 mod reports;
+mod roster;
 mod theft;
 
 use super::*;

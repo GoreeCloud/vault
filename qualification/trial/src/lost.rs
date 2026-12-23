@@ -2,6 +2,7 @@
 //! Reporting the pretend phone as lost, and what it can still do afterwards.
 
 use crate::folder::Folder;
+use crate::seen::{self, Time};
 use crate::two::{copy, refused};
 use crate::{Console, End, Live, ask_secret, chamber, items, new_secrets};
 use goreecloud_vault_chamber::contents::Contents;
@@ -15,7 +16,8 @@ the passphrase. A new passphrase shuts the phone out.";
 
 const DONE: &str = "
 Reported. The chamber has a new key, and the phone does not have it.
-On every other device you would now type the new passphrase once.
+On every other device you would now type the new passphrase once. The list of
+devices at the end shows where it is still missing.
 The phone may have every item that was here. Change those passwords where you
 use them. The list of passwords to change tells you which are left.";
 
@@ -24,6 +26,7 @@ pub fn report(
     console: &mut dyn Console,
     folder: &Folder,
     laptop: &mut Live,
+    time: &Time,
 ) -> Result<Result<bool, LiveError>, End> {
     // Asked first: nobody should write down a recovery key in vain.
     if laptop.wear().is_some_and(|wear| wear.left == 0) {
@@ -42,6 +45,8 @@ pub fn report(
     let done = laptop.report_loss(key, backup.as_ref());
     Ok(done.map(|()| {
         console.say(DONE);
+        console.say("");
+        seen::show(console, laptop, time);
         true
     }))
 }

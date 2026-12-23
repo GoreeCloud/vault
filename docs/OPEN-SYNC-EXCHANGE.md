@@ -60,7 +60,7 @@ Against Open Sync's PostgreSQL storage, in a disposable database on the Home Ser
 
 ## Limits
 
-- **A server can hold back new copies.** A device cannot notice that. The app should show when each other device last stored something.
+- **A server can hold back new copies.** A device cannot notice that, but a person can: the chamber now says [when each device last saved](SHARED-CHAMBERS.md#seeing-when-each-device-last-saved). An app has to show it, and to give the daily sign of life before an exchange. This proposal does neither.
 - Sign-in is only imitated here. Open Sync's Identity adapter was not used.
 - Places of devices that no longer exist stay on the server.
 - When all records are used up, only a new collection helps. Moving to one is not built.

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Everything that is sealed, and its only accepted byte encoding.
 //!
-//! Besides the contents, that is what the key says about itself and what this
-//! device still has to settle before it may send a copy. The bytes are
+//! Besides the contents, that is what the key says about itself, which devices
+//! there are, and what this device still has to settle before it may send a copy. The bytes are
 //! specified in `docs/CHAMBER-FORMAT.md`.
 
-use crate::contents::{Contents, ItemId, MAX_PAYLOAD, SaveLabel, Value};
+use crate::contents::{Contents, ItemId, MAX_ITEMS, MAX_PAYLOAD, SaveLabel, Value};
+use crate::roster::{DeviceName, Entry, Roster};
 use crate::unlock::{Ended, EndedKey, KeyLabel, Lock};
 use goreecloud_vault_catalog::RecordKind;
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,6 +29,7 @@ pub(crate) struct Other {
 #[derive(Clone, Default, Eq, PartialEq)]
 pub struct Body {
     pub contents: Contents,
+    pub(crate) devices: Roster,
     /// A copy under an unknown key was seen, and nobody has explained it yet.
     pub(crate) asking: bool,
     pub(crate) others: BTreeMap<KeyLabel, Other>,
@@ -84,6 +86,7 @@ impl Body {
         let current = || self.others.keys().chain([label]);
         let histories = || self.others.values().map(|o| &o.ended).chain([ended]);
         self.contents.is_sound()
+            && self.devices.0.len() <= MAX_ITEMS
             && !self.others.contains_key(label)
             && histories().all(|ended| !current().any(|label| ended.contains_key(label)))
     }
@@ -149,6 +152,15 @@ impl Body {
                 out.id(id);
                 out.number((*retired).into());
             }
+        }
+        out.count(self.devices.0.len());
+        for (store, entry) in &self.devices.0 {
+            out.bytes(store);
+            out.number(entry.count);
+            out.number(entry.gone.into());
+            out.number(entry.at);
+            out.bytes(&entry.key);
+            out.sized(entry.name.as_str().as_bytes());
         }
     }
 
@@ -294,6 +306,21 @@ impl<'a> Reader<'a> {
         })
     }
 
+    fn devices(&mut self) -> Option<Roster> {
+        let found = self.list(|r| {
+            let store = r.fixed()?;
+            let entry = Entry {
+                count: r.number()?,
+                gone: r.flag()?,
+                at: r.number()?,
+                key: r.fixed()?,
+                name: DeviceName::new(str::from_utf8(r.sized()?).ok()?)?,
+            };
+            Some((store, entry))
+        })?;
+        Some(Roster(found))
+    }
+
     fn body(&mut self) -> Option<(Ended, Body)> {
         let ended = self.ended()?;
         let asking = self.flag()?;
@@ -306,6 +333,7 @@ impl<'a> Reader<'a> {
         let contents = self.contents()?;
         let body = Body {
             contents,
+            devices: self.devices()?,
             asking,
             others,
         };

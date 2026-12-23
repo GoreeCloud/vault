@@ -17,6 +17,7 @@ pub mod contents;
 mod device;
 pub mod envelope;
 pub mod live;
+pub mod roster;
 pub mod store;
 #[cfg(test)]
 mod testing;
