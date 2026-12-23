@@ -34,6 +34,12 @@ jobs:
         run: cargo +1.99.1 test --manifest-path core/chamber/Cargo.toml --locked -j 2
       - name: Lint sealed chamber store
         run: cargo +1.99.1 clippy --manifest-path core/chamber/Cargo.toml --locked --offline --all-targets -- -D warnings
+      - name: Check password entry formatting
+        run: cargo +1.99.1 fmt --manifest-path core/passwords/Cargo.toml -- --check
+      - name: Test password entries and their generator
+        run: cargo +1.99.1 test --manifest-path core/passwords/Cargo.toml --locked -j 2
+      - name: Lint password entries
+        run: cargo +1.99.1 clippy --manifest-path core/passwords/Cargo.toml --locked --offline --all-targets -- -D warnings
       - name: Check chamber trial formatting
         run: cargo +1.99.1 fmt --manifest-path qualification/trial/Cargo.toml -- --check
       - name: Test chamber trial

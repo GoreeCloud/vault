@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-23T12:29:01-06:00 |
 | External edition | Not assigned |
 
 These are targets, not achievements. Every product named here is finished software that people use today, and Vault is not. Nothing below says that one of them has a flaw. Such a claim would need a test on a named version.
@@ -42,4 +42,4 @@ Each is tested as a component with made-up data. None is part of a usable produc
 
 ## Verified gaps
 
-Vault has no app, no way to store a real password, no browser support, no passkeys, no import or export and no synchronization over a network. No comparison with another product has been made yet. Before a first Candidate, known problems of the alternatives have to be collected from public sources and checked.
+Vault has only a preview app for Linux, no way to store a real password, no browser support, no passkeys, no import or export and no synchronization over a network. No comparison with another product has been made yet. Before a first Candidate, known problems of the alternatives have to be collected from public sources and checked.

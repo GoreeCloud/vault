@@ -1,0 +1,12 @@
+[package]
+name = "goreecloud-vault-passwords"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-only"
+publish = false
+description = "What a password entry holds, and making new passwords. Synthetic data only."
+
+[dependencies]
+getrandom = "=0.4.4"
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }

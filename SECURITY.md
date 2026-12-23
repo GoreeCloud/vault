@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.19 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.20 |
+| Last edited | 2026-12-23T12:29:01-06:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -104,3 +104,13 @@ While a chamber is open, its payloads are in ordinary process memory. Buffers ar
 ## Passphrase and recovery key boundary
 
 Either secret alone opens a chamber, so the recovery key must be guarded like the passphrase. Someone who copies a chamber file can guess passphrases without limit; Argon2id only makes each guess slow and memory-hungry. Changing the passphrase protects later saves, not copies already taken: they still open with the secrets they were made with. The recovery key is written down by a person, and Vault keeps no copy. Losing both secrets loses the chamber. Common or leaked passphrases are not detected yet, and secrets in use are not protected from swap or from other programs of the same user.
+
+## Linux preview boundary
+
+The preview accepts no real password: it makes each one itself, and there is no field to type one. Its counter is an ordinary file, so it notices an old vault file but not an old folder.
+
+What it cannot protect from, also later with a real counter: a program that may read its memory, watch the screen or keyboard, or read the clipboard. The window toolkit and the clipboard keep copies of what they show, and nobody can clear those. A hidden password always shows twelve stars, so the screen does not give away its length. A typed passphrase is not given to screen readers.
+
+A copied password is taken off the clipboard after a while, and when the program ends, if it is still there. Clipboard histories are asked not to keep it, and some may ignore that.
+
+Restoring a copy gives the vault a new entry in the counter, and the counter interface has no way to end the old one. Whoever kept the very last file from before the restore could put it back, and it would open. That needs a change in the counter's contract with Keyring.

@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { Heading, Look, Press, Status, Words } from "parts.slint";
+
+component Setting inherits VerticalLayout {
+    in property <string> title;
+    in property <string> about;
+    in property <string> value;
+    callback act();
+    HorizontalLayout {
+        min-height: 72px;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 650; }
+            Text { text: root.about; color: Theme.soft; font-size: 15px; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Press { text: root.value; spoken: root.title + ", " + root.value; clicked => { root.act(); } } }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+}
+
+/// Not wider than somebody likes to read, whatever the window is.
+component Paragraph inherits HorizontalLayout {
+    in property <string> text;
+    in property <length> size: 15px;
+    Words { text: root.text; font-size: root.size; color: Theme.soft; max-width: 640px; }
+    Rectangle { horizontal-stretch: 1; }
+}
+
+export component Backups inherits VerticalLayout {
+    padding: 64px;
+    padding-top: 56px;
+    spacing: 16px;
+    Heading { text: "Backups"; }
+    Paragraph { size: 17px; text: "A backup is a sealed copy of your whole vault. It opens with the passphrase that you had when you made it. In this preview it stays in the test folder. Real backups belong on another drive."; }
+    HorizontalLayout { alignment: start; padding-top: 8px; Press { text: "Make a backup"; look: Look.primary; size: 17px; side: 28px; height: 52px; clicked => { State.back-up(); } } }
+    Status { text: State.note; tone: State.tone; min-height: 22px; }
+    list := ScrollView {
+        vertical-stretch: 1;
+        content-width: self.visible-width;
+        VerticalLayout {
+            alignment: start;
+            if State.backups.length > 0 : Rectangle { height: 2px; background: Theme.line; }
+            for backup in State.backups : VerticalLayout {
+                HorizontalLayout {
+                    min-height: 62px;
+                    spacing: 16px;
+                    Text { width: 160px; text: backup.title; color: Theme.text; font-size: 17px; font-weight: 650; vertical-alignment: center; }
+                    Text { text: backup.text; color: Theme.soft; font-size: 17px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+            }
+        }
+    }
+}
+
+export component Settings inherits VerticalLayout {
+    padding: 64px;
+    padding-top: 56px;
+    alignment: start;
+    Heading { text: "Settings"; }
+    Rectangle { height: 24px; }
+    Rectangle { height: 2px; background: Theme.line; }
+    Setting { title: "Lock after"; about: "When nobody uses Vault. The time that the computer sleeps counts too."; value: State.lock-after == 1 ? "1 minute" : State.lock-after + " minutes"; act => { State.change-lock-after(); } }
+    Setting { title: "Clear the clipboard after"; about: "So that a copied password does not stay there."; value: State.clear-after + " seconds"; act => { State.change-clear-after(); } }
+    Setting { title: "Appearance"; about: "Light or dark."; value: Theme.dark ? "Dark" : "Light"; act => { State.change-appearance(); } }
+    Setting { title: "Passphrase and recovery key"; about: "Changing one always changes both."; value: "Change"; act => { State.new-passphrase(); } }
+    Rectangle { height: 24px; }
+    Paragraph { text: "Report a bug at github.com/GoreeCloud/vault/issues. Never write a password, a user name or a website in a report. There is no private place for security problems yet: write only that you found one, and no details."; }
+    Rectangle { height: 8px; }
+    Paragraph { text: "Vault for Linux, preview " + State.version + ". GPL-3.0-only. Made with Slint."; }
+    Status { text: State.note; tone: State.tone; }
+}

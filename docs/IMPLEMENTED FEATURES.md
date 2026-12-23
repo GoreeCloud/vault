@@ -2,24 +2,26 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.24 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.25 |
+| Last edited | 2026-12-23T12:29:01-06:00 |
 | External edition | Not assigned |
 
-Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There is no app, release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
+Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There is a preview app for Linux, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
 
 | Capability | Where | State |
 | --- | --- | --- |
 | Sealed chamber: encryption, passphrase and recovery key, refusal of older files | [`core/chamber`](CHAMBER-FORMAT.md) | Tested component, made-up data |
 | One chamber on several devices, shutting out a lost one, seeing when each last saved | [`core/chamber`](SHARED-CHAMBERS.md) | Tested component. Nothing carries copies between devices |
-| Restoring a copy after a lost counter | [`core/chamber`](LOST-COUNTER.md) | Tested component. Only the trial program has a screen |
+| Restoring a copy after a lost counter | [`core/chamber`](LOST-COUNTER.md) | Tested component. The trial program and the Linux preview have a screen for it |
+| What a password entry holds, and making passwords | [`core/passwords`](PASSWORD-ENTRY.md) | Tested component, made-up data |
+| A first app for Linux | [`apps/linux`](../apps/linux/README.md) | Preview. Makes every password itself and accepts no real one |
 | Adding a device | [`core/chamber`](ADDING-DEVICES.md) | Tested proposal |
 | Catalog of 24 kinds of credentials, references to them, review of permissions | `core/catalog` | In memory, without any secrets |
 | One-time codes | `engines/mfa` | Imported library. No way to enroll a code |
 | Trying a chamber by hand | [`qualification/trial`](../qualification/trial/README.md) | Test only. Accepts no real items |
 | Carrying copies through Open Sync | [`qualification/open-sync`](OPEN-SYNC-EXCHANGE.md) | Tested proposal, private instance only |
 | Using Keyring's counter service | [`qualification/keyring-counter`](../qualification/keyring-counter/README.md) | Tested with a simulated TPM only |
-| Passwords, PINs, random secrets and passphrases | [`qualification/generation`](GENERATORS.md) | Reference in Python. Not part of Vault yet |
+| Passwords, PINs, random secrets and passphrases | [`qualification/generation`](GENERATORS.md) | Reference in Python. Only passwords are part of Vault so far, in [`core/passwords`](PASSWORD-ENTRY.md) |
 | Overview for an administrator | [`qualification/admin`](../qualification/admin/README.md) | Preview with made-up services |
 
 ## Platforms
@@ -33,7 +35,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 
 - There is no counter for real use, no protected place for keys and no check of who is asking.
 - No real TPM was used by Vault. A power cut was simulated, never tested on real hardware.
-- Nothing was tried with a screen reader yet.
+- Nobody has used Vault with a real screen reader yet. A test only reads what the Linux preview would tell one.
 - The work has been reviewed by its author only.
 
 The sections below describe each part as it was when it was built.
@@ -136,3 +138,11 @@ If the counter is lost, a person can compare the copies of a chamber and restore
 ## One chamber on several devices
 
 Copies of one chamber from several devices can be combined, and a lost device can be shut out. [The rules](SHARED-CHAMBERS.md) are built into `core/chamber` and tested with real encryption and made-up data. Each device's name and the time of its last save are kept inside the sealed chamber, so that a person can notice when copies do not arrive. [A proposal](OPEN-SYNC-EXCHANGE.md) for carrying copies through Open Sync is built and tested against a private instance. Open Sync no longer fills up through many changes, but it cannot be reached over a network yet. Nothing carries copies between devices, only the trial program lets a person choose between two values, and adding a device is [a proposal](ADDING-DEVICES.md) that only the trial program plays through. No device can share a chamber in practice.
+
+## First app for Linux
+
+[A preview](../apps/linux/README.md) of the screens that the owner approved. A person can set up a vault, write down and check the recovery key, open and lock it, add, find, change, copy and remove passwords, make a backup, and choose between copies when somebody put an old file back. It locks itself, and it clears the clipboard.
+
+It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 18 tests use it without its window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
+
+Not tried: a real screen reader, Wayland, other desktops, and a computer with a security chip.

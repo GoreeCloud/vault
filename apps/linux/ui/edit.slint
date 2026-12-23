@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { Theme } from "theme.slint";
+import { Page, State } from "state.slint";
+import { Characters, Choice, Field, Heading, Look, Press, Slider, Status, Words } from "parts.slint";
+
+export component Edit inherits HorizontalLayout {
+    // Room for everything, also in the smallest window.
+    in property <bool> low;
+    in property <bool> narrow;
+    property <int> length: 20;
+    property <bool> letters: true;
+    property <bool> digits: true;
+    property <bool> symbols: true;
+    function again() { State.make-another(self.length, self.letters, self.digits, self.symbols); }
+    padding: root.narrow ? 40px : 64px;
+    padding-top: root.low ? 36px : 52px;
+    padding-bottom: 28px;
+    VerticalLayout {
+        spacing: 24px;
+        Heading { text: State.editing ? "Change " + State.form-name : "New password"; overflow: elide; wrap: no-wrap; }
+        HorizontalLayout {
+            spacing: root.narrow ? 40px : 56px;
+            VerticalLayout {
+                width: root.narrow ? 260px : 300px;
+                alignment: start;
+                spacing: 18px;
+                Field { label: "Name"; text <=> State.form-name; init => { self.take-focus(); } }
+                Field { label: "User name"; text <=> State.form-user; }
+                Field { label: "Website"; text <=> State.form-site; }
+                Field { label: "Note"; text <=> State.form-note; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 18px;
+                HorizontalLayout {
+                    Text { text: "Password"; color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                    Press { text: "Make another"; clicked => { again(); } }
+                }
+                Rectangle {
+                    height: root.low ? 132px : 208px;
+                    border-radius: 26px;
+                    background: Theme.canvas;
+                    clip: true;
+                    Characters { x: 16px; width: parent.width - 32px; cells: State.fresh; numbered: false; centered: true; size: root.low || State.fresh.length > 30 ? 24px : 34px; step: root.low || State.fresh.length > 30 ? 27px : 38px; }
+                }
+                HorizontalLayout {
+                    Text { text: "Length"; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-stretch: 1; }
+                    Text { text: State.fresh.length + " characters"; color: Theme.text; font-size: 15px; font-weight: 600; }
+                }
+                Slider { label: "Length"; minimum: 12; maximum: 40; value <=> length; changed-to(to) => { again(); } }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Choice { text: "Letters"; ink: Theme.text; on: letters; flipped => { if (!letters || digits || symbols) { letters = !letters; again(); } } }
+                    Choice { text: "Digits"; ink: Theme.digit; on: digits; flipped => { if (!digits || letters || symbols) { digits = !digits; again(); } } }
+                    Choice { text: "Symbols"; ink: Theme.sign; on: symbols; flipped => { if (!symbols || letters || digits) { symbols = !symbols; again(); } } }
+                }
+                Words { font-size: 15px; color: Theme.soft; text: "This preview makes every password itself. Typing one that you use comes later, when Vault can protect it."; }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 12px;
+            Press { text: "Save in your vault"; look: Look.primary; size: 17px; side: 30px; height: 52px; clicked => { State.save(State.form-name, State.form-user, State.form-site, State.form-note); } }
+            Press { text: "Cancel"; look: Look.link; size: 16px; height: 52px; clicked => { State.go(Page.passwords); } }
+            Status { text: State.note; tone: State.tone; vertical-alignment: center; horizontal-stretch: 1; min-width: 100px; }
+        }
+    }
+}

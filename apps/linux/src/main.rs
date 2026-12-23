@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The window. Vault itself works on a thread of its own, because checking a
+//! passphrase takes about a second and the window must not freeze meanwhile.
+
+// Not `forbid`: the code that Slint makes from `ui/` has its own exceptions.
+#![deny(unsafe_code)]
+
+mod clipboard;
+mod window;
+
+use goreecloud_vault_linux::folder::Folder;
+use goreecloud_vault_linux::vault::Vault;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn default_folder() -> Option<PathBuf> {
+    let absolute = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let data =
+        absolute("XDG_DATA_HOME").or_else(|| Some(absolute("HOME")?.join(".local/share")))?;
+    Some(data.join("goreecloud-vault-preview"))
+}
+
+fn start() -> Result<(), String> {
+    let mut words = std::env::args_os().skip(1);
+    let (folder, more) = (words.next().map(PathBuf::from), words.next());
+    if more.is_some()
+        || folder
+            .as_ref()
+            .is_some_and(|f| f.as_os_str().as_encoded_bytes().starts_with(b"-"))
+    {
+        return Err("Usage: goreecloud-vault [folder for made-up data]".into());
+    }
+    let folder = folder
+        .or_else(default_folder)
+        .ok_or("There is no home folder.")?;
+    let clock = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |t| t.as_secs())
+    };
+    let vault = Vault::new(Folder::open(&folder)?, Arc::new(clock));
+    window::run(vault)
+}
+
+fn main() -> ExitCode {
+    match start() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("{why}");
+            ExitCode::FAILURE
+        }
+    }
+}

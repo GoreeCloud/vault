@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { Theme } from "theme.slint";
+
+export enum Look { primary, tonal, link, danger, amber }
+
+export struct Cell { ch: string, number: string, kind: int }
+
+export component Words inherits Text {
+    color: Theme.text;
+    font-size: 17px;
+    wrap: word-wrap;
+}
+
+export component Heading inherits Words {
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: -0.6px;
+}
+
+/// One line that says how it went. A screen reader says it when it changes.
+export component Status inherits Text {
+    in property <int> tone;
+    accessible-role: text;
+    accessible-label: root.text;
+    accessible-live-region: polite;
+    color: tone == 2 ? Theme.negative : tone == 1 ? Theme.positive : Theme.soft;
+    font-size: 15px;
+    font-weight: 600;
+    wrap: word-wrap;
+}
+
+component Ring inherits Rectangle {
+    in property <length> around;
+    Rectangle {
+        x: -4px;
+        y: -4px;
+        width: root.width + 8px;
+        height: root.height + 8px;
+        border-radius: root.around + 4px;
+        border-width: 3px;
+        border-color: Theme.focus;
+    }
+}
+
+export component Press inherits Rectangle {
+    in property <string> text;
+    in property <string> spoken: root.text;
+    in property <Look> look: Look.tonal;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <length> size: 15px;
+    in property <length> side: 18px;
+    callback clicked();
+    property <color> ink: look == Look.primary ? Theme.on-brand : look == Look.amber ? Theme.night
+        : look == Look.link ? Theme.link : look == Look.danger ? Theme.negative : Theme.text;
+    property <color> fill: look == Look.primary ? Theme.brand : look == Look.amber ? Theme.amber
+        : look == Look.tonal ? Theme.tonal : ta.has-hover ? Theme.tonal : transparent;
+
+    accessible-role: button;
+    accessible-label: root.spoken;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    forward-focus: keys;
+    height: 44px;
+    horizontal-stretch: 0;
+    border-radius: self.height > 48px ? 18px : 14px;
+    background: ta.pressed ? root.fill.mix(root.ink, 85%) : root.fill;
+    opacity: root.enabled ? 1 : 0.6;
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    HorizontalLayout {
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: 10px;
+        alignment: center;
+        if root.icon.width > 0 : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                height: root.look == Look.amber ? 18px : 22px;
+                width: self.height * (root.icon.width / root.icon.height);
+                colorize: root.ink;
+                accessible-role: none;
+            }
+        }
+        if root.text != "" : Text {
+            text: root.text;
+            color: root.ink;
+            font-size: root.size;
+            font-weight: 650;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    if keys.has-focus : Ring { around: root.border-radius; }
+}
+
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> show-label: true;
+    in property <InputType> kind: InputType.text;
+    in property <string> font;
+    in property <length> size: 17px;
+    in property <length> tall: 48px;
+    in property <length> indent: 16px;
+    in property <bool> enabled: true;
+    in-out property <string> text <=> input.text;
+    callback accepted();
+    callback edited(string);
+    public function take-focus() { input.focus(); }
+    forward-focus: input;
+    spacing: 8px;
+
+    if root.show-label : Text {
+        text: root.label;
+        color: Theme.text;
+        font-size: 14px;
+        font-weight: 600;
+        accessible-role: none;
+    }
+    Rectangle {
+        height: root.tall;
+        border-radius: root.tall > 50px ? 18px : 12px;
+        border-width: root.tall > 50px ? 2px : 1px;
+        border-color: Theme.edge;
+        background: Theme.surface;
+        TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+        Rectangle {
+            x: root.indent;
+            width: parent.width - root.indent - 16px;
+            clip: true;
+            if input.text == "" && root.placeholder != "" : Text {
+                x: 0;
+                text: root.placeholder;
+                color: Theme.soft;
+                font-size: root.size;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            input := TextInput {
+                property <length> shift;
+                accessible-label: root.label;
+                enabled: root.enabled;
+                input-type: root.kind;
+                font-family: root.font;
+                font-size: root.size;
+                color: Theme.text;
+                selection-background-color: Theme.brand;
+                selection-foreground-color: Theme.on-brand;
+                single-line: true;
+                vertical-alignment: center;
+                height: 100%;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.shift));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                cursor-position-changed(at) => {
+                    if (at.x + self.shift < 0) {
+                        self.shift = -at.x;
+                    } else if (at.x + self.shift > parent.width - self.text-cursor-width) {
+                        self.shift = parent.width - at.x - self.text-cursor-width;
+                    }
+                }
+                accepted => { root.accepted(); }
+                edited => { root.edited(self.text); }
+            }
+        }
+        if input.has-focus : Ring { around: parent.border-radius; }
+    }
+}
+
+/// A password that can be read aloud or typed on a television: every character
+/// has its own place, and its number if there is room.
+export component Characters inherits Rectangle {
+    in property <[Cell]> cells;
+    in property <length> size: 28px;
+    in property <length> step: 27px;
+    in property <bool> numbered: true;
+    in property <bool> centered;
+    property <int> across: max(1, floor(root.width / root.step));
+    property <int> rows: ceil(root.cells.length / root.across);
+    property <length> row-height: root.size * 1.35 + (root.numbered ? 20px : 6px);
+    min-height: root.rows * root.row-height;
+    for cell[i] in root.cells : Rectangle {
+        property <int> line: floor(i / root.across);
+        property <int> in-this-line: self.line == root.rows - 1 ? root.cells.length - self.line * root.across : root.across;
+        width: root.step;
+        height: root.row-height;
+        x: mod(i, root.across) * root.step + (root.centered ? (root.width - self.in-this-line * root.step) / 2 : 0px);
+        y: self.line * root.row-height + (root.centered ? (root.height - root.rows * root.row-height) / 2 : 0px);
+        VerticalLayout {
+            Text {
+                text: cell.ch;
+                horizontal-alignment: center;
+                font-family: Theme.mono;
+                font-size: root.size;
+                font-weight: 600;
+                color: cell.kind == 1 ? Theme.digit : cell.kind == 2 ? Theme.sign : Theme.text;
+            }
+            if root.numbered : Text {
+                text: cell.number;
+                horizontal-alignment: center;
+                font-size: 12px;
+                color: Theme.soft;
+                accessible-role: none;
+            }
+        }
+    }
+}
+
+export component Slider inherits Rectangle {
+    in property <string> label;
+    in property <int> minimum;
+    in property <int> maximum;
+    in-out property <int> value;
+    callback changed-to(int);
+    function set(to: int) {
+        if (max(root.minimum, min(root.maximum, to)) != root.value) {
+            root.value = max(root.minimum, min(root.maximum, to));
+            root.changed-to(root.value);
+        }
+    }
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.set(root.value + 1); }
+    accessible-action-decrement => { root.set(root.value - 1); }
+    accessible-action-set-value(to) => { root.set(round(to.to-float())); }
+    forward-focus: keys;
+    height: 44px;
+    property <length> room: self.width - 24px;
+    property <float> part: (root.value - root.minimum) / (root.maximum - root.minimum);
+    Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.edge;
+        Rectangle { x: 0; width: 12px + root.room * root.part; border-radius: 3px; background: Theme.brand; }
+    }
+    knob := Rectangle {
+        x: root.room * root.part;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        background: Theme.brand;
+        if keys.has-focus : Ring { around: 12px; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        function follow() {
+            root.set(round(root.minimum + (self.mouse-x - 12px) / root.room * (root.maximum - root.minimum)));
+        }
+        pointer-event(event) => { if (event.kind == PointerEventKind.down) { keys.focus(); self.follow(); } }
+        moved => { if (self.pressed) { self.follow(); } }
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) { root.set(root.value + 1); return accept; }
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) { root.set(root.value - 1); return accept; }
+            if (event.text == Key.Home) { root.set(root.minimum); return accept; }
+            if (event.text == Key.End) { root.set(root.maximum); return accept; }
+            reject
+        }
+    }
+}
+
+/// A choice that is on or off. The mark tells it apart without color.
+export component Choice inherits Rectangle {
+    in property <string> text;
+    in property <color> ink;
+    in property <bool> on;
+    callback flipped();
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flipped(); }
+    forward-focus: keys;
+    height: 48px;
+    horizontal-stretch: 1;
+    border-radius: 14px;
+    border-width: 2px;
+    border-color: root.on ? Theme.brand : Theme.edge;
+    background: root.on ? Theme.brand : transparent;
+    TouchArea { mouse-cursor: pointer; clicked => { root.flipped(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.flipped(); return accept; }
+            reject
+        }
+    }
+    Text {
+        text: (root.on ? "✓  " : "") + root.text;
+        color: root.on ? Theme.on-brand : root.ink;
+        font-size: 16px;
+        font-weight: 650;
+        accessible-role: none;
+    }
+    if keys.has-focus : Ring { around: 14px; }
+}

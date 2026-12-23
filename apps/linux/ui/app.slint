@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Line, Page, Picked, Place, Row, State } from "state.slint";
+import { Cell, Look, Press } from "parts.slint";
+import { Door } from "door.slint";
+import { Check, Locked, Old-file, Paper, Phrase } from "outside.slint";
+import { Passwords } from "passwords.slint";
+import { Edit } from "edit.slint";
+import { Backups, Settings } from "more.slint";
+
+export { Cell, Line, Page, Picked, Place, Row, State, Theme }
+
+component Destination inherits Rectangle {
+    in property <string> text;
+    in property <string> count;
+    in property <image> icon;
+    in property <bool> here;
+    callback clicked();
+    property <color> ink: root.here ? Theme.door : Theme.pale;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.here;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    height: 48px;
+    border-radius: 14px;
+    background: root.here ? Theme.pale : ta.has-hover ? #FFFFFF1C : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; width: 22px; height: 22px; colorize: root.ink; accessible-role: none; }
+        }
+        Text {
+            text: root.text;
+            color: root.ink;
+            font-size: 16px;
+            font-weight: root.here ? 700 : 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        Text { text: root.count; color: root.ink; font-size: 14px; vertical-alignment: center; accessible-role: none; }
+    }
+    if keys.has-focus : Rectangle { border-radius: 14px; border-width: 3px; border-color: Theme.amber; }
+}
+
+component Side inherits Rectangle {
+    width: 236px;
+    background: Theme.door;
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 20px;
+        padding-bottom: 18px;
+        spacing: 4px;
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-bottom: 20px;
+            spacing: 10px;
+            Image { source: @image-url("art/emblem.svg"); width: 46px; height: 46px; accessible-role: none; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: "Your vault"; color: Theme.pale; font-size: 16px; font-weight: 700; }
+                Text { text: "Preview, made-up data"; color: Theme.amber; font-size: 13px; }
+            }
+        }
+        VerticalLayout {
+            accessible-role: tab-list;
+            accessible-label: "Vault";
+            spacing: 4px;
+            Destination {
+                text: "Passwords";
+                count: State.total;
+                icon: @image-url("art/passwords.svg");
+                here: State.page == Page.passwords || State.page == Page.edit;
+                clicked => { State.go(Page.passwords); }
+            }
+            Destination {
+                text: "Backups";
+                icon: @image-url("art/backups.svg");
+                here: State.page == Page.backups;
+                clicked => { State.go(Page.backups); }
+            }
+            Destination {
+                text: "Settings";
+                icon: @image-url("art/settings.svg");
+                here: State.page == Page.settings;
+                clicked => { State.go(Page.settings); }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Press {
+            text: "Lock now";
+            icon: @image-url("art/bolts.svg");
+            look: Look.amber;
+            size: 16px;
+            height: 52px;
+            clicked => { State.lock(); }
+        }
+        Text {
+            text: State.lock-after == 1 ? "Locks after 1 minute" : "Locks after " + State.lock-after + " minutes";
+            color: Theme.pale-soft;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: bottom;
+            height: 26px;
+        }
+    }
+}
+
+export component App inherits Window {
+    title: "Vault (preview)";
+    icon: @image-url("art/app-icon.svg");
+    min-width: 1080px;
+    min-height: 680px;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: Theme.surface;
+    default-font-size: 16px;
+
+    property <bool> dark: Theme.dark;
+    property <bool> at-the-door: State.place != Place.open || State.step > 0;
+    property <length> door-width: min(560px, root.width * 0.44);
+
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    // Every key counts as a sign that somebody is there.
+    FocusScope {
+        capture-key-pressed(event) => { State.touched(); reject }
+
+        // Outside: setting up, locked, or a file that is not the latest one.
+        if root.at-the-door : Rectangle {
+            background: Theme.canvas;
+            Door {
+                x: 0;
+                width: root.door-width;
+                height: 100%;
+                first: State.step > 0 ? State.step > 1 : !State.opening;
+                second: State.step > 0 ? State.step > 2 : !State.opening;
+                third: State.step == 0 && !State.opening;
+                turned: State.opening;
+            }
+            Rectangle {
+                x: root.door-width + (root.width > 1150px ? 100px : 76px);
+                width: min(520px, parent.width - self.x - 32px);
+                if State.place == Place.locked && State.step == 0 : Locked { }
+                if State.step == 1 : Phrase { }
+                if State.step == 2 : Paper { }
+                if State.step == 3 : Check { }
+                if State.place == Place.old-file : Old-file { }
+            }
+        }
+
+        if !root.at-the-door : HorizontalLayout {
+            Side { }
+            if State.page == Page.passwords : Passwords { }
+            if State.page == Page.edit : Edit { low: root.height < 760px; narrow: root.width < 1216px; }
+            if State.page == Page.backups : Backups { }
+            if State.page == Page.settings : Settings { }
+        }
+    }
+}

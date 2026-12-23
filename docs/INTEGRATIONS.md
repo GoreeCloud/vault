@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-23T12:29:01-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -12,7 +12,7 @@ No integration is live. No secrets, addresses or accounts belong in this file.
 
 | Platform | Planned boundary | State |
 | --- | --- | --- |
-| GoreeCloud UI | Shared components and accessibility for every screen | Not started; there is only a text program for trials |
+| GoreeCloud UI | Shared components and accessibility for every screen | The Linux preview uses its corner sizes and status colors. GoreeCloud UI has no shared parts for Slint yet, except one for unavailable actions, so the preview has its own. The window controls of GoreeCloud UI are not used |
 | GoreeCloud Mesh | Narrow access for other services; never secrets in events | Not started |
 | GoreeCloud Identity | Who a person and a device are. Signing in never opens a vault | Not started |
 | Open Sync | Carries sealed copies between devices and cannot read them | [Proposal](OPEN-SYNC-EXCHANGE.md), tested against a private instance |
@@ -40,7 +40,7 @@ It is not copied. Both are Apache-2.0 and pinned to one revision in [the import 
 
 ## Third-party libraries
 
-Exact versions and checksums are in each `Cargo.lock`.
+Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings in several hundred packages, nearly all through Slint. On December 23, 2026 osv.dev listed no vulnerability in any of them. It listed as no longer maintained: `bincode`, `chrono`, `pin-utils`, `ttf-parser`, `zbus_names`, `zvariant` and `zvariant_derive`. All of these come with other packages, and Vault does not call them itself.
 
 | Library | Used for | Used by |
 | --- | --- | --- |
@@ -50,6 +50,10 @@ Exact versions and checksums are in each `Cargo.lock`.
 | `rusqlite` 0.44.0 with SQLite | Writing the chamber file safely | `core/chamber` |
 | `getrandom` 0.4.4, `zeroize` 1.9.2, `unicode-normalization` 0.1.26 | Random numbers, clearing memory, equal passphrases on every keyboard | `core/chamber` |
 | `rpassword` 7.5.5 | Typing a passphrase without showing it | The trial program only |
+| Slint 1.19.0, used under GPL-3.0-only | The window, and describing it to screen readers | `apps/linux` |
+| `fontique` 0.12.0 | Finding the fixed-width typeface of the computer. Slint uses it too | `apps/linux` |
+| `arboard` 3.6.1 | The clipboard | `apps/linux` |
+| `jiff` 1.1.1 | Dates in the time zone of the computer | `apps/linux` |
 | `swtpm` and the TSS 2 libraries | A simulated TPM | One hosted test only |
 
 ## Interfaces
