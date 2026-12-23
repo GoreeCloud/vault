@@ -12,4 +12,8 @@ Qualification command (run from engine directory with reviewed dependency cache 
 
 Source: https://github.com/GoreeCloud/open-sync at 30a4f3bfe79b080ca6829852a9afbbb075b8d989. License: Apache-2.0, first-party. Used unmodified by `qualification/open-sync` only: `open-sync-core`, which has no dependencies, and for one local test `open-sync-postgres`. No other part of Vault depends on it.
 
+## GoreeCloud Keyring (test dependency, not copied)
+
+Source: https://github.com/GoreeCloud/keyring at cae0be2456a37673d5be27686c02e660bdb7931a. License: Apache-2.0, first-party. Used unmodified by `qualification/keyring-counter` only: `gc-keyring` for its counter rules, `keyring-counter-service`, and for the tests with a simulated TPM `keyring-tpm-service` and `keyring-tpm-counter-qualification`. No other part of Vault depends on it. All locked third-party versions are ones that Vault or Keyring already used.
+
 No Passkey-rs or Bitwarden source is included in this baseline.

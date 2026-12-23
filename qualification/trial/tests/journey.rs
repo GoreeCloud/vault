@@ -2,7 +2,7 @@
 //! Whole visits to the tool, as a person would make them.
 
 use goreecloud_vault_catalog::{ChamberId, RecordKind};
-use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Mark, Wear};
+use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Mark};
 use goreecloud_vault_chamber::arrival::DeviceCode;
 use goreecloud_vault_chamber::live::LiveChamber;
 use goreecloud_vault_chamber::unlock::{Passphrase, RecoveryKey, Unlock};
@@ -270,6 +270,73 @@ fn a_folder_is_used_by_one_program_at_a_time() {
     assert!(Folder::open(&scratch.folder()).is_ok());
 }
 
+/// The counter goes away while the chamber is open, after some answers.
+struct Unplugged {
+    script: Script,
+    after: usize,
+    counter: PathBuf,
+}
+
+impl Unplugged {
+    fn next(&mut self, hidden: bool, prompt: &str) -> Option<Zeroizing<String>> {
+        if self.after == 0 {
+            let _ = std::fs::remove_file(&self.counter);
+        }
+        self.after = self.after.wrapping_sub(1);
+        match hidden {
+            true => self.script.ask_hidden(prompt),
+            false => self.script.ask(prompt),
+        }
+    }
+}
+
+impl Console for Unplugged {
+    fn say(&mut self, text: &str) {
+        self.script.say(text);
+    }
+
+    fn ask(&mut self, prompt: &str) -> Option<Zeroizing<String>> {
+        self.next(false, prompt)
+    }
+
+    fn ask_hidden(&mut self, prompt: &str) -> Option<Zeroizing<String>> {
+        self.next(true, prompt)
+    }
+}
+
+#[test]
+fn a_person_is_told_that_the_counter_does_not_answer() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let answers = ["1", FIRST, "1", "1", "2", "1", FIRST, "4"];
+    let script = Script {
+        answers: answers.map(String::from).into(),
+        shown: String::new(),
+        keys: Vec::new(),
+        codes: Vec::new(),
+    };
+    let counter = folder.join("counter.txt");
+    let after = 2; // it is open then
+    let mut console = Unplugged {
+        script,
+        after,
+        counter,
+    };
+    run(&mut console, &folder).unwrap();
+    let shown = console.script.shown;
+    let expected = [
+        "The chamber is unlocked.",
+        "The counter does not answer. Nothing can be saved until it does.",
+        "  1  Made-up item 1",
+        "It is unclear whether the change was saved.",
+        "The counter file is missing or damaged.",
+    ];
+    assert_in_order(&shown, &expected);
+    assert_eq!(shown.matches("does not answer").count(), 1, "said once");
+    assert!(!shown.contains("HAS REACHED ITS LIMIT"));
+}
+
 /// The same cases that Vault's rules and Keyring's counter run.
 #[test]
 fn the_test_counter_follows_the_shared_contract() {
@@ -320,6 +387,7 @@ fn the_test_counter_follows_the_shared_contract() {
                 AnchorError::Unavailable => "unavailable",
                 AnchorError::Exhausted => "exhausted",
                 AnchorError::Later => "later",
+                AnchorError::Full => "full",
             }
             .into()
         });
@@ -345,10 +413,7 @@ fn a_missing_or_damaged_counter_is_no_answer() {
     assert_eq!(answer(), Err(AnchorError::Unavailable));
     assert_eq!(
         FileCounter::at(&path).wear(),
-        Some(Wear {
-            left: 0,
-            warn: true
-        }),
+        Err(AnchorError::Unavailable),
         "no answer is never good news"
     );
     let line = format!("{} 1 {}", "00".repeat(16), "07".repeat(24));

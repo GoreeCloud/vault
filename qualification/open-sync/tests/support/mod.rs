@@ -64,8 +64,8 @@ impl Anchor for Counter {
         self.set(store, next);
         Ok(())
     }
-    fn wear(&self) -> Option<Wear> {
-        None
+    fn wear(&self) -> Result<Option<Wear>, AnchorError> {
+        Ok(None)
     }
 }
 

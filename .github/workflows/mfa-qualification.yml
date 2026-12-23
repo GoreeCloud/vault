@@ -50,6 +50,12 @@ jobs:
         run: cargo +1.99.1 test --manifest-path qualification/open-sync/Cargo.toml --locked -j 2
       - name: Lint Open Sync exchange
         run: cargo +1.99.1 clippy --manifest-path qualification/open-sync/Cargo.toml --locked --offline --all-targets -- -D warnings
+      - name: Check Keyring counter formatting
+        run: cargo +1.99.1 fmt --manifest-path qualification/keyring-counter/Cargo.toml -- --check
+      - name: Test Keyring counter
+        run: cargo +1.99.1 test --manifest-path qualification/keyring-counter/Cargo.toml --locked -j 2
+      - name: Lint Keyring counter
+        run: cargo +1.99.1 clippy --manifest-path qualification/keyring-counter/Cargo.toml --locked --offline --all-targets -- -D warnings
       - name: Test local generator qualification
         run: python3 -I -B -m unittest discover -s qualification/generation -p test_local_generator.py
       - name: Test synthetic storage transaction recovery

@@ -328,7 +328,7 @@ impl<A: Anchor> LiveChamber<A> {
 
     /// How much use the counter has left, or `None` if it does not wear out.
     /// Check it after opening and after each change, and tell the person.
-    pub fn wear(&self) -> Option<Wear> {
-        self.store.wear()
+    pub fn wear(&self) -> Result<Option<Wear>, LiveError> {
+        Ok(self.store.wear()?)
     }
 }

@@ -35,6 +35,8 @@ pub enum Fault {
     FalseLater,
     /// Says the same, and then answers nothing.
     LaterThenSilent,
+    /// No room for another store. Nothing happened.
+    Full,
 }
 
 /// Test counter in a second file. A real one must live somewhere that cannot
@@ -79,7 +81,7 @@ impl TestAnchor {
 
     fn worn(&self) -> Result<(), AnchorError> {
         match self.wear() {
-            Some(Wear { left: 0, .. }) => Err(AnchorError::Exhausted),
+            Ok(Some(Wear { left: 0, .. })) => Err(AnchorError::Exhausted),
             _ => Ok(()),
         }
     }
@@ -121,6 +123,9 @@ impl Anchor for TestAnchor {
         if self.fault.get() == Fault::Later {
             return Err(AnchorError::Later);
         }
+        if self.fault.get() == Fault::Full {
+            return Err(AnchorError::Full);
+        }
         self.put(store, first);
         self.fail(Fault::AfterRegister)
     }
@@ -148,12 +153,15 @@ impl Anchor for TestAnchor {
         self.fail(Fault::AfterAdvance)
     }
 
-    fn wear(&self) -> Option<Wear> {
-        let left = self.limit.get()?.saturating_sub(self.changes.get());
-        Some(Wear {
-            left,
-            warn: left <= 1,
-        })
+    fn wear(&self) -> Result<Option<Wear>, AnchorError> {
+        self.fail(Fault::Read)?;
+        Ok(self.limit.get().map(|limit| {
+            let left = limit.saturating_sub(self.changes.get());
+            Wear {
+                left,
+                warn: left <= 1,
+            }
+        }))
     }
 }
 

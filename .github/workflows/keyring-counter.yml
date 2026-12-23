@@ -1,0 +1,33 @@
+name: Keyring counter qualification
+on:
+  push:
+    branches: [main]
+    paths: ["qualification/keyring-counter/**", "core/chamber/**", ".github/workflows/keyring-counter.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["qualification/keyring-counter/**", "core/chamber/**", ".github/workflows/keyring-counter.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulated-tpm:
+    name: simulated-tpm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: qualification/keyring-counter
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install the simulated TPM and its libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends swtpm swtpm-tools libtss2-dev pkg-config
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy
+      - name: Fetch locked dependencies
+        run: cargo +1.99.1 fetch --locked
+      - name: Test with a simulated TPM
+        run: cargo +1.99.1 test --locked --offline --features tpm --test tpm -- --show-output
+      - name: Lint
+        run: cargo +1.99.1 clippy --locked --offline --all-targets --features tpm -- -D warnings

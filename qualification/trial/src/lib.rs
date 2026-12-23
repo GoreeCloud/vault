@@ -156,7 +156,7 @@ fn unlocked(
             }),
             3 => items::remove(console, &mut live)?,
             // Asked first: nobody should write down a recovery key in vain.
-            4 if live.wear().is_some_and(|wear| wear.left == 0) => {
+            4 if is_worn_out(&live) => {
                 console.say(
                     "The counter has reached its limit, so the passphrase cannot be changed.\n\
                      Keep using the passphrase and recovery key you have.",
@@ -219,13 +219,21 @@ fn is_unclear(error: LiveError) -> bool {
         .contains(&error)
 }
 
-/// Say it once for each number of changes left.
-fn warn(console: &mut dyn Console, live: &Live, told: &mut Option<u64>) {
-    if let Some(wear) = live.wear().filter(|wear| wear.warn)
-        && *told != Some(wear.left)
-    {
-        console.say(&warning(wear));
-        *told = Some(wear.left);
+/// Whether the counter says for certain that it accepts no more changes.
+fn is_worn_out(live: &Live) -> bool {
+    matches!(live.wear(), Ok(Some(Wear { left: 0, .. })))
+}
+
+/// Say it once for each number of changes left, and once if there is no answer.
+fn warn(console: &mut dyn Console, live: &Live, told: &mut Option<String>) {
+    let text = match live.wear() {
+        Ok(Some(wear)) if wear.warn => warning(wear),
+        Ok(_) => return,
+        Err(_) => "\nThe counter does not answer. Nothing can be saved until it does.".into(),
+    };
+    if told.as_ref() != Some(&text) {
+        console.say(&text);
+        *told = Some(text);
     }
 }
 
@@ -470,6 +478,9 @@ fn explain(error: LiveError) -> &'static str {
             }
             StoreError::TryLater => {
                 "Not saved: too many changes in a short time. Nothing was changed. Wait a little."
+            }
+            StoreError::NoRoom => {
+                "The counter has no room for another chamber. The ones you have are not affected."
             }
             StoreError::Refused => "That could not be saved. Nothing was changed.",
             StoreError::NoMemory => "There is not enough free memory. This step needs 256 MiB.",

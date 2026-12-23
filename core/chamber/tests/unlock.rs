@@ -235,7 +235,7 @@ fn at_the_write_limit_the_passphrase_stays_as_it_was() {
         1,
         "memory does not run ahead"
     );
-    assert_eq!(live.wear().map(|wear| wear.left), Some(0));
+    assert_eq!(live.wear().unwrap().map(|wear| wear.left), Some(0));
     drop(live);
     assert_eq!(
         open_with(&scratch, NEW_PASSPHRASE),
