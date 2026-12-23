@@ -76,6 +76,16 @@ fn one_report_and_one_ordinary_change() {
         assert_eq!(removed, [""; 0], "removed by the owner");
         assert_eq!(texts(device.contents(), id(6)), ["tablet"]);
     }
+
+    // Without knowing of the loss, the tablet had believed the thief.
+    let [mut laptop, mut tablet, _] = attack();
+    tablet.change_key(TABLET).unwrap();
+    let copy = tablet.send().unwrap();
+    tablet.move_to(&laptop.send().unwrap(), LAPTOP).unwrap();
+    laptop.move_to(&copy, TABLET).unwrap();
+    for device in [&laptop, &tablet] {
+        assert_eq!(texts(device.contents(), id(1)), ["bank password"]);
+    }
 }
 
 #[test]
@@ -84,10 +94,12 @@ fn keeping_both_is_the_same_from_either_side_and_can_be_edited_as_usual() {
     let old = save(&old, label(7), &[add("code"), Edit::Link(id(1), id(7))]).unwrap();
     let mine = save(&old, label(2), &[remove(id(1)), add("mine")]).unwrap();
     let theirs = save(&old, label(3), &[add("theirs"), name(id(3), "new")]).unwrap();
+    // A save that did nothing but link two items must be listed as well.
+    let theirs = save(&theirs, label(8), &[Edit::Link(id(3), id(7))]).unwrap();
     let both = mine.keep_both(&theirs).unwrap();
     assert!(both == theirs.keep_both(&mine).unwrap());
     assert_eq!(both.items().count(), 4);
-    assert_eq!(both.links().count(), 1);
+    assert_eq!(both.links().count(), 2);
     assert_eq!(named(&both, "bank"), Named::Item(id(1)));
     assert_eq!(named(&both, "new"), Named::Item(id(3)));
     // What came back can be removed for good.
@@ -119,6 +131,7 @@ fn two_reporters_who_were_told_different_things_keep_both() {
     tablet.report_loss(TABLET, None).unwrap();
     let copy = tablet.send().unwrap();
     assert_eq!(laptop.move_to(&copy, TABLET), Ok(Moved::ChooseAgain));
+    assert_eq!(texts(laptop.contents(), id(2)), ["one", "two"]);
     laptop.change_key(THIRD).unwrap();
     let last = laptop.send().unwrap();
     tablet.move_to(&last, THIRD).unwrap();
@@ -156,6 +169,21 @@ fn a_backup_undoes_what_the_thief_did_before_the_report() {
         // What was made after the backup is still what the thief left.
         assert_eq!(texts(contents, id(2)), ["thief"]);
     }
+}
+
+/// The thief did not replace the value but rewrote the save that made it. The
+/// backup brings the real one back, beside the other.
+#[test]
+fn a_backup_undoes_a_rewritten_save() {
+    let [mut laptop, mut tablet, mut phone] = family();
+    let backup = tablet.contents().clone();
+    phone.forge(id(1), "forged");
+    laptop.0.body.contents = phone.contents().clone();
+    laptop.report_loss(LAPTOP, Some(&backup)).unwrap();
+    let both = ["bank password", "forged"];
+    assert_eq!(texts(laptop.contents(), id(1)), both);
+    tablet.move_to(&laptop.send().unwrap(), LAPTOP).unwrap();
+    assert_eq!(texts(tablet.contents(), id(1)), both);
 }
 
 /// Not a success. Without a backup, a removal from before the report stands.

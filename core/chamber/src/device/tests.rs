@@ -270,10 +270,15 @@ fn a_key_ended_by_the_other_current_key_is_refused_too() {
     assert_eq!(laptop.receive(&middle), Err(Refusal::EndedKey));
     assert_eq!(laptop.move_to(&middle, TABLET), Err(Refusal::EndedKey));
 
-    // The other way round, the older of the two is dropped for the newer.
-    let [mut laptop, _] = family();
-    laptop.0.key = desk.0.current().next().map(|_| desk.0.key.clone()).unwrap();
+    // The other way round, the newer one takes the place of the older.
+    let [mut laptop, mut tablet] = family();
     laptop.change_key(LAPTOP).unwrap();
-    assert_eq!(laptop.move_to(&last, THIRD), Ok(Moved::ChooseAgain));
-    assert_eq!(laptop.0.body.others.len(), 1);
+    tablet.change_key(TABLET).unwrap();
+    let copy = tablet.send().unwrap();
+    assert_eq!(laptop.move_to(&copy, TABLET), Ok(Moved::ChooseAgain));
+    tablet.change_key(THIRD).unwrap();
+    let copy = tablet.send().unwrap();
+    assert_eq!(laptop.move_to(&copy, THIRD), Ok(Moved::ChooseAgain));
+    let others: Vec<_> = laptop.0.body.others.keys().collect();
+    assert_eq!(others, [&tablet.0.key.label]);
 }

@@ -79,7 +79,7 @@ If the passphrase was changed on two devices at once, the first one to notice as
 
 **Before the report, nothing protects the chamber.** Every device accepts what the thief sends, removals included. A backup brings back what it holds, but only as part of the report. Later, the other devices would take the returned items for removed ones. Without a backup, a removal from before the report stands. So the "I lost a device" step must offer a backup, and each device should keep one.
 
-An item stays on the list of passwords to change until the person says that the password was changed where it is used. Correcting a title, or choosing between two values, does not take it off.
+An item stays on the list of passwords to change until the person says that the password was changed where it is used. Correcting a title does not take it off.
 
 An ordinary passphrase change uses the same steps, but waiting changes count in full and no list is shown.
 
@@ -108,7 +108,7 @@ Through real files with full-cost passphrase checks, each device with its own fi
 - A thief with the phone's file, its key and the old passphrase could not open what was saved after the loss was reported, and could not remove a password through a tablet that had not moved yet.
 - A separate reader, written from the format document in another language, read a chamber with a conflict, a link, a retired name, an ended key and a second current key.
 
-MUTATIONS
+77 parts of the rules, the encoding and the live chamber were broken one at a time. The tests first missed four of them; tests for those were added, and now all are caught.
 
 **A hole in the earlier rules.** The first model took over the labels of an ended key. A thief knows those, and could send one device something else under the label of another device's waiting save. Then the real password was dropped, or the two devices refused each other's copies for good. Two tests against that model showed both. Values from an ended key now get new labels.
 
@@ -117,7 +117,7 @@ A save that existed only on the device that was put back is gone. Nothing can br
 ## Limits and open work
 
 - **Until the loss is reported, a thief can keep devices apart** by telling them different things about one save. Their copies are then refused. Reporting the loss settles it.
-- **One narrow case can still drop a change.** The thief rewrites a save that a device had not sent yet to others, a second device accepts that, reports the loss, and a person replaces or removes the forged value there. When the first device then moves, its own value looks like one that was replaced on purpose.
+- **One narrow case can still drop a change.** The thief rewrites a save that one device had only sent to the server. A second device accepts that, reports the loss, and a person replaces or removes the forged value there. When the first device then moves, its own value looks like one that was replaced on purpose.
 - **Junk counts.** A thief can fill a chamber up to its limit through a device that has not moved. It must be removed there first.
 - **A server that works with the thief** can hide the new key from a device. That device then keeps sending under the old key. So the owner must open every device after a loss, and an app should show which ones still have the old key.
 - The thief can also upload junk that makes devices ask about a passphrase change that never happened. The account must be blocked at the server as well.
