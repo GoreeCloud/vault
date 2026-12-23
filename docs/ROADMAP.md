@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-23T12:29:01-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-23T13:36:17-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.
@@ -23,4 +23,3 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 2. Where an app finds the counter service, and which user that runs as. This has to come from the set-up of the computer.
 3. Protected keys and authorization, before any real credential.
 4. A counter for phones and other devices without a TPM.
-5. Taking an earlier counter entry out of use when a chamber is restored, so that its last file cannot come back.

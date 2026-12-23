@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.20 |
-| Last edited | 2026-12-23T12:29:01-06:00 |
+| Internal revision | rev.21 |
+| Last edited | 2026-12-23T13:36:17-06:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -113,4 +113,4 @@ What it cannot protect from, also later with a real counter: a program that may 
 
 A copied password is taken off the clipboard after a while, and when the program ends, if it is still there. Clipboard histories are asked not to keep it, and some may ignore that.
 
-Restoring a copy gives the vault a new entry in the counter, and the counter interface has no way to end the old one. Whoever kept the very last file from before the restore could put it back, and it would open. That needs a change in the counter's contract with Keyring.
+Restoring a copy ends every vault that the copies are from: the counter moves on to a save that nobody made, so not even the very last file from before opens again. Vault cannot end a vault of which it sees no copy. See [ending the old vault](docs/ENDING-OLD-VAULTS.md).

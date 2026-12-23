@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T12:29:01-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-23T13:36:17-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -60,5 +60,5 @@ The first uses the app without its window. The second starts the real window on 
 - The window has the frame of the desktop, not GoreeCloud's own window controls.
 - Nobody has used it with a real screen reader, on Wayland, on another desktop or on a second screen. The checks ran on X11 without a window manager.
 - Notes have one line. Backups stay in the folder of the vault. Entries that came from another device in two versions are not handled, because this preview has only one device.
-- After restoring a copy because an old file was put back, the counter still knows the vault from before. Whoever kept its very last file could put that back.
+- Restoring a copy also ends the vault from before, so that its last file does not open again. Vault cannot do that for a vault of which it sees no copy. See [ending the old vault](../../docs/ENDING-OLD-VAULTS.md).
 - There is no package, and nothing is installed or released.

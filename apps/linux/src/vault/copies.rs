@@ -5,11 +5,12 @@
 use super::words::{bad, count, explain, good, plain};
 use super::{Copy, Line, Place, Vault, chamber};
 use crate::when;
-use goreecloud_vault_chamber::anchor::Anchor;
+use goreecloud_vault_chamber::anchor::StoreId;
 use goreecloud_vault_chamber::live::LiveError;
 use goreecloud_vault_chamber::review::{Compared, Replaced};
-use goreecloud_vault_chamber::store::{StoreError, restore_backup, review_backup};
+use goreecloud_vault_chamber::store::{StoreError, restore_backup, retire, review_backup};
 use goreecloud_vault_chamber::unlock::{ChamberKey, Unlock};
+use std::collections::BTreeSet;
 
 const OWN: &str = "This computer";
 
@@ -125,24 +126,33 @@ impl Vault {
         let _ = std::fs::remove_file(&new); // an earlier try that was interrupted
         let unlock = Unlock::Key(&key);
         let made = restore_backup(path, &new, &unlock, counter, chamber(), save.mark());
-        let (store, unknown) = (
-            save.store(),
-            self.folder.counter().read(&save.store()) == Ok(None),
-        );
-        if let Err(error) = made.map(drop) {
+        // The restored vault takes the place of all that these copies are from.
+        // Before it does, make sure that none of their files opens again. If
+        // that is interrupted, the person is asked again, and nothing is lost.
+        let earlier: BTreeSet<StoreId> = self.copies.iter().map(|copy| copy.save.store()).collect();
+        let mut counter = self.folder.counter();
+        let ready = made.map(drop).and_then(|()| {
+            let mut stores = earlier.iter();
+            stores.try_for_each(|store| retire(&mut counter, store))
+        });
+        if let Err(error) = ready {
+            let _ = std::fs::remove_file(&new); // not in use yet
             self.view.note = bad(explain(LiveError::Store(error)));
             return;
         }
         if self.folder.put_restored_in_place().is_err() {
-            self.view.note =
-                bad("The restored vault could not be put in its place. Nothing was changed.");
+            self.view.note = bad(
+                "The restored vault could not be put in its place. Your copies are as they were.",
+            );
             return;
         }
         match self.open(&unlock) {
             Ok(()) => {
                 // Otherwise this computer would be on the list of devices twice.
-                let live = self.live.as_mut().filter(|_| unknown);
-                let named = live.map_or(Ok(()), |live| live.take_place_of(store));
+                let named = self.live.as_mut().map_or(Ok(()), |live| {
+                    let mut stores = earlier.into_iter();
+                    stores.try_for_each(|store| live.take_place_of(store))
+                });
                 match named {
                     Ok(()) => {
                         self.view.note = good("Restored. The earlier file is kept beside it.")
