@@ -2,9 +2,12 @@
 //! Between the window and the vault: clicks go one way, the view comes back.
 
 use crate::clipboard::Copier;
-use goreecloud_vault_linux::vault::{self, Ask, Effect, Setting, Tone, Vault, View};
+use goreecloud_vault_linux::vault::{self, Ask, Capture, Effect, Setting, Tone, Vault, View};
 use goreecloud_vault_passwords::Kinds;
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
+use std::cell::Cell as Flag;
+use std::rc::Rc;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
@@ -34,6 +37,9 @@ fn lines(lines: &[vault::Line]) -> ModelRc<Line> {
     }))
 }
 
+/// In the order in which the window lists them.
+const CAPTURES: [Capture; 3] = [Capture::Block, Capture::UntilLocked, Capture::Always];
+
 /// `form` is the number of the form that the window shows already.
 fn show(app: &App, view: &View, form: u32) {
     Theme::get(app).set_dark(view.dark);
@@ -49,6 +55,7 @@ fn show(app: &App, view: &View, form: u32) {
         vault::Page::Edit => Page::Edit,
         vault::Page::Backups => Page::Backups,
         vault::Page::Settings => Page::Settings,
+        vault::Page::Screenshots => Page::Screenshots,
     });
     state.set_step(view.step.into());
     state.set_replacing(view.replacing);
@@ -85,6 +92,10 @@ fn show(app: &App, view: &View, form: u32) {
     state.set_picked_copy(view.picked_copy as i32);
     state.set_lock_after(view.lock_after as i32);
     state.set_clear_after(view.clear_after as i32);
+    let number = |capture| CAPTURES.iter().position(|&c| c == capture).unwrap_or(0) as i32;
+    state.set_screenshots(number(view.screenshots));
+    state.set_secret_screenshots(number(view.secret_screenshots));
+    state.set_covered_when_left(view.covered_when_left());
     if view.form != form || view.place != vault::Place::Open {
         let picked = picked.filter(|_| view.editing).map(|(_, picked)| picked);
         let fill = |text: fn(&vault::Picked) -> &String| {
@@ -143,6 +154,7 @@ fn connect(app: &App, asks: &Sender<Ask>) {
         Page::Edit => vault::Page::Edit,
         Page::Backups => vault::Page::Backups,
         Page::Settings => vault::Page::Settings,
+        Page::Screenshots => vault::Page::Screenshots,
     }));
     on!(on_search, send, |text| Ask::Search(text.into()));
     on!(on_pick, send, |id| Ask::Pick(id as u32));
@@ -176,6 +188,13 @@ fn connect(app: &App, asks: &Sender<Ask>) {
         send,
         Ask::Setting(Setting::Appearance)
     );
+    let capture = |at: i32| CAPTURES.get(at as usize).copied().unwrap_or_default();
+    on!(on_allow_screenshots, send, |at| {
+        Ask::Setting(Setting::Screenshots(capture(at)))
+    });
+    on!(on_allow_secret_screenshots, send, |at| {
+        Ask::Setting(Setting::SecretScreenshots(capture(at)))
+    });
     on!(on_touched, send, Ask::Touch);
 }
 
@@ -188,6 +207,33 @@ fn fixed_width() -> SharedString {
     drop(families);
     let name = first.and_then(|id| fonts.family_name(id));
     name.unwrap_or_default().into()
+}
+
+/// Long enough that the click which brings the window back is over, so that it
+/// does not press something that nobody could see.
+const UNCOVER: Duration = Duration::from_millis(150);
+
+/// Tell the window whether it is the one that somebody uses.
+fn watch_front(app: &App) {
+    let weak = app.as_weak();
+    let front = Rc::new(Flag::new(true));
+    app.window().on_winit_window_event(move |_, event| {
+        if let WindowEvent::Focused(now) = *event {
+            front.set(now);
+            let set = |weak: &slint::Weak<App>, now| {
+                if let Some(app) = weak.upgrade() {
+                    State::get(&app).set_in_front(now);
+                }
+            };
+            if now {
+                let (weak, front) = (weak.clone(), front.clone());
+                slint::Timer::single_shot(UNCOVER, move || set(&weak, front.get()));
+            } else {
+                set(&weak, false);
+            }
+        }
+        EventResult::Propagate
+    });
 }
 
 /// Time for the bolts to slide back.
@@ -230,6 +276,7 @@ pub fn run(mut vault: Vault) -> Result<(), String> {
     State::get(&app).set_version(env!("CARGO_PKG_VERSION").into());
     Theme::get(&app).set_mono(fixed_width());
     show(&app, vault.view(), 0);
+    watch_front(&app);
     let (asks, asked) = channel();
     connect(&app, &asks);
     drop(asks); // the window holds the only senders

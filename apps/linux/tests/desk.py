@@ -108,6 +108,17 @@ class Desk:
         self.x.XSync(self.link, 0)
         time.sleep(0.2)
 
+    def leave(self):
+        """Another window, which nobody sees, comes to the front."""
+        self.x.XSetInputFocus(self.link, ctypes.c_ulong(self.x.XDefaultRootWindow(self.link)), 1, 0)
+        self.x.XSync(self.link, 0)
+        time.sleep(0.4)
+
+    def glance(self):
+        """The window comes to the front and is left again at once."""
+        self.x.XSetInputFocus(self.link, ctypes.c_ulong(self.window), 1, 0)
+        self.leave()
+
     def resize(self, width, height):
         self.x.XResizeWindow(self.link, ctypes.c_ulong(self.window), width, height)
         self.x.XSync(self.link, 0)
@@ -178,8 +189,17 @@ class Desk:
         return lines
 
     def press(self, name, roles="push-button button page-tab list-item check-box"):
-        node = self.wait(lambda: self.find(roles, name), f"there is no {name!r}")
-        node.get_action_iface().do_action(0)
+        def act():
+            node = self.find(roles, name)
+            action = node and node.get_action_iface()
+            if node and not action:
+                # The library remembers what it heard before the page changed.
+                node.clear_cache_single()
+                action = node.get_action_iface()
+            if action:
+                action.do_action(0)
+            return bool(action)
+        self.wait(act, f"there is no {name!r}")
 
     def sees(self, name, begins=False):
         return self.wait(lambda: self.find("any", name, begins), f"nobody says {name!r}")
@@ -209,6 +229,26 @@ class Desk:
             self.key(names.get(c, c), shift=c.isupper())
         time.sleep(0.1)
 
+    # The mouse
+
+    def place_of(self, node):
+        """The middle of something. The window has no frame here."""
+        box = node.get_component_iface().get_extents(self.atspi.CoordType.WINDOW)
+        return box.x + box.width // 2, box.y + box.height // 2
+
+    def click(self, x, y, first_focus=False):
+        """With `first_focus` as a window manager does it for a window in the
+        background: it brings the window to the front and passes the click on."""
+        self.xtest.XTestFakeMotionEvent(self.link, -1, x, y, 0)
+        if first_focus:
+            self.x.XSetInputFocus(self.link, ctypes.c_ulong(self.window), 1, 0)
+            self.x.XSync(self.link, 0)
+            time.sleep(0.05)
+        for down in (1, 0):
+            self.xtest.XTestFakeButtonEvent(self.link, 1, down, 0)
+        self.x.XSync(self.link, 0)
+        time.sleep(0.4)
+
     # The screen
 
     def pixels(self):
@@ -217,6 +257,13 @@ class Desk:
         assert (head[4], head[5], head[11]) == (WIDTH, HEIGHT, 32)
         start, line = head[0] + head[19] * 12, head[12]
         return [data[start + y * line:start + y * line + 4 * WIDTH] for y in range(HEIGHT)]
+
+    def share(self, color):
+        """How much of the screen has exactly this color, from 0 to 1. This is
+        what a program gets that takes a picture of the whole screen."""
+        wanted = bytes.fromhex(color)[::-1]
+        rows = self.pixels()
+        return sum(row[x:x + 3] == wanted for row in rows for x in range(0, 4 * WIDTH, 4)) / (WIDTH * HEIGHT)
 
     def picture(self, name):
         folder = os.environ.get("VAULT_PICTURES")

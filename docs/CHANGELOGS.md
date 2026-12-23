@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.25 |
-| Last edited | 2026-12-23T13:36:17-06:00 |
+| Internal revision | rev.26 |
+| Last edited | 2026-12-23T14:46:28-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-23
 
+- Add a screenshot setting to the Linux preview, as every GoreeCloud app must have: block as far as possible, allow until Vault locks, or always allow, and the same for passphrases, keys and passwords. Linux does not let an app block screenshots everywhere, so Vault covers itself while another window is in front, and says that more is not possible. Turns on `unstable-winit-030` of the pinned Slint, which adds no dependency. Made-up data only; no release or deployment. [What it does](../apps/linux/README.md#screenshots).
 - Restoring a copy now ends the vault from before, so that not even its very last file opens again. The Linux preview does this. The counter contract with Keyring is unchanged. Made-up data only; no real TPM, release or deployment. [How it works](ENDING-OLD-VAULTS.md).
 - Add a preview of the first app, for Linux, with the screens and the icon that the owner approved. It sets up, opens and locks a vault, adds, finds, changes, copies and removes passwords, makes backups, and lets a person choose a copy when an old file was put back. It makes every password itself and accepts no real one. Add `core/passwords`: the format of a password entry, and the generator. The test counter of the trial program can now be made with another limit. Adds the pinned dependencies `slint`, `arboard`, `fontique` and `jiff` to the app only. Nothing is released or installed.
 - The six documents that every GoreeCloud repository has are in `docs/`. The changelog, features and objectives moved there under the common names. The README and the architecture no longer say that there is no encrypted storage. Every document has a revision and the time of its last edit, and a check in CI finds missing documents, broken links and missing revisions.

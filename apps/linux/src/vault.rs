@@ -70,6 +70,29 @@ pub enum Setting {
     LockAfter,
     ClearAfter,
     Appearance,
+    Screenshots(Capture),
+    SecretScreenshots(Capture),
+}
+
+/// What a picture of the screen may show while another window is in front. Linux
+/// has no way to block screenshots that works on every desktop.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Capture {
+    #[default]
+    Block,
+    /// Ends when the vault locks or the app closes, and is never stored.
+    UntilLocked,
+    Always,
+}
+
+impl Capture {
+    /// What is left of a choice when the vault locks.
+    fn lasting(self) -> Self {
+        match self {
+            Self::Always => Self::Always,
+            Self::Block | Self::UntilLocked => Self::Block,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -88,6 +111,7 @@ pub enum Page {
     Edit,
     Backups,
     Settings,
+    Screenshots,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -158,6 +182,25 @@ pub struct View {
     pub lock_after: u64,
     pub clear_after: u64,
     pub dark: bool,
+    pub screenshots: Capture,
+    /// For what gives a secret away. It can only make the other choice stricter.
+    pub secret_screenshots: Capture,
+}
+
+impl View {
+    /// Whether the window has to be covered while another one is in front.
+    pub fn covered_when_left(&self) -> bool {
+        self.screenshots == Capture::Block
+            || self.secret_screenshots == Capture::Block && self.has_secrets()
+    }
+
+    /// A passphrase, a key or a password is on the screen, or is typed there.
+    fn has_secrets(&self) -> bool {
+        matches!(self.place, Place::SettingUp | Place::Locked)
+            || self.step > 0
+            || self.password.is_some()
+            || self.page == Page::Edit
+    }
 }
 
 /// What has to happen outside of the vault.
@@ -361,6 +404,8 @@ impl Vault {
             clear_after,
             dark,
             form,
+            screenshots,
+            secret_screenshots,
             ..
         } = self.view;
         self.live = None;
@@ -376,6 +421,8 @@ impl Vault {
             clear_after,
             dark,
             form,
+            screenshots: screenshots.lasting(),
+            secret_screenshots: secret_screenshots.lasting(),
             ..View::default()
         };
     }

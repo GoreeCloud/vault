@@ -6,7 +6,7 @@ use goreecloud_vault_chamber::live::LiveChamber;
 use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
 use goreecloud_vault_linux::folder::{CHANGES, Folder};
 use goreecloud_vault_linux::vault::{
-    Ask, Clock, Effect, Page, Place, Secret, Setting, Tone, Vault,
+    Ask, Capture, Clock, Effect, Page, Place, Secret, Setting, Tone, Vault,
 };
 use goreecloud_vault_passwords::{Entry, Kinds};
 use goreecloud_vault_trial::counter::FileCounter;
@@ -702,6 +702,113 @@ fn giving_up_a_new_passphrase_changes_nothing() {
     desk.ask(Ask::Lock);
     desk.ask(Ask::Unlock(secret(&key), true));
     assert_eq!(desk.view().place, Place::Open);
+}
+
+#[test]
+fn is_covered_until_somebody_allows_pictures() {
+    let mut desk = Desk::new();
+    assert!(desk.view().covered_when_left(), "while setting up");
+    desk.set_up(PHRASE);
+    assert!(desk.view().covered_when_left(), "while locked");
+    desk.unlock(PHRASE);
+    desk.add("Home router");
+    assert!(desk.view().covered_when_left());
+
+    // The rest may be seen. What gives a secret away still may not.
+    desk.ask(Ask::Setting(Setting::Screenshots(Capture::Always)));
+    for page in [
+        Page::Settings,
+        Page::Screenshots,
+        Page::Backups,
+        Page::Passwords,
+    ] {
+        desk.ask(Ask::Go(page));
+        assert_eq!(desk.view().page, page);
+        assert!(!desk.view().covered_when_left(), "{page:?}");
+    }
+    desk.ask(Ask::ShowPassword(true));
+    assert!(desk.view().covered_when_left(), "a password is shown");
+    desk.ask(Ask::ShowPassword(false));
+    assert!(!desk.view().covered_when_left());
+    desk.ask(Ask::Edit(false));
+    assert!(desk.view().covered_when_left(), "a password is made");
+    desk.ask(Ask::Go(Page::Settings));
+    desk.ask(Ask::NewPassphrase);
+    assert!(desk.view().covered_when_left(), "a passphrase is chosen");
+    desk.ask(Ask::Choose(secret(OTHER)));
+    assert_eq!(desk.view().step, 2);
+    assert!(desk.view().covered_when_left(), "a recovery key is shown");
+    desk.ask(Ask::BackAStep);
+    desk.ask(Ask::BackAStep);
+    desk.ask(Ask::Lock);
+    assert!(desk.view().covered_when_left(), "a passphrase is typed");
+
+    // Secrets may be seen as well. The other choice alone covers everything.
+    desk.unlock(PHRASE);
+    desk.ask(Ask::Setting(Setting::SecretScreenshots(Capture::Always)));
+    desk.ask(Ask::ShowPassword(true));
+    assert!(!desk.view().covered_when_left());
+    desk.ask(Ask::Setting(Setting::Screenshots(Capture::Block)));
+    assert!(desk.view().covered_when_left());
+    desk.ask(Ask::ShowPassword(false));
+    assert!(desk.view().covered_when_left());
+}
+
+#[test]
+fn only_a_lasting_choice_about_pictures_lasts() {
+    let (mut desk, _) = Desk::ready();
+    let choose = |desk: &mut Desk, capture| {
+        desk.ask(Ask::Setting(Setting::Screenshots(capture)));
+        desk.ask(Ask::Setting(Setting::SecretScreenshots(capture)));
+    };
+    let chosen = |desk: &Desk| (desk.view().screenshots, desk.view().secret_screenshots);
+    let both = |capture| (capture, capture);
+    choose(&mut desk, Capture::UntilLocked);
+    assert_eq!(chosen(&desk), both(Capture::UntilLocked));
+    desk.ask(Ask::Edit(false));
+    assert!(!desk.view().covered_when_left());
+    desk.ask(Ask::Lock);
+    assert_eq!(chosen(&desk), both(Capture::Block));
+
+    // The vault locks itself, or the app is closed.
+    desk.unlock(PHRASE);
+    choose(&mut desk, Capture::UntilLocked);
+    desk.wait(5 * 60);
+    desk.ask(Ask::Tick);
+    assert_eq!(desk.view().place, Place::Locked);
+    assert_eq!(chosen(&desk), both(Capture::Block));
+    desk.unlock(PHRASE);
+    choose(&mut desk, Capture::UntilLocked);
+    desk.start();
+    assert_eq!(chosen(&desk), both(Capture::Block));
+
+    desk.unlock(PHRASE);
+    choose(&mut desk, Capture::Always);
+    desk.ask(Ask::Lock);
+    assert_eq!(chosen(&desk), both(Capture::Always));
+    desk.start();
+    assert_eq!(chosen(&desk), both(Capture::Always));
+    // A temporary choice also ends a lasting one.
+    desk.unlock(PHRASE);
+    choose(&mut desk, Capture::UntilLocked);
+    desk.start();
+    assert_eq!(chosen(&desk), both(Capture::Block));
+    // Each is stored for itself, and nothing else counts as allowed.
+    for (text, expected) in [
+        ("screenshots always", (Capture::Always, Capture::Block)),
+        (
+            "secret-screenshots always",
+            (Capture::Block, Capture::Always),
+        ),
+        (
+            "screenshots Always\nsecret-screenshots yes",
+            both(Capture::Block),
+        ),
+    ] {
+        std::fs::write(desk.file("settings.txt"), text).unwrap();
+        desk.start();
+        assert_eq!(chosen(&desk), expected, "{text}");
+    }
 }
 
 #[test]

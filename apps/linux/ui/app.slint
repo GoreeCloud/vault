@@ -7,7 +7,7 @@ import { Door } from "door.slint";
 import { Check, Locked, Old-file, Paper, Phrase } from "outside.slint";
 import { Passwords } from "passwords.slint";
 import { Edit } from "edit.slint";
-import { Backups, Settings } from "more.slint";
+import { Backups, Screenshots, Settings } from "more.slint";
 
 export { Cell, Line, Page, Picked, Place, Row, State, Theme }
 
@@ -97,7 +97,7 @@ component Side inherits Rectangle {
             Destination {
                 text: "Settings";
                 icon: @image-url("art/settings.svg");
-                here: State.page == Page.settings;
+                here: State.page == Page.settings || State.page == Page.screenshots;
                 clicked => { State.go(Page.settings); }
             }
         }
@@ -171,6 +171,22 @@ export component App inherits Window {
             if State.page == Page.edit : Edit { low: root.height < 760px; narrow: root.width < 1216px; }
             if State.page == Page.backups : Backups { }
             if State.page == Page.settings : Settings { }
+            if State.page == Page.screenshots : Screenshots { }
+        }
+    }
+
+    // Only for eyes and pictures. A screen reader keeps its place.
+    if State.covered-when-left && !State.in-front : Rectangle {
+        background: Theme.door;
+        TouchArea { }
+        VerticalLayout {
+            alignment: center;
+            spacing: 20px;
+            HorizontalLayout {
+                alignment: center;
+                Image { source: @image-url("art/emblem.svg"); width: 132px; height: 132px; accessible-role: none; }
+            }
+            Text { text: "Covered while you use another window"; color: Theme.pale; font-size: 20px; font-weight: 650; horizontal-alignment: center; }
         }
     }
 }

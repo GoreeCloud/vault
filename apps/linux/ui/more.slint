@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { State } from "state.slint";
-import { Heading, Look, Press, Status, Words } from "parts.slint";
+import { Page, State } from "state.slint";
+import { Heading, Look, Pick-row, Press, Status, Words } from "parts.slint";
 
 component Setting inherits VerticalLayout {
     in property <string> title;
@@ -69,10 +69,68 @@ export component Settings inherits VerticalLayout {
     Setting { title: "Lock after"; about: "When nobody uses Vault. The time that the computer sleeps counts too."; value: State.lock-after == 1 ? "1 minute" : State.lock-after + " minutes"; act => { State.change-lock-after(); } }
     Setting { title: "Clear the clipboard after"; about: "So that a copied password does not stay there."; value: State.clear-after + " seconds"; act => { State.change-clear-after(); } }
     Setting { title: "Appearance"; about: "Light or dark."; value: Theme.dark ? "Dark" : "Light"; act => { State.change-appearance(); } }
+    Setting { title: "Screenshots"; about: "What a picture of the screen can show of Vault."; value: "Choose"; act => { State.go(Page.screenshots); } }
     Setting { title: "Passphrase and recovery key"; about: "Changing one always changes both."; value: "Change"; act => { State.new-passphrase(); } }
     Rectangle { height: 24px; }
     Paragraph { text: "Report a bug at github.com/GoreeCloud/vault/issues. Never write a password, a user name or a website in a report. There is no private place for security problems yet: write only that you found one, and no details."; }
     Rectangle { height: 8px; }
     Paragraph { text: "Vault for Linux, preview " + State.version + ". GPL-3.0-only. Made with Slint."; }
+    Status { text: State.note; tone: State.tone; }
+}
+
+component Capture-choice inherits VerticalLayout {
+    in property <string> title;
+    in property <string> about;
+    in property <[string]> details;
+    in property <int> chosen;
+    callback choose(int);
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    alignment: start;
+    spacing: 6px;
+    Words { text: root.title; font-size: 20px; font-weight: 700; }
+    Words { text: root.about; font-size: 15px; color: Theme.soft; min-height: 42px; }
+    VerticalLayout {
+        padding-top: 10px;
+        accessible-role: list;
+        accessible-label: root.title;
+        Rectangle { height: 2px; background: Theme.line; }
+        for name[i] in ["Block as far as possible", "Allow until Vault locks", "Always allow"] : Pick-row {
+            title: name;
+            text: root.details[i];
+            index: i;
+            count: 3;
+            on: i == root.chosen;
+            clicked => { root.choose(i); }
+        }
+    }
+}
+
+export component Screenshots inherits VerticalLayout {
+    padding: 64px;
+    padding-top: 56px;
+    alignment: start;
+    spacing: 16px;
+    Heading { text: "Screenshots"; }
+    Paragraph { size: 17px; text: "Linux has no way for an app to block screenshots, recordings and screen sharing that works on every desktop. Vault can only cover itself while you use another window. While Vault is in front, everything that it shows can be captured."; }
+    HorizontalLayout {
+        padding-top: 12px;
+        spacing: 48px;
+        Capture-choice {
+            title: "Everything in Vault";
+            about: "Names, user names, websites and notes too.";
+            details: ["Vault is covered whenever another window is in front.", "Then it is covered again.", "Vault is never covered."];
+            chosen: State.screenshots;
+            choose(to) => { State.allow-screenshots(to); }
+        }
+        Capture-choice {
+            title: "Passphrases, keys and passwords";
+            about: "A picture gives them away. This can only be stricter than the other choice.";
+            details: ["Vault is covered while one of them can be on the screen.", "Then they are covered again.", "They get no cover of their own."];
+            chosen: State.secret-screenshots;
+            choose(to) => { State.allow-secret-screenshots(to); }
+        }
+    }
+    HorizontalLayout { alignment: start; padding-top: 8px; Press { text: "Back to the settings"; clicked => { State.go(Page.settings); } } }
     Status { text: State.note; tone: State.tone; }
 }

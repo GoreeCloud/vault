@@ -2,7 +2,7 @@
 import { Cell } from "parts.slint";
 
 export enum Place { setting-up, locked, open, old-file }
-export enum Page { passwords, edit, backups, settings }
+export enum Page { passwords, edit, backups, settings, screenshots }
 export struct Row { id: int, name: string, user: string, changed: string }
 export struct Picked { name: string, user: string, site: string, note: string, changed: string, readable: bool }
 export struct Line { title: string, text: string }
@@ -32,6 +32,12 @@ export global State {
     in property <int> picked-copy;
     in property <int> lock-after: 5;
     in property <int> clear-after: 30;
+    /// 0 blocks as far as possible, 1 allows until the vault locks, 2 always.
+    in property <int> screenshots;
+    in property <int> secret-screenshots;
+    in property <bool> covered-when-left: true;
+    /// Whether this is the window that somebody uses.
+    in property <bool> in-front: true;
 
     in-out property <string> form-name;
     in-out property <string> form-user;
@@ -63,6 +69,8 @@ export global State {
     callback change-lock-after();
     callback change-clear-after();
     callback change-appearance();
+    callback allow-screenshots(int);
+    callback allow-secret-screenshots(int);
     callback touched();
     in property <string> version;
 }

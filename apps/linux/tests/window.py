@@ -79,6 +79,96 @@ def unlock(desk, phrase):
     desk.key("Return")
 
 
+DOOR, PAPER = "1B2A52", "FFFFFF"  # of `theme.slint`: the cover, and the page by day
+COVER = "Covered while you use another window"
+EVERYTHING = ["Block as far as possible. Vault is covered whenever another window is in front.", "Always allow. Vault is never covered."]
+SECRETS = ["Block as far as possible. Vault is covered while one of them can be on the screen.", "Always allow. They get no cover of their own."]
+
+
+def covered(desk):
+    """Whether a picture of the screen shows nothing but the cover."""
+    said = desk.find("any", COVER) is not None
+    door, paper = desk.share(DOOR), desk.share(PAPER)
+    # The pointer of the mouse has a few white dots.
+    assert said == (paper < 0.0001) == (door > 0.9), (said, door, paper)
+    return said
+
+
+def pictures_of_the_screen(desk, name):
+    """Somebody takes pictures of the whole screen, with Vault in the background."""
+    def choose(row):
+        desk.press("Settings")
+        desk.press("Screenshots, Choose")
+        desk.press(row)
+        desk.wait(lambda: desk.has(desk.find("list-item", row), "SELECTED"), f"it is not chosen: {row}")
+
+    desk.press(name + ", made-up-user")
+    desk.press("Show the password")
+    desk.sees("Hide the password")
+    time.sleep(0.5)
+    assert not covered(desk)
+    before = desk.pixels()
+    desk.leave()
+    assert covered(desk), "it is not covered from the start"
+    desk.picture("17-covered")
+    cover = desk.pixels()
+    desk.focus()
+    time.sleep(0.3)
+    assert not covered(desk) and desk.pixels() == before, "it is not as it was"
+    desk.leave()
+    desk.glance()
+    assert covered(desk), "it stays open after a short look"
+    desk.focus()
+    desk.press("Settings")
+    desk.sees("Appearance, Light")
+    desk.leave()
+    assert desk.pixels() == cover, "the cover tells what is under it"
+    desk.focus()
+    desk.press("Passwords")
+    desk.press(name + ", made-up-user")
+    time.sleep(0.5)
+
+    # The click that brings the window back presses nothing.
+    remove = desk.place_of(desk.sees("Remove " + name))
+    desk.leave()
+    desk.click(*remove, first_focus=True)
+    assert not covered(desk)
+    asked = name + " will be gone for good."
+    assert not desk.find("any", asked, begins=True), "a click that nobody could aim did something"
+    desk.click(*remove)
+    desk.sees(asked, begins=True)
+
+    desk.press("Settings")
+    desk.press("Screenshots, Choose")
+    desk.sees("Everything in Vault")
+    desk.picture("18-screenshots")
+    chosen = [row.get_name() for row in desk.all("list item") if desk.has(row, "SELECTED")]
+    assert chosen == [EVERYTHING[0], SECRETS[0]], chosen
+    choose(EVERYTHING[1])
+    desk.leave()
+    assert not covered(desk), "nothing secret is there"
+    desk.press("Passwords")
+    desk.sees("The password is hidden")
+    assert not covered(desk)
+    # It works at once, also while the window is in the background.
+    desk.press("Show the password")
+    desk.sees(COVER)
+    time.sleep(0.3)
+    assert covered(desk)
+    choose(SECRETS[1])
+    desk.press("Passwords")
+    desk.press("Show the password")
+    desk.sees("Hide the password")
+    time.sleep(0.3)
+    assert not covered(desk), "both were allowed"
+    desk.focus()
+    choose(EVERYTHING[0])
+    choose(SECRETS[0])
+    desk.press("Back to the settings")
+    desk.sees("Appearance, Light")
+    desk.press("Passwords")
+
+
 def main():
     program = str(pathlib.Path(sys.argv[1]).resolve())
     sys.argv[1] = program
@@ -161,6 +251,8 @@ def main():
         desk.press("Restore this copy")
         desk.sees("Restored. The earlier file is kept beside it.")
 
+        pictures_of_the_screen(desk, NAMES[1])
+
         # The smallest window still has room for everything.
         desk.resize(1080, 680)
         desk.press("Show the password")
@@ -173,6 +265,9 @@ def main():
         desk.press("Settings")
         desk.sees("Appearance, Light")
         desk.picture("15-small-settings")
+        desk.press("Screenshots, Choose")
+        desk.sees("Everything in Vault")
+        desk.picture("19-small-screenshots")
         desk.press("Lock now")
         desk.sees("Your vault is locked")
         desk.press("Use the recovery key")
