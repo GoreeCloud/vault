@@ -64,8 +64,12 @@ The read-only catalog comparison checks the detached binding registry against ca
 
 ## Sealed chamber store
 
-`core/chamber` depends on the catalog for identifiers and kinds; the catalog does not depend on it. It converts one chamber snapshot to a sealed value and back, stores a new save beside the current one through SQLite, and asks an `Anchor` which of them is current. One change in the anchor switches between them. Keyring is the intended owner of the anchor. Each save also carries two locks holding the chamber's key, one for the passphrase and one for the recovery key; `unlock` makes and opens them. See [the format and contract](docs/CHAMBER-FORMAT.md).
+`core/chamber` depends on the catalog for chamber numbers, record kinds and the form of `vault://` names; the catalog does not depend on it. It converts one chamber snapshot to a sealed value and back, stores a new save beside the current one through SQLite, and asks an `Anchor` which of them is current. One change in the anchor switches between them. Keyring is the intended owner of the anchor. Each save also carries two locks holding the chamber's key, one for the passphrase and one for the recovery key; `unlock` makes and opens them. See [the format and contract](docs/CHAMBER-FORMAT.md).
 
 ### Live chamber
 
-`LiveChamber` joins the catalog, the reference registry and the payloads of one chamber to the sealed store. A change edits a draft rebuilt from the last saved contents. The draft becomes the live state only after the store has saved all of it, so memory never runs ahead of the file. The catalog crate keeps all record, link and reference rules; it exposes one chamber's parts for storage and still depends on nothing in `core/chamber`. Each change rebuilds and reseals the whole chamber.
+`LiveChamber` joins the contents of one chamber to the sealed store. A change edits a draft made from the last saved contents. The draft becomes the live state only after the store has saved all of it, so memory never runs ahead of the file. Each change rebuilds and reseals the whole chamber.
+
+Four parts work together: `contents` holds the items, links, names and list of saves, and combines two copies. `device` decides what to do with a copy from another device and how a key is replaced. `body` turns all of it into bytes. `live` saves each result. The rules in `contents` and `device` have no access to files.
+
+Since format version 3, items have random names instead of numbers, so that two devices can add some while apart. The numbered catalog and its reference registry therefore no longer hold a chamber's records. They remain for the administrative inventory and its tests.

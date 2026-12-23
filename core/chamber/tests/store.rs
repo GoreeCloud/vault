@@ -3,9 +3,10 @@
 
 mod support;
 
-use goreecloud_vault_catalog::{ChamberId, RecordId, RecordKind};
+use goreecloud_vault_catalog::{ChamberId, RecordKind};
 use goreecloud_vault_chamber::anchor::{Mark, Wear};
-use goreecloud_vault_chamber::contents::{Contents, StoredRecord, StoredReference};
+use goreecloud_vault_chamber::body::Body;
+use goreecloud_vault_chamber::contents::{Contents, MAX_PAYLOAD, Named};
 use goreecloud_vault_chamber::store::{ChamberStore, StoreError, restore_backup, review_backup};
 use goreecloud_vault_chamber::unlock::Unlock;
 use rusqlite::Connection;
@@ -18,24 +19,17 @@ use support::{Fault, PASSPHRASE, Scratch, TestAnchor, chamber, key, passphrase, 
 const MARKER: &str = "SYNTHETIC-CHAMBER-MARKER";
 
 trait StoreScratch {
-    fn create(&self, contents: &Contents) -> ChamberStore<TestAnchor>;
-    fn open(&self) -> Result<(ChamberStore<TestAnchor>, Contents), StoreError>;
+    fn create(&self, body: &Body) -> ChamberStore<TestAnchor>;
+    fn open(&self) -> Result<(ChamberStore<TestAnchor>, Body), StoreError>;
     fn generation(&self) -> u64;
 }
 
 impl StoreScratch for Scratch {
-    fn create(&self, contents: &Contents) -> ChamberStore<TestAnchor> {
-        ChamberStore::create(
-            &self.file(),
-            key(),
-            self.anchor.clone(),
-            chamber(),
-            contents,
-        )
-        .unwrap()
+    fn create(&self, body: &Body) -> ChamberStore<TestAnchor> {
+        ChamberStore::create(&self.file(), key(), self.anchor.clone(), chamber(), body).unwrap()
     }
 
-    fn open(&self) -> Result<(ChamberStore<TestAnchor>, Contents), StoreError> {
+    fn open(&self) -> Result<(ChamberStore<TestAnchor>, Body), StoreError> {
         ChamberStore::open(&self.file(), &unlock(), self.anchor.clone(), chamber())
     }
 
@@ -43,7 +37,7 @@ impl StoreScratch for Scratch {
     fn generation(&self) -> u64 {
         let (store, found) = self.open().map_err(|e| format!("{e:?}")).unwrap();
         let generation = store.mark().generation;
-        assert!(found == contents(generation, 20), "one complete save");
+        assert!(is_save(&found.contents, generation), "one complete save");
         generation
     }
 }
@@ -56,30 +50,36 @@ fn slots(path: &Path) -> i64 {
         .unwrap()
 }
 
-fn id(n: u64) -> RecordId {
-    RecordId::new(n).unwrap()
+/// Contents that name their generation everywhere, so a mixture would show.
+fn contents(generation: u64, items: u64) -> Body {
+    let made = Contents::default().edit(|draft| {
+        let mut first = None;
+        for text in payloads(generation, items) {
+            let item = draft.add_record(RecordKind::Password, text.into_bytes().into())?;
+            draft.link(*first.get_or_insert(item), item).ok();
+        }
+        let name = format!("vault://example/save-{generation}");
+        first.map_or(Ok(()), |item| draft.add_reference(&name, item))
+    });
+    made.unwrap().0.into()
 }
 
-/// Contents that name their generation everywhere, so a mixture would show.
-fn contents(generation: u64, records: u64) -> Contents {
-    Contents {
-        records: (1..=records)
-            .map(|n| StoredRecord {
-                id: id(n),
-                kind: RecordKind::Password,
-                payload: format!("{MARKER}-{n}-{generation}-{}", "x".repeat(400))
-                    .into_bytes()
-                    .into(),
-            })
-            .collect(),
-        issued: (1..=records + generation).map(id).collect(),
-        links: vec![(id(1), id(2))],
-        references: vec![StoredReference {
-            reference: format!("vault://example/save-{generation}"),
-            record: id(1),
-            retired: false,
-        }],
-    }
+fn payloads(generation: u64, items: u64) -> impl Iterator<Item = String> {
+    (1..=items).map(move |n| format!("{MARKER}-{n:02}-{generation}-{}", "x".repeat(400)))
+}
+
+/// Whether this is exactly what `contents(generation, 20)` makes.
+fn is_save(found: &Contents, generation: u64) -> bool {
+    let items = found.items().flat_map(|item| found.values(item));
+    let mut texts: Vec<_> = items.map(|v| v.payload.to_vec()).collect();
+    texts.sort();
+    let expected = payloads(generation, 20).map(String::into_bytes);
+    let name = format!("vault://example/save-{generation}");
+    let named = matches!(found.named(&name), Named::Item(_));
+    texts.into_iter().eq(expected)
+        && found.links().count() == 19
+        && found.names().len() == 1
+        && named
 }
 
 fn failure<T>(result: Result<T, StoreError>) -> StoreError {
@@ -325,9 +325,16 @@ fn an_open_chamber_belongs_to_one_program() {
 fn invalid_contents_change_nothing() {
     let scratch = Scratch::new();
     let mut store = scratch.create(&contents(1, 20));
-    let mut bad = contents(2, 20);
-    bad.links = vec![(id(1), id(999))];
-    assert_eq!(failure(store.save(&bad)), StoreError::InvalidContents);
+    let (bad, ()) = Contents::default()
+        .edit(|draft| {
+            for _ in 0..1024 {
+                draft.add_record(RecordKind::SecureNote, vec![0; MAX_PAYLOAD].into())?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let too_much = failure(store.save(&bad.into()));
+    assert_eq!(too_much, StoreError::InvalidContents);
     store.save(&contents(2, 20)).unwrap();
     drop(store);
     assert_eq!(scratch.generation(), 2);
@@ -350,7 +357,7 @@ fn older_pages_in_a_newer_file_are_refused() {
         mixed[page * 4096..][..4096].copy_from_slice(before);
         std::fs::write(scratch.file(), mixed).unwrap();
         match scratch.open() {
-            Ok((_, found)) => assert!(found == contents(2, 20), "page {page}"),
+            Ok((_, found)) => assert!(is_save(&found.contents, 2), "page {page}"),
             Err(_) => refused += 1,
         }
     }
@@ -375,7 +382,7 @@ fn a_backup_made_during_a_save_shows_both_saves() {
         drop(restore_backup(&copy, &restored, &unlock(), anchor, chamber(), accepted).unwrap());
         let anchor = scratch.anchor.clone();
         let (_, back) = ChamberStore::open(&restored, &unlock(), anchor, chamber()).unwrap();
-        assert!(back == held);
+        assert!(back.contents == held);
     }
 }
 
@@ -398,7 +405,7 @@ fn restoring_a_backup_is_deliberate_and_separate() {
         panic!("one save");
     };
     assert_eq!(mark.generation, 1);
-    assert!(*held == contents(1, 20));
+    assert!(is_save(held, 1));
 
     let restored = scratch.dir.join("restored.db");
     let restore = |destination: &Path, accepted: Mark| {
@@ -416,7 +423,7 @@ fn restoring_a_backup_is_deliberate_and_separate() {
     drop(copy);
     let (_, found) =
         ChamberStore::open(&restored, &unlock(), scratch.anchor.clone(), chamber()).unwrap();
-    assert!(found == contents(2, 20));
+    assert!(is_save(&found.contents, 2));
     assert_eq!(scratch.generation(), 2, "the original still opens");
 }
 
@@ -545,20 +552,6 @@ fn crash_writer() {
         store.save(&contents(generation, 20)).unwrap();
         println!("\nsaved {generation}");
     }
-}
-
-/// Writes a chamber for `qualification/storage/read_chamber.py`, a separate
-/// reader made from the format document.
-#[test]
-#[ignore = "writes a file for the independent reader"]
-fn write_sample() {
-    let dir = PathBuf::from(std::env::var_os("VAULT_CHAMBER_SAMPLE_DIR").unwrap());
-    let anchor = TestAnchor::at(&dir.join("anchor.db"));
-    let file = dir.join("chamber.db");
-    let (key, recovery) = support::secrets(PASSPHRASE);
-    std::fs::write(dir.join("recovery.txt"), recovery.to_text()).unwrap();
-    let mut store = ChamberStore::create(&file, key, anchor, chamber(), &contents(1, 20)).unwrap();
-    store.save(&contents(2, 20)).unwrap();
 }
 
 /// A worn counter ends saving for good, so it must be told apart from a save

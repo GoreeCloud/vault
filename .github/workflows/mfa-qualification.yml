@@ -44,12 +44,6 @@ jobs:
           python3 -I -B qualification/trial/test_terminal.py qualification/trial/target/debug/vault-trial
       - name: Lint chamber trial
         run: cargo +1.99.1 clippy --manifest-path qualification/trial/Cargo.toml --locked --offline --all-targets -- -D warnings
-      - name: Check shared chamber model formatting
-        run: cargo +1.99.1 fmt --manifest-path qualification/sharing/Cargo.toml -- --check
-      - name: Test shared chamber model
-        run: cargo +1.99.1 test --manifest-path qualification/sharing/Cargo.toml --locked --offline -j 2
-      - name: Lint shared chamber model
-        run: cargo +1.99.1 clippy --manifest-path qualification/sharing/Cargo.toml --locked --offline --all-targets -- -D warnings
       - name: Test local generator qualification
         run: python3 -I -B -m unittest discover -s qualification/generation -p test_local_generator.py
       - name: Test synthetic storage transaction recovery

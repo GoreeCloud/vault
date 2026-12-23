@@ -1,44 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! A chamber in use: the live catalog and its references, saved as one unit.
+//! A chamber in use on one device.
 //!
 //! A change is made on a draft. Only when the whole draft has been saved does
-//! it become the live state, so removing a record, keeping its history and
-//! retiring its references either all happen or none do.
+//! it become the live state, so removing a record and retiring its names either
+//! both happen or neither does. The same holds for taking in a copy from
+//! another device and for changing the key.
 //!
-//! The catalog and reference rules stay in the catalog crate. Nothing here
-//! authorizes a caller; that must happen before a chamber is opened.
+//! Nothing here authorizes a caller; that must happen before a chamber is
+//! opened. Nothing here sends anything either.
 
 use crate::anchor::{Anchor, Mark, Wear};
-use crate::contents::{
-    Contents, InvalidContents, MAX_ITEMS, MAX_PAYLOAD, MAX_RECORDS, StoredRecord, StoredReference,
-};
+use crate::body::Body;
+use crate::contents::{Contents, Draft, EditError};
+use crate::device::Device;
+pub use crate::device::{Moved, Received, Refusal};
+use crate::envelope;
 use crate::store::{ChamberStore, StoreError};
-use crate::unlock::{ChamberKey, Unlock};
-use goreecloud_vault_catalog::reference_review::{
-    BindingError, BindingReview, CatalogFinding, CredentialReference, RecordRetirement,
-    RetirementError, ReviewTarget,
-};
-use goreecloud_vault_catalog::{
-    Catalog, CatalogCheckpoint, CatalogError, CatalogLimits, ChamberId, RecordId, RecordKind,
-};
-use std::collections::BTreeMap;
+use crate::unlock::{ChamberKey, Passphrase, Proposal, Unlock};
+use goreecloud_vault_catalog::ChamberId;
 use std::path::Path;
-use zeroize::Zeroizing;
-
-/// References one chamber can ever have, counting retired ones. This is the
-/// current limit of the catalog's reference registry, not of the file format.
-pub const MAX_REFERENCES: usize = 256;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LiveError {
     Store(StoreError),
-    Catalog(CatalogError),
-    Reference(BindingError),
-    Retirement(RetirementError),
-    MalformedReference,
-    PayloadTooLarge,
-    /// Authentic contents that this version cannot work with.
-    Unsupported,
+    Edit(EditError),
+    /// A copy, a passphrase or a new key was not accepted.
+    Refused(Refusal),
 }
 
 impl From<StoreError> for LiveError {
@@ -47,178 +34,19 @@ impl From<StoreError> for LiveError {
     }
 }
 
-impl From<CatalogError> for LiveError {
-    fn from(error: CatalogError) -> Self {
-        Self::Catalog(error)
+impl From<EditError> for LiveError {
+    fn from(error: EditError) -> Self {
+        Self::Edit(error)
     }
 }
 
-impl From<BindingError> for LiveError {
-    fn from(error: BindingError) -> Self {
-        Self::Reference(error)
-    }
-}
-
-/// A proposed next state. Dropping it changes nothing.
-pub struct Draft {
-    chamber: ChamberId,
-    catalog: Catalog,
-    references: BindingReview,
-    payloads: BTreeMap<RecordId, Zeroizing<Vec<u8>>>,
-}
-
-impl Draft {
-    fn new(chamber: ChamberId, contents: &Contents) -> Result<Self, LiveError> {
-        let parts = CatalogCheckpoint::single_chamber(
-            chamber,
-            contents.records.iter().map(|r| (r.id, r.kind)),
-            contents.issued.iter().copied(),
-            contents.links.iter().copied(),
-        );
-        let limits = CatalogLimits {
-            chambers: 1,
-            records: MAX_RECORDS,
-            issued_chambers: 1,
-            issued_records: MAX_ITEMS,
-            links: MAX_ITEMS,
-        };
-        let catalog =
-            Catalog::from_checkpoint(parts, limits).map_err(|_| LiveError::Unsupported)?;
-        let mut references =
-            BindingReview::new(MAX_REFERENCES).map_err(|_| LiveError::Unsupported)?;
-        for stored in &contents.references {
-            let name = CredentialReference::parse(&stored.reference)
-                .map_err(|_| LiveError::Unsupported)?;
-            let target = ReviewTarget {
-                chamber,
-                record: stored.record,
-            };
-            references
-                .bind(name.clone(), target)
-                .and_then(|()| match stored.retired {
-                    true => references.retire(&name),
-                    false => Ok(()),
-                })
-                .map_err(|_| LiveError::Unsupported)?;
+impl From<Refusal> for LiveError {
+    fn from(error: Refusal) -> Self {
+        match error {
+            Refusal::NoMemory => Self::Store(StoreError::NoMemory),
+            Refusal::NoRandomness => Self::Store(StoreError::Refused),
+            error => Self::Refused(error),
         }
-        if references.review_catalog(&catalog) != CatalogFinding::ConsistentForReviewOnly {
-            return Err(LiveError::Unsupported);
-        }
-        Ok(Self {
-            chamber,
-            catalog,
-            references,
-            payloads: contents
-                .records
-                .iter()
-                .map(|r| (r.id, r.payload.clone()))
-                .collect(),
-        })
-    }
-
-    fn contents(mut self) -> Result<Contents, LiveError> {
-        let mut records = Vec::with_capacity(self.payloads.len());
-        for (id, kind) in self.catalog.records(self.chamber)? {
-            // A record without a payload would be a defect here, not user error.
-            let payload = self.payloads.remove(&id).ok_or(LiveError::Unsupported)?;
-            records.push(StoredRecord { id, kind, payload });
-        }
-        if !self.payloads.is_empty() {
-            return Err(LiveError::Unsupported); // a payload outlived its record
-        }
-        // Ordered by the registry; `validate` below refuses any other order.
-        let references: Vec<_> = self
-            .references
-            .checkpoint()
-            .entries()
-            .map(|(name, target, retired)| StoredReference {
-                reference: name.to_text(),
-                record: target.record,
-                retired,
-            })
-            .collect();
-        let contents = Contents {
-            records,
-            issued: self.catalog.issued_in(self.chamber)?.collect(),
-            links: self.catalog.links_in(self.chamber)?.collect(),
-            references,
-        };
-        contents
-            .validate()
-            .map_err(|InvalidContents| LiveError::Unsupported)?;
-        Ok(contents)
-    }
-
-    /// Add a record under the next number never used in this chamber.
-    pub fn add_record(
-        &mut self,
-        kind: RecordKind,
-        payload: Zeroizing<Vec<u8>>,
-    ) -> Result<RecordId, LiveError> {
-        if payload.len() > MAX_PAYLOAD {
-            return Err(LiveError::PayloadTooLarge);
-        }
-        let last = self.catalog.issued_in(self.chamber)?.last();
-        let id = last
-            .map_or(Some(1), |id| id.get().checked_add(1))
-            .and_then(RecordId::new)
-            .ok_or(CatalogError::IdentityBudgetExceeded)?;
-        self.catalog.add_record(self.chamber, id, kind)?;
-        self.payloads.insert(id, payload);
-        Ok(id)
-    }
-
-    /// Replace the payload of an active record. Its number and kind stay.
-    pub fn replace_payload(
-        &mut self,
-        id: RecordId,
-        payload: Zeroizing<Vec<u8>>,
-    ) -> Result<(), LiveError> {
-        self.catalog.record(self.chamber, id)?;
-        if payload.len() > MAX_PAYLOAD {
-            return Err(LiveError::PayloadTooLarge);
-        }
-        self.payloads.insert(id, payload);
-        Ok(())
-    }
-
-    pub fn link(&mut self, a: RecordId, b: RecordId) -> Result<(), LiveError> {
-        Ok(self.catalog.link_records(self.chamber, a, b)?)
-    }
-
-    pub fn unlink(&mut self, a: RecordId, b: RecordId) -> Result<(), LiveError> {
-        Ok(self.catalog.unlink_records(self.chamber, a, b)?)
-    }
-
-    /// Give an active record a new `vault://chamber/record` name.
-    pub fn add_reference(&mut self, text: &str, record: RecordId) -> Result<(), LiveError> {
-        let name = CredentialReference::parse(text).map_err(|_| LiveError::MalformedReference)?;
-        self.catalog.record(self.chamber, record)?;
-        let target = ReviewTarget {
-            chamber: self.chamber,
-            record,
-        };
-        Ok(self.references.bind(name, target)?)
-    }
-
-    pub fn retire_reference(&mut self, text: &str) -> Result<(), LiveError> {
-        let name = CredentialReference::parse(text).map_err(|_| LiveError::MalformedReference)?;
-        Ok(self.references.retire(&name)?)
-    }
-
-    /// Remove a record with its payload and links, retire all its references,
-    /// and keep its number in the history.
-    pub fn retire_record(&mut self, record: RecordId) -> Result<RecordRetirement, LiveError> {
-        let target = ReviewTarget {
-            chamber: self.chamber,
-            record,
-        };
-        let retired = self
-            .references
-            .retire_record(&mut self.catalog, target)
-            .map_err(LiveError::Retirement)?;
-        self.payloads.remove(&record);
-        Ok(retired)
     }
 }
 
@@ -226,7 +54,10 @@ impl Draft {
 pub struct LiveChamber<A: Anchor> {
     store: ChamberStore<A>,
     chamber: ChamberId,
-    saved: Contents,
+    saved: Device,
+    /// Something must be asked before a copy may leave. Set even if saving that
+    /// fact fails, so that nothing is sent in the meantime.
+    held: bool,
 }
 
 impl<A: Anchor> LiveChamber<A> {
@@ -237,12 +68,44 @@ impl<A: Anchor> LiveChamber<A> {
         anchor: A,
         chamber: ChamberId,
     ) -> Result<Self, LiveError> {
-        let saved = Contents::default();
-        let store = ChamberStore::create(path, key, anchor, chamber, &saved)?;
+        Self::start(path, key, anchor, chamber, Body::default())
+    }
+
+    /// Start on a new device, from a copy that another one made.
+    ///
+    /// This proves only that whoever made the copy had its key. Whether it is
+    /// recent, and whether this device should have it, are for others to check.
+    pub fn join(
+        path: &Path,
+        copy: &[u8],
+        unlock: &Unlock,
+        anchor: A,
+        chamber: ChamberId,
+    ) -> Result<Self, LiveError> {
+        let (header, key, body) = envelope::open(unlock, copy).map_err(StoreError::from)?;
+        if header.chamber != chamber {
+            return Err(Refusal::WrongChamber.into());
+        }
+        if !body.is_settled() {
+            return Err(Refusal::Altered.into());
+        }
+        Self::start(path, key, anchor, chamber, body)
+    }
+
+    fn start(
+        path: &Path,
+        key: ChamberKey,
+        anchor: A,
+        chamber: ChamberId,
+        body: Body,
+    ) -> Result<Self, LiveError> {
+        let store = ChamberStore::create(path, key.clone(), anchor, chamber, &body)?;
+        let saved = Device { key, body };
         Ok(Self {
             store,
             chamber,
             saved,
+            held: false,
         })
     }
 
@@ -252,13 +115,33 @@ impl<A: Anchor> LiveChamber<A> {
         anchor: A,
         chamber: ChamberId,
     ) -> Result<Self, LiveError> {
-        let (store, saved) = ChamberStore::open(path, unlock, anchor, chamber)?;
-        Draft::new(chamber, &saved)?;
+        let (store, body) = ChamberStore::open(path, unlock, anchor, chamber)?;
+        let key = store.key().clone();
         Ok(Self {
             store,
             chamber,
-            saved,
+            saved: Device { key, body },
+            held: false,
         })
+    }
+
+    /// The saved state, with a question that could not be saved so far.
+    fn present(&self) -> Device {
+        let mut present = self.saved.clone();
+        present.body.asking |= self.held;
+        present
+    }
+
+    /// Save the next state, unless it is the present one: a copy without news
+    /// must not wear out the counter.
+    fn commit(&mut self, next: Device) -> Result<(), LiveError> {
+        self.held |= !next.body.is_settled();
+        if next.key.label != self.saved.key.label || next.body != self.saved.body {
+            self.store.save_with_key(&next.body, next.key.clone())?;
+        }
+        self.held = false;
+        self.saved = next;
+        Ok(())
     }
 
     /// Make any number of edits and save them together.
@@ -268,20 +151,67 @@ impl<A: Anchor> LiveChamber<A> {
     /// learn whether the change landed.
     pub fn change<T>(
         &mut self,
-        edit: impl FnOnce(&mut Draft) -> Result<T, LiveError>,
+        edit: impl FnOnce(&mut Draft) -> Result<T, EditError>,
     ) -> Result<T, LiveError> {
-        let mut draft = Draft::new(self.chamber, &self.saved)?;
-        let outcome = edit(&mut draft)?;
-        let next = draft.contents()?;
-        self.store.save(&next)?;
-        self.saved = next;
+        let mut next = self.present();
+        let (contents, outcome) = next.body.contents.edit(edit)?;
+        next.body.contents = contents;
+        self.commit(next)?;
         Ok(outcome)
+    }
+
+    /// The copy for other devices: the current save as it is stored. `None`
+    /// while a newer key may exist, because a lost device could read it.
+    pub fn copy(&self) -> Result<Option<Vec<u8>>, LiveError> {
+        match self.saved.body.is_settled() && !self.held {
+            true => Ok(Some(self.store.sealed()?)),
+            false => Ok(None),
+        }
+    }
+
+    /// Take in a copy that another device made. A refusal changes nothing.
+    pub fn receive(&mut self, copy: &[u8]) -> Result<Received, LiveError> {
+        let (next, received) = self.present().receive(copy, self.chamber)?;
+        self.commit(next)?;
+        Ok(received)
+    }
+
+    /// The person says that nobody changed the passphrase.
+    pub fn nobody_changed_it(&mut self) -> Result<(), LiveError> {
+        self.commit(self.saved.nobody_changed_it())
+    }
+
+    /// Move to a key made on another device, with its passphrase. Changes that
+    /// were waiting here come along. A refusal changes nothing.
+    pub fn move_to(&mut self, copy: &[u8], passphrase: &Passphrase) -> Result<Moved, LiveError> {
+        let (next, moved) = self.saved.move_to(copy, self.chamber, passphrase)?;
+        self.commit(next)?;
+        Ok(moved)
+    }
+
+    /// Prepare a new passphrase and recovery key, for [`Self::change_key`] or,
+    /// with `loss`, for [`Self::report_loss`]. No earlier passphrase of this
+    /// chamber is accepted. Checking that takes longer with every one there was.
+    pub fn propose(&self, passphrase: &Passphrase, loss: bool) -> Result<Proposal, LiveError> {
+        Ok(self.saved.propose(passphrase, loss)?)
     }
 
     /// Change the passphrase and the recovery key together. The earlier ones stop
     /// opening this chamber, but still open copies and backups made before.
     pub fn change_key(&mut self, key: ChamberKey) -> Result<(), LiveError> {
-        Ok(self.store.save_with_key(&self.saved, key)?)
+        self.commit(self.saved.change_key(key)?)
+    }
+
+    /// Shut out a lost device: change the key, mark everything it may have, and
+    /// believe nothing more that was made with the earlier keys. The thief may
+    /// already have removed or replaced things. `backup` is an earlier state of
+    /// this chamber, and everything in it comes back.
+    pub fn report_loss(
+        &mut self,
+        key: ChamberKey,
+        backup: Option<&Contents>,
+    ) -> Result<(), LiveError> {
+        self.commit(self.saved.report_loss(key, backup)?)
     }
 
     /// Keep a copy to reopen the chamber without asking for the passphrase.
@@ -290,7 +220,7 @@ impl<A: Anchor> LiveChamber<A> {
     }
 
     pub fn contents(&self) -> &Contents {
-        &self.saved
+        &self.saved.body.contents
     }
 
     pub fn mark(&self) -> Mark {

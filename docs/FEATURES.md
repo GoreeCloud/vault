@@ -83,7 +83,7 @@ A standalone synthetic crate compares SQLCipher, per-record sealing and whole-st
 
 ## Live chamber
 
-One chamber's catalog, references and payloads can be edited and saved as one unit. A change is either stored completely or not at all, in the file and in memory. Synthetic data only. See [test evidence](STORAGE-QUALIFICATION.md#live-chamber--december-22-2026).
+One chamber's items, links and names can be edited and saved as one unit. A change is either stored completely or not at all, in the file and in memory. Synthetic data only. See [test evidence](STORAGE-QUALIFICATION.md#live-chamber--december-22-2026).
 
 ## Passphrase and recovery key
 
@@ -99,4 +99,4 @@ A hardware counter survives only so many changes. An open chamber reports how ma
 
 ## One chamber on several devices
 
-Designed, not built. [The design](SHARED-CHAMBERS.md) covers combining copies and shutting out a lost device. Both are tested as a model with made-up data. No device can share a chamber yet.
+Copies of one chamber from several devices can be combined, and a lost device can be shut out. [The rules](SHARED-CHAMBERS.md) are built into `core/chamber` and tested with real encryption and made-up data. Nothing carries copies between devices yet, there is no screen for choosing between two values, and adding a device has no confirmation step. No device can share a chamber in practice.

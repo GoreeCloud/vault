@@ -137,6 +137,15 @@ fn a_whole_life_of_a_chamber() {
     assert_in_order(&shown, &["Write it down", "Changed.", "Added item 3"]);
     assert_ne!(first_keys, second_keys);
 
+    // Neither passphrase can be chosen again.
+    let answers = [
+        "1", SECOND, "4", FIRST, FIRST, "4", SECOND, SECOND, "7", "4",
+    ];
+    let (shown, keys) = visit(&folder, &answers);
+    let used = "already used for this chamber. Nothing was changed.";
+    assert_in_order(&shown, &[used, used]);
+    assert!(keys.is_empty());
+
     // The earlier secrets fail; both new ones work, and the old copy still fails.
     let new_key = &second_keys[0];
     let answers = [
@@ -366,7 +375,7 @@ fn item_text_cannot_control_the_terminal() {
         .unwrap();
     drop(live);
     let (shown, _) = visit(&scratch.folder(), &["1", FIRST, "1", "7", "4"]);
-    assert!(shown.contains("\\u{1b}[2Jhidden\\nline"));
+    assert!(shown.contains("  -  \\u{1b}[2Jhidden\\nline"));
     assert!(!shown.contains('\x1b'));
 }
 

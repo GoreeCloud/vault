@@ -1,391 +1,535 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! What one chamber holds, and its only accepted byte encoding.
+//! What one chamber holds, and how two copies of it are combined.
 //!
-//! This is a snapshot for storage. The catalog remains the authority for how
-//! records, links and references may change.
+//! Every save has a random label, and a chamber lists the labels of all saves
+//! it includes. That list tells a change that a device has not heard of from
+//! one that it has already replaced, so any two copies can be combined, in any
+//! order, and an old copy adds nothing. No device numbers its own saves, so a
+//! device that was put back to an earlier state cannot reuse a number. The
+//! rules are explained in `docs/SHARED-CHAMBERS.md`.
+//!
+//! Nothing here authorizes a caller or proves where a copy came from.
 
+use goreecloud_vault_catalog::RecordKind;
 use goreecloud_vault_catalog::reference_review::CredentialReference;
-use goreecloud_vault_catalog::{RecordId, RecordKind};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use zeroize::Zeroizing;
 
 pub const MAX_RECORDS: usize = 1 << 16;
+/// For each of the lists of saves, links and names.
 pub const MAX_ITEMS: usize = 1 << 20;
 pub const MAX_PAYLOAD: usize = 1 << 16;
-pub const MAX_BODY: usize = 1 << 26;
 
-/// No `Debug`: a payload would be printed.
-#[derive(Clone, Eq, PartialEq)]
-pub struct StoredRecord {
-    pub id: RecordId,
-    pub kind: RecordKind,
-    pub payload: Zeroizing<Vec<u8>>,
+/// Random, never reused, and only readable inside a sealed chamber. It is not
+/// the label on the outside of a sealed value.
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+pub struct SaveLabel(pub(crate) [u8; 16]);
+
+impl SaveLabel {
+    pub(crate) fn random() -> Result<Self, NoRandomness> {
+        let mut label = [0; 16];
+        getrandom::fill(&mut label).map_err(|_| NoRandomness)?;
+        Ok(Self(label))
+    }
 }
 
-#[derive(Clone, Eq, PartialEq)]
-pub struct StoredReference {
-    /// Canonical `vault://chamber/record` text.
-    pub reference: String,
-    pub record: RecordId,
-    pub retired: bool,
-}
-
-/// Every list is strictly ascending, so equal contents have equal bytes.
-#[derive(Clone, Default, Eq, PartialEq)]
-pub struct Contents {
-    pub records: Vec<StoredRecord>,
-    /// Every record ever issued in this chamber, including removed ones.
-    pub issued: Vec<RecordId>,
-    pub links: Vec<(RecordId, RecordId)>,
-    pub references: Vec<StoredReference>,
+impl fmt::Debug for SaveLabel {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str("SaveLabel(hidden)")
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct InvalidContents;
+pub struct NoRandomness;
 
-/// Storage codes. Never renumber or reuse one; add new kinds at the end.
-fn code(kind: RecordKind) -> u64 {
-    match kind {
-        RecordKind::Password => 1,
-        RecordKind::Passkey => 2,
-        RecordKind::Totp => 3,
-        RecordKind::Hotp => 4,
-        RecordKind::RecoveryCode => 5,
-        RecordKind::SecureNote => 6,
-        RecordKind::Username => 7,
-        RecordKind::Pin => 8,
-        RecordKind::SshKey => 9,
-        RecordKind::ApiKey => 10,
-        RecordKind::AccessToken => 11,
-        RecordKind::OAuthCredential => 12,
-        RecordKind::WebhookSecret => 13,
-        RecordKind::DatabaseCredential => 14,
-        RecordKind::VpnCredential => 15,
-        RecordKind::ServiceAccount => 16,
-        RecordKind::SigningKey => 17,
-        RecordKind::EncryptionKey => 18,
-        RecordKind::Certificate => 19,
-        RecordKind::RecoveryKey => 20,
-        RecordKind::IdentityDocument => 21,
-        RecordKind::PaymentRecord => 22,
-        RecordKind::SoftwareLicense => 23,
-        RecordKind::CustomRecord => 24,
+/// Named after the save that added it, so two devices never pick the same one.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ItemId {
+    pub(crate) save: SaveLabel,
+    pub(crate) index: u32,
+}
+
+/// One value of an item. No `Debug`: the payload would be printed.
+#[derive(Clone, Eq, PartialEq)]
+pub struct Value {
+    pub kind: RecordKind,
+    pub payload: Zeroizing<Vec<u8>>,
+    /// A lost device may have it. The real password should be changed.
+    pub exposed: bool,
+}
+
+impl Value {
+    fn same_content(&self, other: &Self) -> bool {
+        self.kind == other.kind && self.payload == other.payload
     }
 }
 
-/// Everything before the last slash; the text is checked separately.
-fn chamber_name(reference: &str) -> Option<&str> {
-    reference.rsplit_once('/').map(|(chamber, _)| chamber)
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EditError {
+    UnknownItem,
+    PayloadTooLarge,
+    /// Not a canonical `vault://chamber/record` text.
+    MalformedReference,
+    /// Every name in a chamber starts with the same chamber name.
+    OtherChamberName,
+    /// A name is never given twice, not even after it was retired.
+    NameUsed,
+    UnknownName,
+    AlreadyRetired,
+    SelfLink,
+    AlreadyLinked,
+    NotLinked,
+    NoRandomness,
 }
 
-fn ascending<T: Ord>(items: impl Iterator<Item = T>) -> bool {
-    items.is_sorted_by(|a, b| a < b)
+/// Two copies disagree about what one save wrote. Labels are unique, so one of
+/// them is wrong. Neither is accepted.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Contradiction;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Named {
+    Item(ItemId),
+    Unknown,
+    /// Retired, or its item was removed.
+    Retired,
+    /// Two devices gave the name to different items. It is never guessed which.
+    Disputed,
+}
+
+pub(crate) type Values = BTreeMap<SaveLabel, Value>;
+pub(crate) type Link = (ItemId, ItemId);
+
+#[derive(Clone, Default, Eq, PartialEq)]
+pub struct Contents {
+    pub(crate) saves: BTreeSet<SaveLabel>,
+    /// Never an empty list. More than one value is a conflict.
+    pub(crate) items: BTreeMap<ItemId, Values>,
+    /// The saves that made each link. Its items may be missing: another device
+    /// can remove an item while this one links it.
+    pub(crate) links: BTreeMap<Link, BTreeSet<SaveLabel>>,
+    /// Every item a name was ever given to, and whether it was retired there.
+    pub(crate) names: BTreeMap<String, BTreeMap<ItemId, bool>>,
+}
+
+fn pair(a: ItemId, b: ItemId) -> Link {
+    (a.min(b), a.max(b))
+}
+
+/// Everything up to and including the last slash.
+fn chamber_part(name: &str) -> &str {
+    &name[..=name.rfind('/').unwrap_or(0)]
+}
+
+/// Labels for values that are brought in from elsewhere. One label can stand
+/// for one value of each item, so few are needed.
+#[derive(Default)]
+struct Fresh(Vec<SaveLabel>);
+
+impl Fresh {
+    /// The first of them that `values` does not use yet.
+    fn unused(&mut self, values: &Values) -> Result<SaveLabel, NoRandomness> {
+        match self.0.iter().find(|label| !values.contains_key(label)) {
+            Some(&label) => Ok(label),
+            None => {
+                let label = SaveLabel::random()?;
+                self.0.push(label);
+                Ok(label)
+            }
+        }
+    }
 }
 
 impl Contents {
-    pub fn validate(&self) -> Result<(), InvalidContents> {
-        let active = |id: &RecordId| self.records.binary_search_by_key(id, |r| r.id).is_ok();
-        let issued = |id: &RecordId| self.issued.binary_search(id).is_ok();
-        let sound = self.records.len() <= MAX_RECORDS
-            && self.issued.len() <= MAX_ITEMS
-            && self.links.len() <= MAX_ITEMS
-            && self.references.len() <= MAX_ITEMS
-            && ascending(self.records.iter().map(|r| r.id))
-            && ascending(self.issued.iter())
-            && ascending(self.links.iter())
-            && ascending(self.references.iter().map(|r| &r.reference))
-            && self
-                .records
+    /// Start a save. `None` if the label was used before.
+    pub(crate) fn begin(&self, save: SaveLabel) -> Option<Draft> {
+        let mut next = self.clone();
+        next.saves.insert(save).then_some(Draft {
+            next,
+            save,
+            added: 0,
+        })
+    }
+
+    /// The next state after one save with these edits, and what they returned.
+    /// If one edit is refused, all are.
+    pub fn edit<T>(
+        &self,
+        edit: impl FnOnce(&mut Draft) -> Result<T, EditError>,
+    ) -> Result<(Self, T), EditError> {
+        let label = SaveLabel::random().map_err(|_| EditError::NoRandomness)?;
+        // A label can only be in use already if the random numbers are broken.
+        let mut draft = self.begin(label).ok_or(EditError::NoRandomness)?;
+        let outcome = edit(&mut draft)?;
+        Ok((draft.next, outcome))
+    }
+
+    /// Everything both copies know. The order of combining never matters.
+    pub fn combine(&self, other: &Self) -> Result<Self, Contradiction> {
+        // A copy that knows a save but no longer has what it wrote has replaced
+        // or removed it, and knew what it was doing.
+        let news = |save: &SaveLabel, from: &Self| !from.saves.contains(save);
+        let mut items = BTreeMap::new();
+        for id in self.items.keys().chain(other.items.keys()) {
+            let none = Values::new();
+            let mine = self.items.get(id).unwrap_or(&none);
+            let theirs = other.items.get(id).unwrap_or(&none);
+            let mut values = Values::new();
+            for (save, value) in mine {
+                match theirs.get(save) {
+                    Some(same) if !same.same_content(value) => return Err(Contradiction),
+                    None if !news(save, other) => {}
+                    same => {
+                        let mut value = value.clone();
+                        value.exposed |= same.is_some_and(|same| same.exposed);
+                        values.insert(*save, value);
+                    }
+                }
+            }
+            for (save, value) in theirs.iter().filter(|(save, _)| news(save, self)) {
+                values.insert(*save, value.clone());
+            }
+            if !values.is_empty() {
+                items.insert(*id, values);
+            }
+        }
+        let mut links = BTreeMap::new();
+        for link in self.links.keys().chain(other.links.keys()) {
+            let none = BTreeSet::new();
+            let mine = self.links.get(link).unwrap_or(&none);
+            let theirs = other.links.get(link).unwrap_or(&none);
+            let kept = mine
                 .iter()
-                .all(|r| r.payload.len() <= MAX_PAYLOAD && issued(&r.id))
+                .filter(|save| theirs.contains(save) || news(save, other));
+            let added = theirs.iter().filter(|save| news(save, self));
+            let saves: BTreeSet<_> = kept.chain(added).copied().collect();
+            if !saves.is_empty() {
+                links.insert(*link, saves);
+            }
+        }
+        let mut names = self.names.clone();
+        for (name, given) in &other.names {
+            let known = names.entry(name.clone()).or_default();
+            for (item, retired) in given {
+                *known.entry(*item).or_default() |= retired;
+            }
+        }
+        Ok(Self {
+            saves: self.saves.union(&other.saves).copied().collect(),
+            items,
+            links,
+            names,
+        })
+    }
+
+    /// Add the values that `old` has and this copy has not heard of, and
+    /// nothing else.
+    ///
+    /// For changes made under a key that a lost device also had. Whoever found
+    /// it could have made some of them, so they may add values, which a person
+    /// will see as conflicts, but never replace, remove, link or name anything.
+    /// Its list of saves is not believed, and its labels are not taken over:
+    /// two devices may have been told different things about the same save.
+    pub fn add_only(&self, old: &Self) -> Result<Self, NoRandomness> {
+        let mut next = self.clone();
+        let mut fresh = Fresh::default();
+        for (id, values) in &old.items {
+            let known = next.items.entry(*id).or_default();
+            for (save, value) in values {
+                if let Some(same) = known.values_mut().find(|v| v.same_content(value)) {
+                    same.exposed = true;
+                } else if known.contains_key(save) || !self.saves.contains(save) {
+                    let exposed = Value {
+                        exposed: true,
+                        ..value.clone()
+                    };
+                    known.insert(fresh.unused(known)?, exposed);
+                }
+            }
+        }
+        next.items.retain(|_, values| !values.is_empty());
+        next.saves.extend(fresh.0);
+        Ok(next)
+    }
+
+    /// Everything that either copy has, whatever the other says about it.
+    ///
+    /// For two copies that a thief may both have changed before the loss was
+    /// reported. Neither is trusted when it says that something was replaced,
+    /// removed or retired. A person may see a value again that was replaced on
+    /// purpose, which is better than losing one.
+    pub fn keep_both(&self, other: &Self) -> Result<Self, NoRandomness> {
+        let mut next = self.clone();
+        let mut fresh = Fresh::default();
+        for (id, values) in &other.items {
+            let known = next.items.entry(*id).or_default();
+            for (save, value) in values {
+                match known.get_mut(save) {
+                    Some(same) if same.same_content(value) => same.exposed |= value.exposed,
+                    Some(_) => {
+                        known.insert(fresh.unused(known)?, value.clone());
+                    }
+                    None => {
+                        known.insert(*save, value.clone());
+                        next.saves.insert(*save);
+                    }
+                }
+            }
+        }
+        for (link, saves) in &other.links {
+            next.links.entry(*link).or_default().extend(saves);
+            next.saves.extend(saves);
+        }
+        for (name, given) in &other.names {
+            let known = next.names.entry(name.clone()).or_default();
+            for (item, retired) in given {
+                *known.entry(*item).or_insert(*retired) &= retired;
+            }
+        }
+        next.saves.extend(fresh.0);
+        Ok(next)
+    }
+
+    /// Mark every present value as known to a lost device.
+    pub fn mark_exposed(&mut self) {
+        let values = self.items.values_mut().flat_map(BTreeMap::values_mut);
+        values.for_each(|value| value.exposed = true);
+    }
+
+    /// Items whose password should be changed where it is used.
+    pub fn to_change(&self) -> impl Iterator<Item = ItemId> + '_ {
+        let exposed = |values: &Values| values.values().any(|v| v.exposed);
+        let items = self.items.iter().filter(move |(_, v)| exposed(v));
+        items.map(|(&id, _)| id)
+    }
+
+    /// Whether this copy already includes everything in `other`.
+    pub fn includes(&self, other: &Self) -> bool {
+        self.saves.is_superset(&other.saves)
+    }
+
+    pub fn items(&self) -> impl ExactSizeIterator<Item = ItemId> + '_ {
+        self.items.keys().copied()
+    }
+
+    /// Every current value. More than one means that a person must choose.
+    pub fn values(&self, item: ItemId) -> impl Iterator<Item = &Value> + '_ {
+        self.items.get(&item).into_iter().flat_map(Values::values)
+    }
+
+    pub fn conflicts(&self) -> impl Iterator<Item = ItemId> + '_ {
+        let several = self.items.iter().filter(|(_, values)| values.len() > 1);
+        several.map(|(&id, _)| id)
+    }
+
+    /// Linked items, the lower one first. A link counts while both are present.
+    pub fn links(&self) -> impl Iterator<Item = (ItemId, ItemId)> + '_ {
+        let present = |(a, b): &Link| self.items.contains_key(a) && self.items.contains_key(b);
+        self.links.keys().copied().filter(present)
+    }
+
+    /// Every name ever given, with what it stands for now.
+    pub fn names(&self) -> impl ExactSizeIterator<Item = (&str, Named)> + '_ {
+        self.names.keys().map(|name| (&**name, self.named(name)))
+    }
+
+    /// What a name stands for. Worked out when asked, because an item can be
+    /// removed on one device while another device names or changes it.
+    pub fn named(&self, name: &str) -> Named {
+        let Some(given) = self.names.get(name) else {
+            return Named::Unknown;
+        };
+        let mut given = given.iter();
+        match (given.next(), given.next()) {
+            (Some((item, false)), None) if self.items.contains_key(item) => Named::Item(*item),
+            (Some(_), None) => Named::Retired,
+            _ => Named::Disputed,
+        }
+    }
+
+    /// Whether this is a state that a chamber can have.
+    pub(crate) fn is_sound(&self) -> bool {
+        let known = |save: &SaveLabel| self.saves.contains(save);
+        self.items.len() <= MAX_RECORDS
+            && [self.saves.len(), self.links.len(), self.names.len()]
+                .iter()
+                .all(|&len| len <= MAX_ITEMS)
+            && self.items.values().all(|values| {
+                !values.is_empty()
+                    && values.keys().all(known)
+                    && values.values().all(|v| v.payload.len() <= MAX_PAYLOAD)
+            })
             && self
                 .links
                 .iter()
-                .all(|(a, b)| a < b && active(a) && active(b))
-            && self.references.iter().all(|r| {
-                CredentialReference::parse(&r.reference).is_ok()
-                    && issued(&r.record)
-                    && (r.retired || active(&r.record))
-            })
+                .all(|((a, b), saves)| a < b && !saves.is_empty() && saves.iter().all(known))
             && self
-                .references
-                .windows(2)
-                .all(|pair| chamber_name(&pair[0].reference) == chamber_name(&pair[1].reference));
-        sound.then_some(()).ok_or(InvalidContents)
-    }
-
-    pub fn encode(&self) -> Result<Zeroizing<Vec<u8>>, InvalidContents> {
-        self.validate()?;
-        // Sized first: a growing buffer would leave plaintext copies behind.
-        let size = 32
-            + self
-                .records
+                .names
                 .iter()
-                .map(|r| 24 + r.payload.len())
-                .sum::<usize>()
-            + self.issued.len() * 8
-            + self.links.len() * 16
-            + self
-                .references
-                .iter()
-                .map(|r| 24 + r.reference.len())
-                .sum::<usize>();
-        if size > MAX_BODY {
-            return Err(InvalidContents);
-        }
-        let mut out = Zeroizing::new(Vec::with_capacity(size));
-        let number = |out: &mut Vec<u8>, n: u64| out.extend_from_slice(&n.to_be_bytes());
-        number(&mut out, self.records.len() as u64);
-        for r in &self.records {
-            number(&mut out, r.id.get());
-            number(&mut out, code(r.kind));
-            number(&mut out, r.payload.len() as u64);
-            out.extend_from_slice(&r.payload);
-        }
-        number(&mut out, self.issued.len() as u64);
-        for id in &self.issued {
-            number(&mut out, id.get());
-        }
-        number(&mut out, self.links.len() as u64);
-        for (a, b) in &self.links {
-            number(&mut out, a.get());
-            number(&mut out, b.get());
-        }
-        number(&mut out, self.references.len() as u64);
-        for r in &self.references {
-            number(&mut out, r.reference.len() as u64);
-            out.extend_from_slice(r.reference.as_bytes());
-            number(&mut out, r.record.get());
-            number(&mut out, r.retired.into());
-        }
-        debug_assert_eq!(out.len(), size);
-        Ok(out)
-    }
-
-    /// Accept only bytes that [`Contents::encode`] could have produced.
-    pub fn decode(bytes: &[u8]) -> Result<Self, InvalidContents> {
-        let mut reader = Reader(bytes);
-        let contents = reader.contents().ok_or(InvalidContents)?;
-        if !reader.0.is_empty() {
-            return Err(InvalidContents);
-        }
-        contents.validate()?;
-        Ok(contents)
+                .all(|(name, given)| CredentialReference::parse(name).is_ok() && !given.is_empty())
     }
 }
 
-/// Reads authenticated bytes, and still trusts no count or length in them.
-struct Reader<'a>(&'a [u8]);
+/// The next state while it is being edited. Dropping it changes nothing.
+pub struct Draft {
+    next: Contents,
+    save: SaveLabel,
+    added: u32,
+}
 
-impl<'a> Reader<'a> {
-    fn number(&mut self) -> Option<u64> {
-        let (head, rest) = self.0.split_first_chunk()?;
-        self.0 = rest;
-        Some(u64::from_be_bytes(*head))
+impl Draft {
+    /// How the chamber would look with the edits made so far.
+    pub fn contents(&self) -> &Contents {
+        &self.next
     }
 
-    fn bytes(&mut self, max: usize) -> Option<&'a [u8]> {
-        let length = usize::try_from(self.number()?).ok()?;
-        let (head, rest) = self.0.split_at_checked(length).filter(|_| length <= max)?;
-        self.0 = rest;
-        Some(head)
+    #[cfg(test)]
+    pub(crate) fn finish(self) -> Contents {
+        self.next
     }
 
-    fn id(&mut self) -> Option<RecordId> {
-        RecordId::new(self.number()?)
-    }
-
-    /// The count is checked against the bytes left before anything is stored.
-    fn list<T>(
+    pub fn add_record(
         &mut self,
-        smallest: usize,
-        mut item: impl FnMut(&mut Self) -> Option<T>,
-    ) -> Option<Vec<T>> {
-        let count = usize::try_from(self.number()?).ok()?;
-        if count > self.0.len() / smallest {
-            return None;
+        kind: RecordKind,
+        payload: Zeroizing<Vec<u8>>,
+    ) -> Result<ItemId, EditError> {
+        if payload.len() > MAX_PAYLOAD {
+            return Err(EditError::PayloadTooLarge);
         }
-        (0..count).map(|_| item(self)).collect()
+        let id = ItemId {
+            save: self.save,
+            index: self.added,
+        };
+        self.added += 1;
+        let value = Value {
+            kind,
+            payload,
+            exposed: false,
+        };
+        self.next
+            .items
+            .insert(id, BTreeMap::from([(self.save, value)]));
+        Ok(id)
     }
 
-    fn contents(&mut self) -> Option<Contents> {
-        Some(Contents {
-            records: self.list(24, |r| {
-                let id = r.id()?;
-                let wanted = r.number()?;
-                Some(StoredRecord {
-                    id,
-                    kind: RecordKind::ALL.into_iter().find(|&k| code(k) == wanted)?,
-                    payload: Zeroizing::new(r.bytes(MAX_PAYLOAD)?.to_vec()),
-                })
-            })?,
-            issued: self.list(8, Self::id)?,
-            links: self.list(16, |r| Some((r.id()?, r.id()?)))?,
-            references: self.list(24, |r| {
-                Some(StoredReference {
-                    reference: str::from_utf8(r.bytes(MAX_PAYLOAD)?).ok()?.to_owned(),
-                    record: r.id()?,
-                    retired: match r.number()? {
-                        0 => false,
-                        1 => true,
-                        _ => return None,
-                    },
-                })
-            })?,
-        })
+    /// Replace every value of the item that is known here. With one of the
+    /// present payloads, this is how a person settles a conflict.
+    ///
+    /// If a lost device may have the item, it stays marked, because nothing
+    /// here says that the real password was changed. See [`Draft::renew`].
+    pub fn replace_payload(
+        &mut self,
+        item: ItemId,
+        payload: Zeroizing<Vec<u8>>,
+    ) -> Result<(), EditError> {
+        self.replace(item, payload, false)
+    }
+
+    /// As `replace_payload`, for a password that was changed where it is used.
+    /// This is what takes an item off the list of passwords to change.
+    pub fn renew(&mut self, item: ItemId, payload: Zeroizing<Vec<u8>>) -> Result<(), EditError> {
+        self.replace(item, payload, true)
+    }
+
+    fn replace(
+        &mut self,
+        item: ItemId,
+        payload: Zeroizing<Vec<u8>>,
+        renewed: bool,
+    ) -> Result<(), EditError> {
+        let values = self
+            .next
+            .items
+            .get_mut(&item)
+            .ok_or(EditError::UnknownItem)?;
+        if payload.len() > MAX_PAYLOAD {
+            return Err(EditError::PayloadTooLarge);
+        }
+        let chosen = || values.values().filter(|v| v.payload == payload);
+        let kind = chosen().chain(values.values()).next().map(|v| v.kind);
+        let exposed = match chosen().next() {
+            Some(_) => chosen().any(|v| v.exposed),
+            None => values.values().any(|v| v.exposed),
+        };
+        let value = Value {
+            kind: kind.ok_or(EditError::UnknownItem)?,
+            payload,
+            exposed: exposed && !renewed,
+        };
+        *values = BTreeMap::from([(self.save, value)]);
+        Ok(())
+    }
+
+    /// Remove an item with its values and links, and retire its names.
+    pub fn retire_record(&mut self, item: ItemId) -> Result<(), EditError> {
+        let next = &mut self.next;
+        next.items.remove(&item).ok_or(EditError::UnknownItem)?;
+        next.links.retain(|(a, b), _| *a != item && *b != item);
+        for retired in next.names.values_mut().filter_map(|n| n.get_mut(&item)) {
+            *retired = true;
+        }
+        Ok(())
+    }
+
+    fn present(&self, item: ItemId) -> Result<(), EditError> {
+        let found = self.next.items.contains_key(&item);
+        found.then_some(()).ok_or(EditError::UnknownItem)
+    }
+
+    pub fn link(&mut self, a: ItemId, b: ItemId) -> Result<(), EditError> {
+        self.present(a)?;
+        self.present(b)?;
+        if a == b {
+            return Err(EditError::SelfLink);
+        }
+        let saves = self.next.links.entry(pair(a, b)).or_default();
+        if !saves.is_empty() {
+            return Err(EditError::AlreadyLinked);
+        }
+        saves.insert(self.save);
+        Ok(())
+    }
+
+    pub fn unlink(&mut self, a: ItemId, b: ItemId) -> Result<(), EditError> {
+        self.present(a)?;
+        self.present(b)?;
+        let link = self.next.links.remove(&pair(a, b));
+        link.map(drop).ok_or(EditError::NotLinked)
+    }
+
+    /// Give an item a new `vault://chamber/record` name.
+    pub fn add_reference(&mut self, name: &str, item: ItemId) -> Result<(), EditError> {
+        CredentialReference::parse(name).map_err(|_| EditError::MalformedReference)?;
+        self.present(item)?;
+        let names = &mut self.next.names;
+        if names.contains_key(name) {
+            return Err(EditError::NameUsed);
+        }
+        // Two devices can still start with different ones while apart. Both then
+        // keep working, and new names may follow either.
+        let mut same = names.range(chamber_part(name).to_owned()..);
+        let same = same.next().map(|(n, _)| chamber_part(n)) == Some(chamber_part(name));
+        if !names.is_empty() && !same {
+            return Err(EditError::OtherChamberName);
+        }
+        names.insert(name.to_owned(), BTreeMap::from([(item, false)]));
+        Ok(())
+    }
+
+    pub fn retire_reference(&mut self, name: &str) -> Result<(), EditError> {
+        let given = self
+            .next
+            .names
+            .get_mut(name)
+            .ok_or(EditError::UnknownName)?;
+        if given.values().all(|&retired| retired) {
+            return Err(EditError::AlreadyRetired);
+        }
+        given.values_mut().for_each(|retired| *retired = true);
+        Ok(())
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn id(n: u64) -> RecordId {
-        RecordId::new(n).unwrap()
-    }
-
-    fn sample() -> Contents {
-        Contents {
-            records: vec![
-                StoredRecord {
-                    id: id(1),
-                    kind: RecordKind::Password,
-                    payload: Zeroizing::new(b"synthetic".to_vec()),
-                },
-                StoredRecord {
-                    id: id(3),
-                    kind: RecordKind::CustomRecord,
-                    payload: Zeroizing::new(Vec::new()),
-                },
-            ],
-            issued: vec![id(1), id(2), id(3)],
-            links: vec![(id(1), id(3))],
-            references: vec![
-                StoredReference {
-                    reference: "vault://example/first".into(),
-                    record: id(1),
-                    retired: false,
-                },
-                StoredReference {
-                    reference: "vault://example/removed".into(),
-                    record: id(2),
-                    retired: true,
-                },
-            ],
-        }
-    }
-
-    /// Fixed bytes. A failure here means stored chambers would stop opening.
-    #[test]
-    fn encoding_is_stable() {
-        let mut expected = Vec::new();
-        let mut add = |parts: &[&[u8]]| parts.iter().for_each(|p| expected.extend_from_slice(p));
-        let n = |value: u8| [0, 0, 0, 0, 0, 0, 0, value];
-        add(&[
-            &n(2),
-            &n(1),
-            &n(1),
-            &n(9),
-            b"synthetic",
-            &n(3),
-            &n(24),
-            &n(0),
-        ]);
-        add(&[&n(3), &n(1), &n(2), &n(3), &n(1), &n(1), &n(3), &n(2)]);
-        add(&[&n(21), b"vault://example/first", &n(1), &n(0)]);
-        add(&[&n(23), b"vault://example/removed", &n(2), &n(1)]);
-        assert!(*sample().encode().unwrap() == expected);
-        assert!(Contents::decode(&expected) == Ok(sample()));
-    }
-
-    #[test]
-    fn kind_codes_are_one_to_twenty_four_in_order() {
-        let codes: Vec<u64> = RecordKind::ALL.into_iter().map(code).collect();
-        assert_eq!(codes, (1..=24).collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn inconsistent_contents_are_refused() {
-        type Change = fn(&mut Contents);
-        let changes: [(&str, Change); 17] = [
-            ("records out of order", |c| c.records.reverse()),
-            ("duplicate record", |c| c.records[1] = c.records[0].clone()),
-            ("record never issued", |c| c.issued.retain(|&i| i != id(1))),
-            ("issued out of order", |c| c.issued.reverse()),
-            ("duplicate issue", |c| c.issued[1] = id(1)),
-            // These two leave every lookup working, so only order is wrong.
-            ("later issues out of order", |c| {
-                c.issued.extend([id(9), id(8)])
-            }),
-            ("later issue repeated", |c| c.issued.extend([id(9), id(9)])),
-            ("link to removed record", |c| c.links[0].1 = id(2)),
-            ("link reversed", |c| c.links[0] = (id(3), id(1))),
-            ("link to itself", |c| c.links[0] = (id(1), id(1))),
-            ("duplicate link", |c| c.links.push((id(1), id(3)))),
-            ("references out of order", |c| c.references.reverse()),
-            ("malformed reference", |c| {
-                c.references[0].reference = "vault://Example/first".into()
-            }),
-            ("two chamber names", |c| {
-                c.references[1].reference = "vault://other/removed".into()
-            }),
-            ("reference never issued", |c| c.references[1].record = id(9)),
-            ("live reference to removed record", |c| {
-                c.references[1].retired = false
-            }),
-            ("oversized payload", |c| {
-                c.records[0].payload = Zeroizing::new(vec![0; MAX_PAYLOAD + 1])
-            }),
-        ];
-        assert!(sample().validate().is_ok());
-        for (name, change) in changes {
-            let mut contents = sample();
-            change(&mut contents);
-            assert!(contents.encode().is_err(), "{name}");
-        }
-    }
-
-    #[test]
-    fn truncated_extended_and_oversized_bytes_are_refused() {
-        let good = sample().encode().unwrap();
-        for length in 0..good.len() {
-            assert!(Contents::decode(&good[..length]).is_err());
-        }
-        assert!(Contents::decode(&[&good[..], &[0]].concat()).is_err());
-        assert!(Contents::decode(&[0xff; 64]).is_err());
-    }
-
-    /// Changed bytes either fail or mean exactly what they say: no panic, and
-    /// no second encoding of the same contents.
-    #[test]
-    fn changed_bytes_never_panic_or_alias_another_encoding() {
-        let good = sample().encode().unwrap();
-        let mut random = 0x9e37_79b9_7f4a_7c15_u64;
-        let mut next = move || {
-            random ^= random << 13;
-            random ^= random >> 7;
-            random ^= random << 17;
-            random as usize
-        };
-        let mut accepted = 0;
-        for _ in 0..200_000 {
-            let mut bytes = good.to_vec();
-            for _ in 0..1 + next() % 4 {
-                let at = next() % bytes.len();
-                match next() % 4 {
-                    0 => bytes[at] = next() as u8,
-                    1 => bytes[at] ^= 1 << (next() % 8),
-                    2 => bytes.truncate(at + 1),
-                    _ => bytes.insert(at, next() as u8),
-                }
-            }
-            if let Ok(contents) = Contents::decode(&bytes) {
-                accepted += 1;
-                assert!(*contents.encode().unwrap() == bytes);
-            }
-        }
-        assert!(
-            accepted > 0,
-            "some changes stay valid, such as payload bytes"
-        );
-    }
-}
+mod tests;

@@ -15,11 +15,17 @@ use argon2::{Algorithm, Argon2, Block, Params, Version};
 use blake2::{Blake2b512, Digest};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+use std::collections::BTreeMap;
 use unicode_normalization::{UnicodeNormalization, char::is_public_assigned};
 use zeroize::{Zeroize, Zeroizing};
 
 /// 256 MiB and three passes in one lane: libsodium's "moderate" setting.
+#[cfg(not(test))]
 const MEMORY_KIB: u32 = 256 * 1024;
+/// Only for the tests inside this crate, which change keys thousands of times.
+/// `tests/unlock.rs` checks the real cost from outside.
+#[cfg(test)]
+const MEMORY_KIB: u32 = 8;
 const PASSES: u32 = 3;
 const LANES: u32 = 1;
 
@@ -137,25 +143,76 @@ impl RecoveryKey {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Locks(pub [u8; LOCKS]);
 
+impl Locks {
+    pub(crate) fn passphrase(&self) -> Lock {
+        let mut lock = [0; LOCK];
+        lock.copy_from_slice(&self.0[..LOCK]);
+        Lock(lock)
+    }
+}
+
+/// The passphrase lock of one key.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct Lock(pub(crate) [u8; LOCK]);
+
+impl Lock {
+    /// As slow as opening a chamber.
+    pub(crate) fn opens_with(&self, passphrase: &Passphrase) -> Result<bool, UnlockError> {
+        match open_lock(PASSPHRASE, passphrase.0.as_bytes(), &self.0) {
+            Ok(_) => Ok(true),
+            Err(UnlockError::Wrong) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// Random, and readable on the outside of every save. It says which key a save
+/// needs, and nothing else.
+pub type KeyLabel = [u8; 16];
+
+/// An earlier key of the same chamber.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct EndedKey {
+    /// Kept to recognize its passphrase if somebody uses it again.
+    pub(crate) lock: Lock,
+    /// A lost device had it.
+    pub(crate) lost: bool,
+}
+
+pub type Ended = BTreeMap<KeyLabel, EndedKey>;
+
 /// A chamber's key with the locks that hold it. Comes only from opening a
 /// chamber or from a confirmed [`Proposal`]. Cleared on drop, but not protected
 /// while in use.
+///
+/// Everything here is fixed when the key is made, so two copies under the same
+/// key must agree about all of it.
 #[derive(Clone)]
 pub struct ChamberKey {
-    key: Zeroizing<[u8; 32]>,
+    pub(crate) label: KeyLabel,
+    pub(crate) secret: Zeroizing<[u8; 32]>,
     pub(crate) locks: Locks,
+    /// Every earlier key that this one ends.
+    pub(crate) ended: Ended,
 }
 
 impl ChamberKey {
     pub(crate) fn cipher(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new(&Key::from(*self.key))
+        XChaCha20Poly1305::new(&Key::from(*self.secret))
+    }
+
+    /// Whether both say the same about this key.
+    pub(crate) fn agrees_with(&self, other: &Self) -> bool {
+        self.label == other.label && self.locks == other.locks && self.ended == other.ended
     }
 
     #[cfg(test)]
     pub(crate) fn for_test(byte: u8) -> Self {
         Self {
-            key: Zeroizing::new([byte; 32]),
+            label: [byte; 16],
+            secret: Zeroizing::new([byte; 32]),
             locks: Locks([byte; LOCKS]),
+            ended: Ended::new(),
         }
     }
 }
@@ -170,14 +227,13 @@ pub enum Unlock<'a> {
 }
 
 impl Unlock<'_> {
-    pub(crate) fn open(&self, locks: Locks) -> Result<ChamberKey, UnlockError> {
+    pub(crate) fn secret(&self, locks: &Locks) -> Result<Zeroizing<[u8; 32]>, UnlockError> {
         let (first, second) = locks.0.split_at(LOCK);
-        let key = match self {
-            Self::Passphrase(passphrase) => open_lock(PASSPHRASE, passphrase.0.as_bytes(), first)?,
-            Self::Recovery(recovery) => open_lock(RECOVERY, &*recovery.0, second)?,
-            Self::Key(key) => key.key.clone(),
-        };
-        Ok(ChamberKey { key, locks })
+        match self {
+            Self::Passphrase(passphrase) => open_lock(PASSPHRASE, passphrase.0.as_bytes(), first),
+            Self::Recovery(recovery) => open_lock(RECOVERY, &*recovery.0, second),
+            Self::Key(key) => Ok(key.secret.clone()),
+        }
     }
 }
 
@@ -189,18 +245,25 @@ pub struct Proposal {
 }
 
 impl Proposal {
+    /// For a new chamber. For one that exists, see `LiveChamber::propose`.
     pub fn new(passphrase: &Passphrase) -> Result<Self, UnlockError> {
+        Self::ending(passphrase, Ended::new())
+    }
+
+    pub(crate) fn ending(passphrase: &Passphrase, ended: Ended) -> Result<Self, UnlockError> {
         let recovery = RecoveryKey::generate()?;
-        let key = random()?;
+        let secret = random()?;
         let mut locks = [0; LOCKS];
         let (first, second) = locks.split_at_mut(LOCK);
-        make_lock(PASSPHRASE, passphrase.0.as_bytes(), &key, first)?;
-        make_lock(RECOVERY, &*recovery.0, &key, second)?;
-        let locks = Locks(locks);
-        Ok(Self {
-            recovery,
-            key: ChamberKey { key, locks },
-        })
+        make_lock(PASSPHRASE, passphrase.0.as_bytes(), &secret, first)?;
+        make_lock(RECOVERY, &*recovery.0, &secret, second)?;
+        let key = ChamberKey {
+            label: *random()?,
+            secret,
+            locks: Locks(locks),
+            ended,
+        };
+        Ok(Self { recovery, key })
     }
 
     /// Show this once, for the person to write down.
@@ -353,10 +416,12 @@ mod tests {
         let secret = Passphrase::new("synthetic passphrase").unwrap();
         let other = Passphrase::new("synthetic passphrasE").unwrap();
         let proposal = Proposal::new(&secret).unwrap();
-        let ChamberKey { key, locks } = &proposal.key;
-        let opens = |unlock: Unlock, locks: Locks| match unlock.open(locks) {
+        let ChamberKey {
+            secret: key, locks, ..
+        } = &proposal.key;
+        let opens = |unlock: Unlock, locks: Locks| match unlock.secret(&locks) {
             Ok(found) => {
-                assert!(found.key == *key && found.locks == locks);
+                assert!(found == *key);
                 true
             }
             Err(error) => {
@@ -385,7 +450,8 @@ mod tests {
         let secret = Passphrase::new("synthetic passphrase").unwrap();
         let a = Proposal::new(&secret).unwrap();
         let b = Proposal::new(&secret).unwrap();
-        assert!(a.key.key != b.key.key && a.recovery != b.recovery);
+        assert!(a.key.secret != b.key.secret && a.recovery != b.recovery);
+        assert_ne!(a.key.label, b.key.label);
         for range in [0..SALT, SALT..SALT + NONCE] {
             let mut seen: Vec<_> = [&a, &b]
                 .iter()
@@ -398,6 +464,7 @@ mod tests {
         }
         assert!(a.confirm("").is_none());
         assert!(a.confirm(&b.recovery_text()).is_none());
-        assert!(a.confirm(&a.recovery_text()).unwrap().key == a.key.key);
+        let confirmed = a.confirm(&a.recovery_text()).unwrap();
+        assert!(confirmed.secret == a.key.secret && confirmed.agrees_with(&a.key));
     }
 }

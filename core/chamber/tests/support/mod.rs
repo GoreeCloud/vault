@@ -180,6 +180,13 @@ impl Scratch {
     pub fn file(&self) -> PathBuf {
         self.dir.join("chamber.db")
     }
+
+    /// Every store that the counter knows.
+    pub fn stores(&self) -> Vec<StoreId> {
+        let mut found = self.anchor.db.prepare("SELECT store FROM anchor").unwrap();
+        let rows = found.query_map([], |row| row.get(0)).unwrap();
+        rows.map(Result::unwrap).collect()
+    }
 }
 
 impl Drop for Scratch {

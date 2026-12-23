@@ -28,9 +28,17 @@ fn add(live: &mut Live) -> Result<(), LiveError> {
         .map(drop)
 }
 
+/// A new passphrase for this chamber, with the recovery key typed back.
+fn new_secrets(live: &Live) -> (ChamberKey, RecoveryKey) {
+    let proposal = live.propose(&passphrase(NEW_PASSPHRASE), false).unwrap();
+    let written = proposal.recovery_text();
+    let recovery = RecoveryKey::parse(&written).unwrap();
+    (proposal.confirm(&written).unwrap(), recovery)
+}
+
 fn open(scratch: &Scratch, unlock: &Unlock) -> Result<usize, StoreError> {
     match LiveChamber::open(&scratch.file(), unlock, scratch.anchor.clone(), chamber()) {
-        Ok(live) => Ok(live.contents().records.len()),
+        Ok(live) => Ok(live.contents().items().len()),
         Err(LiveError::Store(error)) => Err(error),
         Err(other) => panic!("{other:?}"),
     }
@@ -68,7 +76,7 @@ fn changing_the_passphrase_replaces_every_earlier_secret() {
     let unlock = Unlock::Recovery(&old_recovery);
     let anchor = scratch.anchor.clone();
     let mut live = LiveChamber::open(&scratch.file(), &unlock, anchor, chamber()).unwrap();
-    let (new_key, new_recovery) = secrets(NEW_PASSPHRASE);
+    let (new_key, new_recovery) = new_secrets(&live);
     live.change_key(new_key).unwrap();
     add(&mut live).unwrap();
     let kept = live.key().clone();
@@ -91,7 +99,7 @@ fn an_interrupted_change_leaves_exactly_one_passphrase() {
         let scratch = Scratch::new();
         let mut live = create(&scratch, secrets(PASSPHRASE).0);
         scratch.anchor.fault.set(fault);
-        let unclear = live.change_key(secrets(NEW_PASSPHRASE).0);
+        let unclear = live.change_key(new_secrets(&live).0);
         assert_eq!(unclear, Err(LiveError::Store(StoreError::Interrupted)));
         assert!(add(&mut live).is_err(), "must be reopened first");
         drop(live);
@@ -113,16 +121,16 @@ fn locks_of_another_save_are_refused() {
             .unwrap()
     };
     let (old_key, _) = secrets(PASSPHRASE);
-    let (new_key, _) = secrets(NEW_PASSPHRASE);
     drop(create(&scratch, old_key.clone()));
     let before = sealed();
     let anchor = scratch.anchor.clone();
     let unlock = Unlock::Key(&old_key);
     let mut live = LiveChamber::open(&scratch.file(), &unlock, anchor, chamber()).unwrap();
+    let (new_key, _) = new_secrets(&live);
     live.change_key(new_key.clone()).unwrap();
     drop(live);
     let mut mixed = sealed();
-    let locks = 68..68 + 2 * 88;
+    let locks = 84..84 + 2 * 88;
     assert_ne!(mixed[locks.clone()], before[locks.clone()]);
     mixed[locks.clone()].copy_from_slice(&before[locks]);
     let db = Connection::open(scratch.file()).unwrap();
@@ -145,7 +153,7 @@ fn limit_an_old_copy_still_opens_with_its_old_secrets() {
     let anchor = || scratch.anchor.clone();
     let unlock = Unlock::Key(&key);
     let mut live = LiveChamber::open(&scratch.file(), &unlock, anchor(), chamber()).unwrap();
-    live.change_key(secrets(NEW_PASSPHRASE).0).unwrap();
+    live.change_key(new_secrets(&live).0).unwrap();
 
     let new = passphrase(NEW_PASSPHRASE);
     let refused = review_backup(&backup, &Unlock::Passphrase(&new), chamber());
@@ -158,7 +166,7 @@ fn limit_an_old_copy_still_opens_with_its_old_secrets() {
     let secret = passphrase(PASSPHRASE);
     for unlock in [Unlock::Passphrase(&secret), unlock] {
         let (_, found) = ChamberStore::open(&restored, &unlock, anchor(), chamber()).unwrap();
-        assert_eq!(found.records.len(), 1);
+        assert_eq!(found.contents.items().len(), 1);
     }
 }
 
@@ -167,7 +175,7 @@ fn no_secret_reaches_the_disk() {
     let scratch = Scratch::new();
     let (key, recovery) = secrets(PASSPHRASE);
     let mut live = create(&scratch, key);
-    live.change_key(secrets(NEW_PASSPHRASE).0).unwrap();
+    live.change_key(new_secrets(&live).0).unwrap();
     let written = recovery.to_text();
     let mut files = 0;
     for entry in std::fs::read_dir(&scratch.dir).unwrap() {
@@ -220,10 +228,10 @@ fn at_the_write_limit_the_passphrase_stays_as_it_was() {
     let mut live = create(&scratch, secrets(PASSPHRASE).0);
     scratch.anchor.limit.set(Some(scratch.anchor.changes.get()));
     let refused = Err(LiveError::Store(StoreError::LimitReached));
-    assert_eq!(live.change_key(secrets(NEW_PASSPHRASE).0), refused);
+    assert_eq!(live.change_key(new_secrets(&live).0), refused);
     assert_eq!(add(&mut live), refused);
     assert_eq!(
-        live.contents().records.len(),
+        live.contents().items().len(),
         1,
         "memory does not run ahead"
     );
@@ -242,16 +250,46 @@ fn at_the_write_limit_the_passphrase_stays_as_it_was() {
 fn a_passphrase_change_can_be_repeated_after_waiting() {
     let scratch = Scratch::new();
     let mut live = create(&scratch, secrets(PASSPHRASE).0);
-    let new_key = secrets(NEW_PASSPHRASE).0;
+    let new_key = new_secrets(&live).0;
     scratch.anchor.fault.set(Fault::Later);
     let refused = Err(LiveError::Store(StoreError::TryLater));
     assert_eq!(live.change_key(new_key.clone()), refused);
     assert_eq!(add(&mut live), refused);
-    assert_eq!(live.contents().records.len(), 1);
+    assert_eq!(live.contents().items().len(), 1);
     scratch.anchor.fault.set(Fault::None);
     live.change_key(new_key).unwrap();
     add(&mut live).unwrap();
     drop(live);
     assert_eq!(open_with(&scratch, PASSPHRASE), WRONG);
     assert_eq!(open_with(&scratch, NEW_PASSPHRASE), Ok(2));
+}
+
+/// Computed here from the numbers in the format document. The tests inside the
+/// crate use quick locks, so this is what holds the real ones to their cost.
+#[test]
+fn each_lock_costs_what_the_format_says() {
+    use argon2::{Algorithm, Argon2, Params, Version};
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+
+    let scratch = Scratch::new();
+    let (key, _) = secrets(PASSPHRASE);
+    let live = create(&scratch, key);
+    let sealed = live.copy().unwrap().unwrap();
+    let lock = &sealed[84..84 + 88];
+    let params = Params::new(256 * 1024, 3, 1, Some(32)).unwrap();
+    let mut wrapping = [0; 32];
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(PASSPHRASE.as_bytes(), &lock[..16], &mut wrapping)
+        .unwrap();
+    let open = |key: &[u8; 32], nonce: &[u8], msg: &[u8], aad: &[u8]| {
+        let nonce: [u8; 24] = nonce.try_into().unwrap();
+        XChaCha20Poly1305::new(&Key::from(*key))
+            .decrypt(&XNonce::from(nonce), Payload { msg, aad })
+            .ok()
+    };
+    let key = open(&wrapping, &lock[16..40], &lock[40..], b"GCVLOCK1").unwrap();
+    let key: [u8; 32] = key.try_into().unwrap();
+    let text = open(&key, &sealed[44..68], &sealed[260..], &sealed[..260]);
+    assert!(text.is_some_and(|text| text.len() % 4096 == 0));
 }
