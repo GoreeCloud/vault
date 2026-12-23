@@ -5,12 +5,12 @@
 mod support;
 
 use goreecloud_vault_catalog::RecordKind;
-use goreecloud_vault_chamber::anchor::StoreId;
+use goreecloud_vault_chamber::anchor::{Anchor, StoreId};
 use goreecloud_vault_chamber::contents::{EditError, ItemId};
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError, Received};
 use goreecloud_vault_chamber::review::{Compared, Replaced, Reviewed};
 use goreecloud_vault_chamber::roster::DeviceName;
-use goreecloud_vault_chamber::store::{StoreError, check, restore_backup, review_backup};
+use goreecloud_vault_chamber::store::{StoreError, check, restore_backup, retire, review_backup};
 use goreecloud_vault_chamber::unlock::{ChamberKey, Unlock};
 use std::path::{Path, PathBuf};
 use support::{Fault, Scratch, TestAnchor, chamber, passphrase, secrets};
@@ -307,4 +307,143 @@ fn a_copy_that_cannot_be_written_to_can_be_used() {
     let mark = review(&copy, &key).mark();
     let (new, unlock) = (laptop.at.dir.join("new.db"), Unlock::Key(&key));
     assert!(restore_backup(&copy, &new, &unlock, anchor, chamber(), mark).is_ok());
+}
+
+/// A chamber with three files: an old one, its very last one, and its label.
+fn with_history() -> (Device, [PathBuf; 2], StoreId) {
+    let mut laptop = Device::first("laptop");
+    add(laptop.clock(1_000), "one");
+    let old = laptop.keep("old.db");
+    add(laptop.live(), "two");
+    let last = laptop.keep("last.db");
+    let store = live_store(laptop.live());
+    (laptop, [old, last], store)
+}
+
+/// What the counter says about a file in the place of the chamber.
+fn put_back(at: &Scratch, from: &Path) -> Result<(), StoreError> {
+    let place = at.dir.join("put-back.db");
+    std::fs::copy(from, &place).unwrap();
+    check(&place, &at.anchor, chamber())
+}
+
+#[test]
+fn no_file_of_a_retired_store_opens_again() {
+    let (mut laptop, [old, last], store) = with_history();
+    let key = laptop.live().key().clone();
+    let mark = review(&old, &key).mark();
+    laptop.live = None;
+    let at = &laptop.at;
+    let mut anchor = at.anchor.clone();
+    let new = at.dir.join("restored.db");
+    let unlock = Unlock::Key(&key);
+    drop(restore_backup(&old, &new, &unlock, anchor.clone(), chamber(), mark).unwrap());
+    // This is why it is needed: a restore alone ends nothing.
+    assert_eq!(put_back(at, &last), Ok(()));
+
+    let changes = at.anchor.changes.get();
+    assert_eq!(retire(&mut anchor, &store), Ok(()));
+    assert_eq!(
+        at.anchor.changes.get(),
+        changes + 1,
+        "one change of the counter"
+    );
+    for file in [&old, &last, &at.file()] {
+        assert_eq!(put_back(at, file), Err(StoreError::Stale));
+    }
+    // Never twice the same, and never one that a file could have.
+    let first = anchor.read(&store).unwrap().unwrap();
+    assert_eq!(retire(&mut anchor, &store), Ok(()));
+    let second = anchor.read(&store).unwrap().unwrap();
+    assert_eq!(second.generation, first.generation + 1);
+    assert!(first.save != second.save && first.save != [0; 24]);
+    assert_eq!(put_back(at, &last), Err(StoreError::Stale));
+
+    // The restored one is not affected, and copies can still be restored.
+    let opened = LiveChamber::open(&new, &unlock, anchor.clone(), chamber());
+    let mut live = opened.map_err(|e| format!("{e:?}")).unwrap();
+    assert_eq!(texts(&live), ["one"]);
+    add(&mut live, "three");
+    let again = at.dir.join("again.db");
+    let mark = review(&last, &key).mark();
+    drop(restore_backup(&last, &again, &unlock, anchor, chamber(), mark).unwrap());
+    assert_eq!(check(&again, &at.anchor, chamber()), Ok(()));
+}
+
+#[test]
+fn an_unknown_store_needs_no_retiring() {
+    let at = Scratch::new();
+    let mut anchor = at.anchor.clone();
+    assert_eq!(retire(&mut anchor, &[9; 16]), Ok(()));
+    assert_eq!((anchor.changes.get(), at.stores().len()), (0, 0));
+}
+
+/// A program that still has the old chamber open cannot bring it back.
+#[test]
+fn a_retired_chamber_that_is_still_open_saves_nothing() {
+    let (mut laptop, _, store) = with_history();
+    let mut anchor = laptop.at.anchor.clone();
+    retire(&mut anchor, &store).unwrap();
+    let saved = laptop
+        .live()
+        .change(|draft| draft.add_record(RecordKind::Password, b"late".to_vec().into()));
+    assert_eq!(saved.err(), Some(LiveError::Store(StoreError::Stale)));
+    laptop.live = None;
+    let at = &laptop.at;
+    assert_eq!(
+        check(&at.file(), &at.anchor, chamber()),
+        Err(StoreError::Stale)
+    );
+}
+
+#[test]
+fn retiring_is_never_called_done_unless_it_is() {
+    let cases = [
+        (Fault::Read, Err(StoreError::AnchorUnavailable), false),
+        (
+            Fault::BeforeAdvance,
+            Err(StoreError::AnchorUnavailable),
+            false,
+        ),
+        // The reply was lost, but the counter confirms the change when asked.
+        (Fault::AfterAdvance, Ok(()), true),
+        (Fault::Later, Err(StoreError::TryLater), false),
+        (
+            Fault::LaterThenSilent,
+            Err(StoreError::AnchorUnavailable),
+            false,
+        ),
+        (
+            Fault::LimitThenSilent,
+            Err(StoreError::AnchorUnavailable),
+            false,
+        ),
+        // Wrong answers of a counter that breaks its contract.
+        (Fault::FalseLater, Ok(()), true),
+        (Fault::FalseLimit, Ok(()), true),
+    ];
+    for (fault, expected, happened) in cases {
+        let (mut laptop, [_, last], store) = with_history();
+        laptop.live = None;
+        let at = &laptop.at;
+        let mut anchor = at.anchor.clone();
+        anchor.fault.set(fault);
+        assert_eq!(retire(&mut anchor, &store), expected, "{fault:?}");
+        anchor.fault.set(Fault::None);
+        let ended = put_back(at, &last) == Err(StoreError::Stale);
+        assert_eq!(ended, happened, "{fault:?}");
+        retire(&mut anchor, &store).unwrap(); // trying again always helps
+        assert_eq!(put_back(at, &last), Err(StoreError::Stale));
+    }
+}
+
+#[test]
+fn a_worn_counter_retires_nothing() {
+    let (mut laptop, [_, last], store) = with_history();
+    laptop.live = None;
+    let at = &laptop.at;
+    let mut anchor = at.anchor.clone();
+    anchor.limit.set(Some(anchor.changes.get()));
+    assert_eq!(retire(&mut anchor, &store), Err(StoreError::LimitReached));
+    assert_eq!(put_back(at, &last), Ok(()));
 }

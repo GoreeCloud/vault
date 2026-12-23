@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.25 |
-| Last edited | 2026-12-23T12:29:01-06:00 |
+| Internal revision | rev.26 |
+| Last edited | 2026-12-23T13:36:17-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There is a preview app for Linux, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -131,6 +131,8 @@ A hardware counter survives only so many changes. An open chamber reports how ma
 
 If the counter is lost, a person can compare the copies of a chamber and restore one. Vault shows what each copy holds, when it was last saved, which one has more changes, and whether it is from before a new passphrase or a reported loss. Only the [trial program](#chamber-trial-program) has a screen for it, and it uses made-up data. See [when the counter is lost](LOST-COUNTER.md).
 
+If the restored vault takes the place of an earlier one, [that one is ended](ENDING-OLD-VAULTS.md): nothing from it opens again. Only the Linux preview does this.
+
 ## Chamber trial program
 
 [A small terminal program](../qualification/trial/README.md) lets a person try the chamber with made-up data. It is test-only and is not a password manager: its counter is an ordinary file, and it has no way to enter a real item. It can pretend to be a laptop and a phone that share the chamber, and lets the person choose when both changed the same item. The phone can be reported as lost, with a backup if it already did damage, and the person can go through the list of passwords to change. It can also let made-up days pass and hold back the phone's copies, to show how a person would notice. A phone can be added step by step, with somebody in between who tries to put in their own.
@@ -143,6 +145,6 @@ Copies of one chamber from several devices can be combined, and a lost device ca
 
 [A preview](../apps/linux/README.md) of the screens that the owner approved. A person can set up a vault, write down and check the recovery key, open and lock it, add, find, change, copy and remove passwords, make a backup, and choose between copies when somebody put an old file back. It locks itself, and it clears the clipboard.
 
-It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 18 tests use it without its window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
+It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 20 tests use it without its window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
 
 Not tried: a real screen reader, Wayland, other desktops, and a computer with a security chip.

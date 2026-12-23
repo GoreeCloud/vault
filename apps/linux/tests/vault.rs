@@ -475,6 +475,92 @@ fn an_old_file_is_noticed_and_a_backup_brings_everything_back() {
     assert_eq!(desk.view().place, Place::OldFile);
 }
 
+/// Somebody kept the very last file from before a restore, and puts it back.
+#[test]
+fn nothing_from_before_a_restore_opens_again() {
+    let (mut desk, _) = Desk::ready();
+    desk.add("Home router");
+    desk.ask(Ask::Lock);
+    std::fs::copy(desk.file("chamber.db"), desk.file("old.db")).unwrap();
+    desk.unlock(PHRASE);
+    desk.ask(Ask::BackUp);
+    desk.add("Town library");
+    desk.ask(Ask::Lock);
+    std::fs::copy(desk.file("chamber.db"), desk.file("last.db")).unwrap();
+    desk.put_back("old.db");
+    desk.ask(Ask::Unlock(secret(PHRASE), false));
+    desk.ask(Ask::Restore);
+    assert_eq!(desk.view().place, Place::Open, "{:?}", desk.view().note);
+    desk.ask(Ask::BackUp);
+    desk.add("Water company");
+    desk.ask(Ask::Lock);
+    std::fs::copy(desk.file("chamber.db"), desk.file("second.db")).unwrap();
+    let before = ["last.db", "old.db", "replaced-1.db", "backups/backup-1.db"];
+    for file in before {
+        desk.put_back(file);
+        desk.ask(Ask::Unlock(secret(PHRASE), false));
+        assert_eq!(desk.view().place, Place::OldFile, "{file}");
+        desk.ask(Ask::LeaveClosed);
+    }
+    desk.put_back("second.db");
+    desk.unlock(PHRASE);
+    assert_eq!(desk.names(), ["Home router", "Water company"]);
+
+    // A copy from before the first restore is chosen. The vault of the first
+    // restore is over as well, because one of the copies comes from it.
+    desk.ask(Ask::Lock);
+    desk.put_back("last.db");
+    desk.ask(Ask::Unlock(secret(PHRASE), false));
+    assert_eq!(&*desk.view().copies[0].title, "This computer");
+    desk.ask(Ask::PickCopy(0));
+    desk.ask(Ask::Restore);
+    assert_eq!(desk.names(), ["Home router", "Town library"]);
+    desk.vault = None;
+    let live = desk.behind_the_window();
+    assert_eq!(live.devices().len(), 1, "this computer is listed once");
+    drop(live);
+    desk.put_back("second.db");
+    desk.start();
+    desk.ask(Ask::Unlock(secret(PHRASE), false));
+    assert_eq!(desk.view().place, Place::OldFile);
+}
+
+/// The counter allows no more changes just when the old vault should end.
+#[test]
+fn a_restore_that_cannot_end_the_old_vault_does_not_happen() {
+    let (mut desk, _) = Desk::ready();
+    desk.add("Home router");
+    desk.ask(Ask::BackUp);
+    desk.add("Town library");
+    desk.ask(Ask::Lock);
+    std::fs::copy(desk.file("chamber.db"), desk.file("last.db")).unwrap();
+    desk.put_back("backups/backup-1.db");
+    let counter = desk.file("counter.txt");
+    let text = std::fs::read_to_string(&counter).unwrap();
+    let used: u64 = text.split(' ').nth(1).unwrap().parse().unwrap();
+    // One more change is enough to make a vault, and not to end another.
+    let tight = text.replacen(&CHANGES.to_string(), &(used + 1).to_string(), 1);
+    std::fs::write(&counter, tight).unwrap();
+    desk.ask(Ask::Unlock(secret(PHRASE), false));
+    desk.ask(Ask::Restore);
+    assert_eq!(desk.view().place, Place::OldFile);
+    assert_eq!(desk.view().note.tone, Tone::Bad);
+    assert!(!desk.file("restored.db").exists() && !desk.file("replaced-1.db").exists());
+    let there = std::fs::read(desk.file("chamber.db")).unwrap();
+    assert!(there == std::fs::read(desk.file("backups/backup-1.db")).unwrap());
+    // With room again, the same press of the button works.
+    let text = std::fs::read_to_string(&counter).unwrap();
+    let more = text.replacen(&(used + 1).to_string(), &CHANGES.to_string(), 2);
+    let more = more.replacen(&CHANGES.to_string(), &(used + 1).to_string(), 1);
+    std::fs::write(&counter, more).unwrap();
+    desk.ask(Ask::Restore);
+    assert_eq!(desk.view().place, Place::Open, "{:?}", desk.view().note);
+    desk.ask(Ask::Lock);
+    desk.put_back("last.db");
+    desk.ask(Ask::Unlock(secret(PHRASE), false));
+    assert_eq!(desk.view().place, Place::OldFile);
+}
+
 #[test]
 fn a_person_can_choose_the_older_copy() {
     let (mut desk, _) = Desk::ready();

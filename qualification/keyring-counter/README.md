@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-23T13:36:17-06:00 |
 | External edition | Not assigned |
 
 Connects a Vault chamber to [Keyring's counter service](https://github.com/GoreeCloud/keyring/blob/main/qualification/tpm-service/README.md), which keeps the counter in a TPM and out of reach of the person's own programs. **Test only, for made-up data.** No app uses it, it is not installed anywhere, and it has only been used with a simulated TPM.
@@ -38,6 +38,7 @@ With the service as a program of its own and a simulated TPM:
 - The service and the TPM lost power at 25 moments while Vault was saving. Every confirmed save survived.
 - **Somebody put back the chamber and all of the counter's files together.** The service refused to start, and the chamber did not open. A counter in an ordinary file cannot notice this.
 - After the TPM was cleared, the chamber was restored from its own file, and the new counter protected it from then on.
+- After a restore, [the vault from before was ended](../../docs/ENDING-OLD-VAULTS.md). Its very last file did not open again, also after the power was cut.
 - At the write limit the chamber still opened. After a person raised the limit, saving worked again.
 
 28 parts were broken one at a time. The tests first missed one; after another test all are caught.
@@ -48,7 +49,7 @@ With the service as a program of its own and a simulated TPM:
 - Where the service's socket is and which user it runs as must come from the set-up of the computer. Nothing provides that yet.
 - Whoever saves waits for the answer, by default for up to ten seconds. An app must not freeze meanwhile.
 - After an unclear answer the chamber has to be opened again, also when only the service was restarted.
-- Every restored chamber takes one of 64 places, and the old one keeps its own. Nothing removes a single one yet.
+- Every restored chamber takes one of 64 places, and the old one keeps its own, also after it was ended. Nothing removes a single one yet.
 - Linux only. Checked by the author only.
 
 ## Test

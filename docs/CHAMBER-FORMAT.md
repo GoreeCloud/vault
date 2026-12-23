@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-23T13:36:17-06:00 |
 | External edition | Not assigned |
 
 Status: file version 2, sealed value version 4 and counter contract version 2, candidates, implemented in `core/chamber` for synthetic data. It carries no compatibility promise until it is admitted for real credentials. Decision and test evidence: [storage qualification](STORAGE-QUALIFICATION.md).
@@ -149,6 +149,8 @@ Open: take the file, find the slot whose header claims the counter's current mar
 A damaged slot is ignored. If it was the current one, the chamber is refused rather than falling back to the other save.
 
 Restoring a backup never overwrites a chamber. A backup opens with the secrets it was made with, and the restored chamber keeps them. A copy made in the middle of a save can hold two saves, and both are shown. A person accepts one exact mark after seeing its age, and the contents become a new store with a new label. [When the counter is lost](LOST-COUNTER.md) explains how copies are compared.
+
+If the restored chamber takes the place of an earlier one, the earlier store has to end, or its very last file would still open. Vault reads its mark and calls `advance` to the next number with a random save label that it does not keep. If the reply is unclear, it reads again and calls the store ended only if the counter names that label. [Ending the old vault](ENDING-OLD-VAULTS.md) explains why.
 
 ## What this does not cover
 

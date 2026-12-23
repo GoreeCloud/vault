@@ -9,7 +9,7 @@
 mod support;
 
 use goreecloud_vault_chamber::roster::DeviceName;
-use goreecloud_vault_chamber::store::{StoreError, restore_backup, review_backup};
+use goreecloud_vault_chamber::store::{StoreError, restore_backup, retire, review_backup};
 use goreecloud_vault_chamber::unlock::Unlock;
 use goreecloud_vault_keyring_counter::{KeyringCounter, Trouble};
 use std::io::{BufRead, BufReader};
@@ -303,6 +303,51 @@ fn a_chamber_is_restored_after_the_tpm_was_cleared() {
     let live = ready(open(&new, computer.counter()));
     assert_eq!(texts(&live), ["one", "two"]);
     assert_eq!(std::fs::read(&file).unwrap(), before);
+}
+
+/// Somebody kept the very last file from before a restore. Keyring's rules are
+/// enough to keep it out, also after the power was cut.
+#[test]
+fn the_last_file_from_before_a_restore_stays_out() {
+    let mut computer = Computer::new();
+    computer.start();
+    let file = computer.file();
+    let mut live = ready(create(&file, computer.counter()));
+    assert_eq!(add(&mut live, "one"), None);
+    drop(live);
+    let (backup, last) = (
+        computer.scratch.0.join("backup.db"),
+        computer.scratch.0.join("last.db"),
+    );
+    std::fs::copy(&file, &backup).unwrap();
+    let mut live = ready(open(&file, computer.counter()));
+    assert_eq!(add(&mut live, "two"), None);
+    let left = live.wear().unwrap().unwrap().left;
+    drop(live);
+    std::fs::copy(&file, &last).unwrap();
+
+    let unlock = Unlock::Key(key());
+    let chosen = review_backup(&backup, &unlock, chamber())
+        .unwrap()
+        .remove(0);
+    let new = computer.scratch.0.join("restored.db");
+    let (counter, mark) = (computer.counter(), chosen.mark());
+    drop(restore_backup(&backup, &new, &unlock, counter, chamber(), mark).unwrap());
+    drop(ready(open(&last, computer.counter()))); // a restore alone ends nothing
+    retire(&mut computer.counter(), &chosen.store()).unwrap();
+    for _ in 0..2 {
+        for old in [&backup, &last, &file] {
+            assert_eq!(why(open(old, computer.counter())), StoreError::Stale);
+        }
+        let live = ready(open(&new, computer.counter()));
+        assert_eq!(texts(&live), ["one"]);
+        // One write for the new chamber, and one to end the old one.
+        assert_eq!(live.wear().unwrap().unwrap().left, left - 2);
+        drop(live);
+        computer.crash();
+        computer.power_on();
+        computer.start();
+    }
 }
 
 #[test]

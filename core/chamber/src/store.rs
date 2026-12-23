@@ -442,7 +442,8 @@ pub fn review_backup(
 ///
 /// `accepted` is the exact save the person agreed to after seeing its age.
 /// The passphrase and recovery key of that save keep working for the new store.
-/// The backup, any existing chamber and its counter are left untouched.
+/// The backup, any existing chamber and its counter are left untouched. If the
+/// new store takes the place of an earlier one, `retire` that one afterwards.
 pub fn restore_backup<A: Anchor>(
     backup: &Path,
     destination: &Path,
@@ -456,6 +457,37 @@ pub fn restore_backup<A: Anchor>(
         .find(|save| save.mark() == accepted)
         .ok_or(StoreError::BackupMismatch)?;
     ChamberStore::create(destination, key, anchor, chamber, &body)
+}
+
+/// Make sure that no file of a store ever opens again, because a restored one
+/// has taken its place. Whoever kept its very last file could otherwise put
+/// that back, and it would open.
+///
+/// The counter is moved on to a save that nobody made. Its label is random and
+/// not kept, and the counter never goes back. The files stay as they are, and
+/// can still be restored from. A store that the counter does not know needs
+/// nothing.
+///
+/// `Ok` means that it is certain. After an error the store may still open, and
+/// it can simply be tried again.
+pub fn retire(anchor: &mut impl Anchor, store: &StoreId) -> Result<(), StoreError> {
+    let Some(last) = anchor.read(store).map_err(anchor_failed)? else {
+        return Ok(());
+    };
+    let mut nobody = Mark {
+        generation: last.generation.checked_add(1).ok_or(StoreError::Refused)?,
+        save: [0; 24],
+    };
+    getrandom::fill(&mut nobody.save).map_err(|_| StoreError::Refused)?;
+    match anchor.advance(store, last, nobody) {
+        Ok(()) => Ok(()),
+        // The reply may be lost or wrong. Only what the counter names counts.
+        Err(error) => match anchor.read(store) {
+            Ok(Some(now)) if now == nobody => Ok(()),
+            Ok(_) => Err(anchor_failed(error)),
+            Err(silent) => Err(anchor_failed(silent)),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -483,6 +515,56 @@ mod tests {
         fn wear(&self) -> Result<Option<Wear>, AnchorError> {
             Ok(None)
         }
+    }
+
+    /// Beyond the last number there is nothing to move on to.
+    #[test]
+    fn a_store_at_the_last_number_is_not_called_retired() {
+        let last = Mark {
+            generation: u64::MAX,
+            save: [1; 24],
+        };
+        let mut anchor = Memory(Some(last));
+        assert_eq!(retire(&mut anchor, &[7; 16]), Err(StoreError::Refused));
+        assert_eq!(anchor.0, Some(last));
+    }
+
+    /// Answers once, and falls silent while the store is being retired.
+    struct FallsSilent {
+        asked: std::cell::Cell<bool>,
+        last: Mark,
+    }
+
+    impl Anchor for FallsSilent {
+        fn read(&self, _: &StoreId) -> Result<Option<Mark>, AnchorError> {
+            if self.asked.replace(true) {
+                return Err(AnchorError::Unavailable);
+            }
+            Ok(Some(self.last))
+        }
+        fn register(&mut self, _: &StoreId, _: Mark) -> Result<(), AnchorError> {
+            unreachable!("nothing is registered")
+        }
+        fn advance(&mut self, _: &StoreId, _: Mark, _: Mark) -> Result<(), AnchorError> {
+            Err(AnchorError::Later)
+        }
+        fn wear(&self) -> Result<Option<Wear>, AnchorError> {
+            Err(AnchorError::Unavailable)
+        }
+    }
+
+    #[test]
+    fn a_counter_that_falls_silent_has_not_retired_anything() {
+        let last = Mark {
+            generation: 3,
+            save: [1; 24],
+        };
+        let mut anchor = FallsSilent {
+            asked: false.into(),
+            last,
+        };
+        let retired = retire(&mut anchor, &[7; 16]);
+        assert_eq!(retired, Err(StoreError::AnchorUnavailable));
     }
 
     /// The disk fills up while the new save is stored beside the current one.
