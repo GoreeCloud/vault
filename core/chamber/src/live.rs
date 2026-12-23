@@ -173,15 +173,7 @@ impl<A: Anchor> LiveChamber<A> {
     /// Every device that shares this chamber, as far as is known here.
     pub fn devices(&self) -> Vec<Seen> {
         let Device { key, body } = &self.saved;
-        let listed = body.devices.0.iter().filter(|(_, entry)| !entry.gone);
-        let seen = listed.map(|(store, entry)| Seen {
-            store: *store,
-            name: entry.name.clone(),
-            at: entry.at,
-            this: *store == self.store.store_id(),
-            has_key: entry.key == key.label,
-        });
-        seen.collect()
+        body.devices.seen(&self.store.store_id(), &key.label)
     }
 
     /// Take a device off the list, for one that is no longer used. This does not
@@ -191,6 +183,22 @@ impl<A: Anchor> LiveChamber<A> {
         if *store == self.store.store_id() || !next.body.devices.forget(store) {
             return Err(EditError::UnknownDevice.into());
         }
+        self.commit(self.signed(next))
+    }
+
+    /// Say that this chamber was restored and takes the place of `store`, which
+    /// no counter knows any more. Otherwise the devices would list this one
+    /// twice. Call it after [`Self::identify`]; without a name it does nothing.
+    pub fn take_place_of(&mut self, store: StoreId) -> Result<(), LiveError> {
+        if store == self.store.store_id() {
+            return Err(EditError::UnknownDevice.into());
+        }
+        let Some((name, _)) = &self.me else {
+            return Ok(());
+        };
+        let mut next = self.present();
+        let key = next.key.label;
+        next.body.devices.replace(store, name.clone(), key);
         self.commit(self.signed(next))
     }
 

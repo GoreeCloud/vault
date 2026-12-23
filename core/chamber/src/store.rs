@@ -12,8 +12,8 @@
 
 use crate::anchor::{Anchor, AnchorError, Mark, StoreId, Wear};
 use crate::body::Body;
-use crate::contents::Contents;
 use crate::envelope::{self, EnvelopeError, Header, MAX_SEALED};
+use crate::review::Reviewed;
 use crate::unlock::{ChamberKey, Unlock};
 use goreecloud_vault_catalog::ChamberId;
 use rusqlite::config::DbConfig;
@@ -149,6 +149,18 @@ fn saves(tx: &Transaction<'_>, chamber: ChamberId) -> Result<Vec<Stored>, StoreE
     Ok(found)
 }
 
+/// The save that the counter calls current.
+fn current(found: Vec<Stored>, anchor: &impl Anchor) -> Result<Stored, StoreError> {
+    let mark = anchor
+        .read(&found[0].header.store)
+        .map_err(anchor_failed)?
+        .ok_or(StoreError::Unanchored)?;
+    let mut found = found.into_iter();
+    found
+        .find(|f| f.header.mark == mark)
+        .ok_or(StoreError::Stale)
+}
+
 fn put(tx: &Transaction<'_>, slot: i64, sealed: &[u8]) -> rusqlite::Result<usize> {
     tx.execute(
         "INSERT INTO chamber VALUES (?1, ?2) ON CONFLICT (slot) DO UPDATE SET sealed = excluded.sealed",
@@ -272,14 +284,7 @@ impl<A: Anchor> ChamberStore<A> {
         let tx = lock(&mut db)?;
         let found = saves(&tx, chamber)?;
         drop(tx); // the file stays locked
-        let current = anchor
-            .read(&found[0].header.store)
-            .map_err(anchor_failed)?
-            .ok_or(StoreError::Unanchored)?;
-        let Stored { slot, sealed, .. } = found
-            .into_iter()
-            .find(|f| f.header.mark == current)
-            .ok_or(StoreError::Stale)?;
+        let Stored { slot, sealed, .. } = current(found, &anchor)?;
         let (header, key, body) = envelope::open(unlock, &sealed)?;
         // Only after authentication: nothing is removed on a mere claim.
         clear_all_but(&mut db, slot);
@@ -396,30 +401,29 @@ impl<A: Anchor> ChamberStore<A> {
     }
 }
 
-/// Authenticate a backup without asking whether it is current. Newest first; a
-/// copy made during a save can hold two saves, and both are shown if the same
-/// secret opens them.
+/// What the counter says about a file, without opening it: `Ok` if it knows one
+/// of its saves as the current one. The file is not authenticated here, so use
+/// the answer only to tell a person what comes next.
+pub fn check(path: &Path, anchor: &impl Anchor, chamber: ChamberId) -> Result<(), StoreError> {
+    let mut db = connect(path)?;
+    let tx = lock(&mut db)?;
+    current(saves(&tx, chamber)?, anchor).map(drop)
+}
+
+/// Open a copy without asking whether it is current. Newest first; a copy made
+/// during a save can hold two saves, and each one that this secret opens is
+/// shown. The copy itself is not changed.
 pub fn review_backup(
     path: &Path,
     unlock: &Unlock,
     chamber: ChamberId,
-) -> Result<Vec<(Mark, Contents)>, StoreError> {
-    let found = backup_saves(path, unlock, chamber)?;
-    let shown = |(mark, _, body): (Mark, _, Body)| (mark, body.contents);
-    Ok(found.into_iter().map(shown).collect())
-}
-
-fn backup_saves(
-    path: &Path,
-    unlock: &Unlock,
-    chamber: ChamberId,
-) -> Result<Vec<(Mark, ChamberKey, Body)>, StoreError> {
+) -> Result<Vec<Reviewed>, StoreError> {
     let mut db = connect(path)?;
     let tx = lock(&mut db)?;
     let mut found = Vec::new();
     for stored in saves(&tx, chamber)? {
         match envelope::open(unlock, &stored.sealed) {
-            Ok((header, key, body)) => found.push((header.mark, key, body)),
+            Ok((header, key, body)) => found.push(Reviewed { header, key, body }),
             Err(EnvelopeError::Unreadable) => {}
             Err(error) => return Err(error.into()),
         }
@@ -427,7 +431,7 @@ fn backup_saves(
     if found.is_empty() {
         return Err(StoreError::Unreadable);
     }
-    found.sort_by_key(|(mark, ..)| std::cmp::Reverse(mark.generation));
+    found.sort_by_key(|save| std::cmp::Reverse(save.header.mark.generation));
     Ok(found)
 }
 
@@ -444,9 +448,9 @@ pub fn restore_backup<A: Anchor>(
     chamber: ChamberId,
     accepted: Mark,
 ) -> Result<ChamberStore<A>, StoreError> {
-    let (_, key, body) = backup_saves(backup, unlock, chamber)?
+    let Reviewed { key, body, .. } = review_backup(backup, unlock, chamber)?
         .into_iter()
-        .find(|(mark, ..)| *mark == accepted)
+        .find(|save| save.mark() == accepted)
         .ok_or(StoreError::BackupMismatch)?;
     ChamberStore::create(destination, key, anchor, chamber, &body)
 }

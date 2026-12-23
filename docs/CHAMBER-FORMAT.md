@@ -91,7 +91,7 @@ More than one value is a conflict that a person has to settle. What a name stand
 
 **Save labels are secret.** They are random, unrelated to the outer save label, and must not appear in logs or on screen.
 
-**The list of devices is for showing only.** Each device writes its own entry, with its own clock and a count that only it raises. Of two entries for one store label, the later one by count counts; if the counts are equal, one that was taken off, then the greater time, key label and name. The rules after a loss are in [one chamber on several devices](SHARED-CHAMBERS.md#seeing-when-each-device-last-saved).
+**The list of devices is for showing only.** Each device writes its own entry, with its own clock and a count that only it raises. The one exception is a chamber that was restored after its counter was lost: it marks the old store as taken off and raises that count by 2^32, so that later saves which the copy did not know do not bring it back. Of two entries for one store label, the later one by count counts; if the counts are equal, one that was taken off, then the greater time, key label and name. The rules after a loss are in [one chamber on several devices](SHARED-CHAMBERS.md#seeing-when-each-device-last-saved).
 
 **The first part belongs to the key.** It is fixed when the key is made and is the same in every save under that key. The question and the other current keys belong to one device. A copy for other devices has neither, and one that does is refused.
 
@@ -142,7 +142,7 @@ Open: take the file, find the slot whose header claims the counter's current mar
 
 A damaged slot is ignored. If it was the current one, the chamber is refused rather than falling back to the other save.
 
-Restoring a backup never overwrites a chamber. A backup opens with the secrets it was made with, and the restored chamber keeps them. A copy made in the middle of a save can hold two saves, and both are shown. A person accepts one exact mark after seeing its age, and the contents become a new store with a new label.
+Restoring a backup never overwrites a chamber. A backup opens with the secrets it was made with, and the restored chamber keeps them. A copy made in the middle of a save can hold two saves, and both are shown. A person accepts one exact mark after seeing its age, and the contents become a new store with a new label. [When the counter is lost](LOST-COUNTER.md) explains how copies are compared.
 
 ## What this does not cover
 

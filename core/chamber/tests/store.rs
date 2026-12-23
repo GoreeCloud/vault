@@ -374,15 +374,16 @@ fn a_backup_made_during_a_save_shows_both_saves() {
     scratch.anchor.watch.set(watch);
     store.save(&contents(2, 20)).unwrap();
     let found = review_backup(&copy, &unlock(), chamber()).unwrap();
-    let generations: Vec<_> = found.iter().map(|(mark, _)| mark.generation).collect();
+    let generations: Vec<_> = found.iter().map(|save| save.mark().generation).collect();
     assert_eq!(generations, [2, 1]);
-    for (accepted, held) in found {
+    for save in found {
+        let accepted = save.mark();
         let restored = scratch.dir.join(format!("from-{}.db", accepted.generation));
         let anchor = scratch.anchor.clone();
         drop(restore_backup(&copy, &restored, &unlock(), anchor, chamber(), accepted).unwrap());
         let anchor = scratch.anchor.clone();
         let (_, back) = ChamberStore::open(&restored, &unlock(), anchor, chamber()).unwrap();
-        assert!(back.contents == held);
+        assert!(back.contents == *save.contents());
     }
 }
 
@@ -401,11 +402,12 @@ fn restoring_a_backup_is_deliberate_and_separate() {
     let as_current = ChamberStore::open(&backup, &unlock(), scratch.anchor.clone(), chamber());
     assert_eq!(failure(as_current), StoreError::Stale);
     let found = review_backup(&backup, &unlock(), chamber()).unwrap();
-    let [(mark, ref held)] = found[..] else {
+    let [ref save] = found[..] else {
         panic!("one save");
     };
+    let mark = save.mark();
     assert_eq!(mark.generation, 1);
-    assert!(is_save(held, 1));
+    assert!(is_save(save.contents(), 1));
 
     let restored = scratch.dir.join("restored.db");
     let restore = |destination: &Path, accepted: Mark| {

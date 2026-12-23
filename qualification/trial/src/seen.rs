@@ -31,7 +31,7 @@ impl Time {
     }
 
     /// Days that passed in an earlier visit are not taken back.
-    fn not_before(&self, at: u64) {
+    pub fn not_before(&self, at: u64) {
         let ahead = at.saturating_sub(self.now()).min(3650 * DAY);
         self.0.fetch_add(ahead, Ordering::Relaxed);
     }
@@ -93,16 +93,18 @@ fn note(seen: &Seen, now: u64) -> Note {
     }
 }
 
+/// `2 hours ago, 2026-12-22 23:41 UTC`
+pub fn when(at: u64, now: u64) -> String {
+    // A time from far away has no date that means anything.
+    match at.checked_sub(now) {
+        Some(ahead) if ahead > TOLERANCE => "at a time that has not come yet".into(),
+        _ => format!("{}, {}", ago(now.saturating_sub(at)), date(at)),
+    }
+}
+
 fn line(seen: &Seen, now: u64) -> String {
     let name = seen.name.as_str();
-    // A time from far away has no date that means anything.
-    let when = match seen.at.checked_sub(now) {
-        Some(ahead) if ahead > TOLERANCE => "last saved at a time that has not come yet".into(),
-        _ => {
-            let age = now.saturating_sub(seen.at);
-            format!("last saved {}, {}", ago(age), date(seen.at))
-        }
-    };
+    let when = format!("last saved {}", when(seen.at, now));
     match (note(seen, now), seen.this) {
         (Note::Quiet, _) => format!("QUIET: {name}, {when}"),
         (Note::OldKey, _) => format!("OLD PASSPHRASE: {name}, {when}"),

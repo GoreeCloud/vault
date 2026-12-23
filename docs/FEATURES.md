@@ -93,6 +93,10 @@ A chamber opens with a passphrase or a recovery key. Changing the passphrase rep
 
 A hardware counter survives only so many changes. An open chamber reports how many are left and when to warn. At the limit a save is refused with its own answer, nothing is changed, and the chamber still opens. Only the [trial program](#chamber-trial-program) shows the warning so far. See [test evidence](STORAGE-QUALIFICATION.md#counter-write-limit--december-22-2026).
 
+## Restoring after a lost counter
+
+If the counter is lost, a person can compare the copies of a chamber and restore one. Vault shows what each copy holds, when it was last saved, which one has more changes, and whether it is from before a new passphrase or a reported loss. Only the [trial program](#chamber-trial-program) has a screen for it, and it uses made-up data. See [when the counter is lost](LOST-COUNTER.md).
+
 ## Chamber trial program
 
 [A small terminal program](../qualification/trial/README.md) lets a person try the chamber with made-up data. It is test-only and is not a password manager: its counter is an ordinary file, and it has no way to enter a real item. It can pretend to be a laptop and a phone that share the chamber, and lets the person choose when both changed the same item. The phone can be reported as lost, with a backup if it already did damage, and the person can go through the list of passwords to change. It can also let made-up days pass and hold back the phone's copies, to show how a person would notice. A phone can be added step by step, with somebody in between who tries to put in their own.

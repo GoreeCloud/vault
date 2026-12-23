@@ -3,7 +3,7 @@
 
 Checks what the scripted tests cannot: that typed passphrases stay invisible,
 that recovery keys and the counter's warning are visible, that two values can be
-chosen between and a quiet device noticed by typing alone, and that the files on disk hold no secrets.
+chosen between, a quiet device noticed and a chamber restored by typing alone, and that the files on disk hold no secrets.
 """
 import os
 import pathlib
@@ -87,6 +87,19 @@ with tempfile.TemporaryDirectory() as scratch:
         shown += visit.answer("Number: ", answer)
     shown += visit.finish()
     assert shown.count("  1  Change 2, made on the phone") == 1 and "Item 1 is now: Change 2" in shown
+    # The counter is lost, and the chamber is restored from its own file.
+    visit = Visit(folder)
+    for prompt, text in (("Number: ", "5"), ("counter: ", "yes"), ("Number: ", "1"), ("Passphrase: ", PASSPHRASE)):
+        shown += visit.answer(prompt, text)
+    refused = visit.answer("Number: ", "3")
+    assert "does not know this chamber" in refused
+    shown += refused + visit.answer("(r): ", "p") + visit.answer("Passphrase: ", PASSPHRASE)
+    copies = visit.answer("empty to stop): ", "1")
+    assert "1  This chamber's own file: 7 items, last saved less than an hour ago" in copies
+    shown += copies + visit.answer("go back): ", "yes")
+    restored = visit.answer("Number: ", "4")
+    assert "Restored." in restored
+    shown += restored + visit.finish()
     # Plain lines only: nothing moves the cursor, colors or erases, which a
     # screen reader could miss.
     assert not set(shown) - {"\r", "\n"} & {chr(code) for code in [*range(32), 127]}
@@ -94,13 +107,16 @@ with tempfile.TemporaryDirectory() as scratch:
     assert "WARNING: the counter can save only 4 more changes." in shown
     assert PASSPHRASE not in shown, "a passphrase was shown"
 
-    files = [path for path in folder.rglob("*") if path.is_file()]
-    assert {path.name for path in files} == {"TEST-ONLY.txt", "chamber.db", "counter.txt", "lock"}
+    files = []
+    for used in (folder, pathlib.Path(scratch, "trial-restored-1")):
+        there = [path for path in used.rglob("*") if path.is_file()]
+        assert {path.name for path in there} == {"TEST-ONLY.txt", "chamber.db", "counter.txt", "lock"}
+        assert used.stat().st_mode & 0o077 == 0
+        files += there
     for path in files:
         for secret in (PASSPHRASE, key, "Made-up item", "made on the"):
             assert secret.encode() not in path.read_bytes(), path
         assert path.name in ("counter.txt", "lock") or path.stat().st_mode & 0o077 == 0, path
-    assert folder.stat().st_mode & 0o077 == 0
 
     piped = subprocess.run([PROGRAM, str(folder)], input=b"4\n", capture_output=True)
     assert piped.returncode == 2 and b"terminal" in piped.stderr

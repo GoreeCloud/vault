@@ -159,7 +159,7 @@ fn limit_an_old_copy_still_opens_with_its_old_secrets() {
     let refused = review_backup(&backup, &Unlock::Passphrase(&new), chamber());
     assert_eq!(refused.err(), Some(StoreError::Unreadable));
     let unlock = Unlock::Recovery(&recovery);
-    let (accepted, _) = review_backup(&backup, &unlock, chamber()).unwrap()[0];
+    let accepted = review_backup(&backup, &unlock, chamber()).unwrap()[0].mark();
     let restored = scratch.dir.join("restored.db");
     drop(restore_backup(&backup, &restored, &unlock, anchor(), chamber(), accepted).unwrap());
     // Both of the backup's secrets carry over to the restored chamber.

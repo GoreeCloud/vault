@@ -416,7 +416,7 @@ fn a_stolen_phone_can_neither_open_nor_spoil_what_follows() {
     laptop.receive(&copy(&thief)).unwrap();
     assert_eq!(texts(&laptop), [""; 0]);
     let saved = review_backup(&backup, &Unlock::Key(&old_key), chamber());
-    let saved: Contents = saved.unwrap().remove(0).1;
+    let saved: Contents = saved.unwrap()[0].contents().clone();
     let key = proposed(&laptop, SECOND, true).unwrap();
     laptop.report_loss(key, Some(&saved)).unwrap();
     add(&mut laptop, "made later");
