@@ -12,10 +12,10 @@ pub mod folder;
 
 use counter::{FileCounter, LIMIT};
 use folder::{Folder, copy_new};
-use goreecloud_vault_catalog::{ChamberId, RecordId, RecordKind};
+use goreecloud_vault_catalog::{ChamberId, RecordKind};
 use goreecloud_vault_chamber::anchor::Wear;
-use goreecloud_vault_chamber::contents::Contents;
-use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
+use goreecloud_vault_chamber::contents::{Contents, ItemId, Named};
+use goreecloud_vault_chamber::live::{LiveChamber, LiveError, Refusal};
 use goreecloud_vault_chamber::store::{StoreError, restore_backup, review_backup};
 use goreecloud_vault_chamber::unlock::{
     ChamberKey, MIN_PASSPHRASE_CHARS, Passphrase, PassphraseError, Proposal, RecoveryKey, Unlock,
@@ -148,7 +148,7 @@ fn unlocked(console: &mut dyn Console, folder: &Folder, mut live: Live) -> Resul
             4 => {
                 console
                     .say("Choose a new made-up passphrase. You will also get a new recovery key.");
-                match new_secrets(console)? {
+                match new_secrets(console, &|typed| live.propose(typed, false))? {
                     Some(key) => live.change_key(key).map(|()| {
                         console.say(
                             "Changed. The old passphrase and recovery key no longer open this\n\
@@ -230,7 +230,10 @@ fn create(console: &mut dyn Console, path: &Path) -> Result<Folder, End> {
         "There is no chamber yet. This makes one in {}.",
         path.display()
     ));
-    let Some(key) = new_secrets(console)? else {
+    let first = |typed: &Passphrase| {
+        Proposal::new(typed).map_err(|_| LiveError::Store(StoreError::NoMemory))
+    };
+    let Some(key) = new_secrets(console, &first)? else {
         return Err(End::Quit);
     };
     let folder = Folder::create(path)?;
@@ -243,7 +246,10 @@ fn create(console: &mut dyn Console, path: &Path) -> Result<Folder, End> {
 
 /// A new passphrase, and a recovery key that was written down and typed back.
 /// `None` if the person gave up, in which case nothing has changed.
-fn new_secrets(console: &mut dyn Console) -> Result<Option<ChamberKey>, End> {
+fn new_secrets(
+    console: &mut dyn Console,
+    propose: &dyn Fn(&Passphrase) -> Result<Proposal, LiveError>,
+) -> Result<Option<ChamberKey>, End> {
     let passphrase = loop {
         let prompt =
             format!("New passphrase, {MIN_PASSPHRASE_CHARS} characters or more (empty to stop): ");
@@ -258,9 +264,12 @@ fn new_secrets(console: &mut dyn Console) -> Result<Option<ChamberKey>, End> {
         }
         console.say("Those were different. Please start again.");
     };
-    let Ok(proposal) = Proposal::new(&passphrase) else {
-        console.say(explain(LiveError::Store(StoreError::NoMemory)));
-        return Ok(None);
+    let proposal = match propose(&passphrase) {
+        Ok(proposal) => proposal,
+        Err(error) => {
+            console.say(explain(error));
+            return Ok(None);
+        }
     };
     console.say(
         "\nYour recovery key opens the chamber if you forget the passphrase.\nWrite it down:\n",
@@ -315,16 +324,35 @@ fn ask_recovery(console: &mut dyn Console, prompt: &str) -> Result<Option<Recove
     }
 }
 
+/// Items by the number in their name. One without a name comes last.
+fn numbered(contents: &Contents) -> Vec<(Option<usize>, ItemId)> {
+    let number = |item: ItemId| {
+        let mut names = contents.names();
+        let (name, _) = names.find(|(_, now)| *now == Named::Item(item))?;
+        name.strip_prefix(NAME)?.parse().ok()
+    };
+    let mut found: Vec<_> = contents.items().map(|item| (number(item), item)).collect();
+    found.sort_by_key(|(number, _)| number.unwrap_or(usize::MAX));
+    found
+}
+
+const NAME: &str = "vault://trial/item-";
+
 fn show(console: &mut dyn Console, contents: &Contents) {
-    if contents.records.is_empty() {
+    let items = numbered(contents);
+    if items.is_empty() {
         console.say("There are no items.");
     }
-    for record in &contents.records {
-        // Escaped: a file from elsewhere must not control the terminal.
-        let text = String::from_utf8_lossy(&record.payload);
-        console.say(&format!("  {}  {}", record.id.get(), text.escape_debug()));
+    for (number, item) in items {
+        let number = number.map_or("-".into(), |number| number.to_string());
+        for value in contents.values(item) {
+            // Escaped: a file from elsewhere must not control the terminal.
+            let text = String::from_utf8_lossy(&value.payload);
+            console.say(&format!("  {number}  {}", text.escape_debug()));
+        }
     }
-    let retired = contents.references.iter().filter(|r| r.retired).count();
+    let names = contents.names();
+    let retired = names.filter(|(_, now)| *now == Named::Retired).count();
     if retired > 0 {
         console.say(&format!(
             "Removed so far: {retired}. Their numbers are never used again."
@@ -332,13 +360,13 @@ fn show(console: &mut dyn Console, contents: &Contents) {
     }
 }
 
-fn add(live: &mut Live) -> Result<u64, LiveError> {
+fn add(live: &mut Live) -> Result<usize, LiveError> {
     live.change(|draft| {
-        let id = draft.add_record(RecordKind::SecureNote, Zeroizing::default())?;
-        let text = format!("Made-up item {}", id.get());
-        draft.replace_payload(id, text.into_bytes().into())?;
-        draft.add_reference(&format!("vault://trial/item-{}", id.get()), id)?;
-        Ok(id.get())
+        let number = draft.contents().names().len() + 1;
+        let text = format!("Made-up item {number}").into_bytes();
+        let item = draft.add_record(RecordKind::SecureNote, text.into())?;
+        draft.add_reference(&format!("{NAME}{number}"), item)?;
+        Ok(number)
     })
 }
 
@@ -347,14 +375,15 @@ fn remove(console: &mut dyn Console, live: &mut Live) -> Result<Result<(), LiveE
     let typed = console
         .ask("Number of the item to remove: ")
         .ok_or(End::Quit)?;
-    let wanted = typed.trim().parse().ok().and_then(RecordId::new);
-    let known = |id: &RecordId| live.contents().records.iter().any(|r| r.id == *id);
-    let Some(id) = wanted.filter(known) else {
+    let wanted: Option<usize> = typed.trim().parse().ok();
+    let items = numbered(live.contents());
+    let found = items.iter().find(|(n, _)| n.is_some() && *n == wanted);
+    let Some(&(Some(number), item)) = found else {
         console.say("There is no such item. Nothing was changed.");
         return Ok(Ok(()));
     };
-    let done = live.change(|draft| draft.retire_record(id));
-    Ok(done.map(|_| console.say(&format!("Removed item {}.", id.get()))))
+    let done = live.change(|draft| draft.retire_record(item));
+    Ok(done.map(|()| console.say(&format!("Removed item {number}."))))
 }
 
 fn backup(console: &mut dyn Console, folder: &Folder, key: &ChamberKey) {
@@ -509,7 +538,9 @@ fn explain(error: LiveError) -> &'static str {
             | StoreError::AlreadyExists
             | StoreError::BackupMismatch => "That was refused. Nothing was changed.",
         },
-        LiveError::Reference(_) => "This chamber has reached its limit of 256 items.",
-        _ => "That was refused. Nothing was changed.",
+        LiveError::Refused(Refusal::OldPassphrase) => {
+            "That passphrase was already used for this chamber. Nothing was changed."
+        }
+        LiveError::Refused(_) | LiveError::Edit(_) => "That was refused. Nothing was changed.",
     }
 }

@@ -91,7 +91,11 @@ Encryption and authentication do not prove that stored state is current. In synt
 
 ## Sealed chamber boundary
 
-The chamber store protects secrecy, integrity and, with a trustworthy counter, freshness of a file at rest. It does not decide who may open a chamber. Keys are cleared from memory when dropped but are not otherwise protected while in use. Anyone holding the key can write any valid state. The store label, chamber ID, generation and approximate size are readable without the key. Never pair it with a counter that can be rolled back together with the file.
+The chamber store protects secrecy, integrity and, with a trustworthy counter, freshness of a file at rest. It does not decide who may open a chamber. Keys are cleared from memory when dropped but are not otherwise protected while in use. Anyone holding the key can write any valid state. The store label, chamber ID, generation, key label and approximate size are readable without the key. Never pair it with a counter that can be rolled back together with the file.
+
+## Copies from other devices
+
+A copy proves only that whoever made it had the key. Until a loss is reported, a thief with a device is believed like any other, removals included. Afterwards only additions are taken over from the earlier keys. The app must therefore offer a backup when a loss is reported, and the owner must open every device afterwards, because a server can hide the new key from one. Labels of saves are secret and must never be logged. A chamber keeps the passphrase locks of its earlier keys, so whoever opens it can also try to guess earlier passphrases.
 
 ## Live chamber boundary
 

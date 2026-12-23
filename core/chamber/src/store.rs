@@ -11,6 +11,7 @@
 //! the sealed values provide both.
 
 use crate::anchor::{Anchor, AnchorError, Mark, StoreId, Wear};
+use crate::body::Body;
 use crate::contents::Contents;
 use crate::envelope::{self, EnvelopeError, Header, MAX_SEALED};
 use crate::unlock::{ChamberKey, Unlock};
@@ -44,6 +45,7 @@ pub enum StoreError {
     /// The counter had too many changes in a short time. The save was not made.
     /// The chamber stays open, and saving works again after a while.
     TryLater,
+    /// More than a chamber can hold. Nothing was changed.
     InvalidContents,
     AlreadyExists,
     /// The backup does not hold the save that was agreed to.
@@ -58,7 +60,7 @@ impl From<EnvelopeError> for StoreError {
     fn from(error: EnvelopeError) -> Self {
         match error {
             EnvelopeError::Unreadable => Self::Unreadable,
-            EnvelopeError::InvalidContents => Self::InvalidContents,
+            EnvelopeError::InvalidBody => Self::InvalidContents,
             EnvelopeError::NoRandomness => Self::Refused,
             EnvelopeError::NoMemory => Self::NoMemory,
         }
@@ -218,11 +220,11 @@ impl<A: Anchor> ChamberStore<A> {
         key: ChamberKey,
         mut anchor: A,
         chamber: ChamberId,
-        contents: &Contents,
+        body: &Body,
     ) -> Result<Self, StoreError> {
         let mut store: StoreId = [0; 16];
         getrandom::fill(&mut store).map_err(|_| StoreError::Refused)?;
-        let (header, sealed) = envelope::seal(&key, store, chamber, 1, contents)?;
+        let (header, sealed) = envelope::seal(&key, store, chamber, 1, body)?;
         claim(path)?;
         // Registered last: until then the file is only an unused draft, and a
         // refusal leaves nothing behind in the counter.
@@ -265,7 +267,7 @@ impl<A: Anchor> ChamberStore<A> {
         unlock: &Unlock,
         anchor: A,
         chamber: ChamberId,
-    ) -> Result<(Self, Contents), StoreError> {
+    ) -> Result<(Self, Body), StoreError> {
         let mut db = connect(path)?;
         let tx = lock(&mut db)?;
         let found = saves(&tx, chamber)?;
@@ -278,7 +280,7 @@ impl<A: Anchor> ChamberStore<A> {
             .into_iter()
             .find(|f| f.header.mark == current)
             .ok_or(StoreError::Stale)?;
-        let (header, key, contents) = envelope::open(unlock, &sealed)?;
+        let (header, key, body) = envelope::open(unlock, &sealed)?;
         // Only after authentication: nothing is removed on a mere claim.
         clear_all_but(&mut db, slot);
         let store = Self {
@@ -291,17 +293,18 @@ impl<A: Anchor> ChamberStore<A> {
             slot,
             certain: true,
         };
-        Ok((store, contents))
+        Ok((store, body))
     }
 
     /// Replace the chamber's contents.
     ///
     /// `Refused` and `InvalidContents` mean nothing happened and saving may be
-    /// tried again; after `TryLater`, only once some time has passed. `LimitReached` also means nothing happened, but every later
-    /// save will be refused too. After any other error this handle refuses to save until the
+    /// tried again; after `TryLater`, only once some time has passed.
+    /// `LimitReached` also means nothing happened, but every later save will be
+    /// refused too. After any other error this handle refuses to save until the
     /// chamber is reopened, which also shows whether the save landed.
-    pub fn save(&mut self, contents: &Contents) -> Result<(), StoreError> {
-        self.save_with_key(contents, self.key.clone())
+    pub fn save(&mut self, body: &Body) -> Result<(), StoreError> {
+        self.save_with_key(body, self.key.clone())
     }
 
     /// Save under a new key, so that the earlier passphrase, recovery key and
@@ -309,11 +312,7 @@ impl<A: Anchor> ChamberStore<A> {
     ///
     /// The change happens together with the save. If it is interrupted, exactly
     /// one of the two passphrases opens the chamber afterwards.
-    pub fn save_with_key(
-        &mut self,
-        contents: &Contents,
-        key: ChamberKey,
-    ) -> Result<(), StoreError> {
+    pub(crate) fn save_with_key(&mut self, body: &Body, key: ChamberKey) -> Result<(), StoreError> {
         if !self.certain {
             return Err(StoreError::Interrupted);
         }
@@ -324,7 +323,7 @@ impl<A: Anchor> ChamberStore<A> {
             ..
         } = self.header;
         let generation = mark.generation.checked_add(1).ok_or(StoreError::Refused)?;
-        let (next, sealed) = envelope::seal(&key, store, chamber, generation, contents)?;
+        let (next, sealed) = envelope::seal(&key, store, chamber, generation, body)?;
 
         // 1. Store the new save beside the current one.
         let free = 3 - self.slot;
@@ -373,6 +372,20 @@ impl<A: Anchor> ChamberStore<A> {
         self.header.mark
     }
 
+    /// The current save exactly as it is stored.
+    pub(crate) fn sealed(&self) -> Result<Vec<u8>, StoreError> {
+        if !self.certain {
+            return Err(StoreError::Interrupted);
+        }
+        let sql = "SELECT sealed FROM chamber WHERE slot = ?1";
+        let sealed: Vec<u8> = self
+            .db
+            .query_row(sql, [self.slot], |row| row.get(0))
+            .map_err(unreadable)?;
+        let same = Header::parse(&sealed) == Some(self.header);
+        same.then_some(sealed).ok_or(StoreError::Unreadable)
+    }
+
     /// How much use the counter has left, or `None` if it does not wear out.
     pub fn wear(&self) -> Option<Wear> {
         self.anchor.wear()
@@ -388,20 +401,21 @@ pub fn review_backup(
     chamber: ChamberId,
 ) -> Result<Vec<(Mark, Contents)>, StoreError> {
     let found = backup_saves(path, unlock, chamber)?;
-    Ok(found.into_iter().map(|(mark, _, c)| (mark, c)).collect())
+    let shown = |(mark, _, body): (Mark, _, Body)| (mark, body.contents);
+    Ok(found.into_iter().map(shown).collect())
 }
 
 fn backup_saves(
     path: &Path,
     unlock: &Unlock,
     chamber: ChamberId,
-) -> Result<Vec<(Mark, ChamberKey, Contents)>, StoreError> {
+) -> Result<Vec<(Mark, ChamberKey, Body)>, StoreError> {
     let mut db = connect(path)?;
     let tx = lock(&mut db)?;
     let mut found = Vec::new();
     for stored in saves(&tx, chamber)? {
         match envelope::open(unlock, &stored.sealed) {
-            Ok((header, key, contents)) => found.push((header.mark, key, contents)),
+            Ok((header, key, body)) => found.push((header.mark, key, body)),
             Err(EnvelopeError::Unreadable) => {}
             Err(error) => return Err(error.into()),
         }
@@ -426,19 +440,19 @@ pub fn restore_backup<A: Anchor>(
     chamber: ChamberId,
     accepted: Mark,
 ) -> Result<ChamberStore<A>, StoreError> {
-    let (_, key, contents) = backup_saves(backup, unlock, chamber)?
+    let (_, key, body) = backup_saves(backup, unlock, chamber)?
         .into_iter()
         .find(|(mark, ..)| *mark == accepted)
         .ok_or(StoreError::BackupMismatch)?;
-    ChamberStore::create(destination, key, anchor, chamber, &contents)
+    ChamberStore::create(destination, key, anchor, chamber, &body)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::anchor::{advanced, registered};
-    use crate::contents::StoredRecord;
-    use goreecloud_vault_catalog::{RecordId, RecordKind};
+    use crate::contents::SaveLabel;
+    use goreecloud_vault_catalog::RecordKind;
 
     #[derive(Default)]
     struct Memory(Option<Mark>);
@@ -467,7 +481,7 @@ mod tests {
         let path = std::env::temp_dir().join(name);
         let chamber = ChamberId::new(7).unwrap();
         let key = ChamberKey::for_test(0x41);
-        let empty = Contents::default();
+        let empty = Body::default();
         let mut store =
             ChamberStore::create(&path, key, Memory::default(), chamber, &empty).unwrap();
         let pages: i64 = store
@@ -480,16 +494,10 @@ mod tests {
                 .pragma_update_and_check(None, "max_page_count", pages, |_| Ok(()))
                 .unwrap();
         };
-        let id = RecordId::new(1).unwrap();
-        let large = Contents {
-            records: vec![StoredRecord {
-                id,
-                kind: RecordKind::SecureNote,
-                payload: vec![0; 60_000].into(),
-            }],
-            issued: vec![id],
-            ..Contents::default()
-        };
+        let mut draft = empty.contents.begin(SaveLabel([1; 16])).unwrap();
+        let payload = vec![0; 60_000].into();
+        draft.add_record(RecordKind::SecureNote, payload).unwrap();
+        let large = draft.finish().into();
         allow(&store, pages);
         let before = store.mark();
         assert_eq!(store.save(&large), Err(StoreError::Refused));

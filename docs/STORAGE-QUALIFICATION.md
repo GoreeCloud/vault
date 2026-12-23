@@ -221,3 +221,15 @@ What the tests show:
 - If the counter asks to wait but had switched, or cannot be asked again, the save counts as interrupted and both saves are kept.
 
 Vault is not joined with Keyring's service yet.
+
+## Chamber format version 3 — December 22, 2026
+
+One chamber can now hold what several devices need. The rules and their evidence are in [one chamber on several devices](SHARED-CHAMBERS.md#what-the-tests-show). The storage tests above were repeated with the new contents.
+
+What changed in them:
+
+- The tests that change keys thousands of times run inside the crate with quick passphrase checks. All tests with files use the full cost, and one test computes it separately from the numbers in the format document.
+- The random editing test now identifies items by the order in which they were made, because numbers are no longer given out.
+- The test for contents that were valid but beyond the live chamber's 256 names is gone with that limit. A chamber with 5,000 names is tested instead.
+
+Limits: the counter is still a test counter. Memory use grows with the chamber, because each change copies all of it.

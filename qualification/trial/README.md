@@ -21,9 +21,11 @@ The first run makes the folder, asks for a passphrase and shows a recovery key t
 
 1. Add two items, make a backup, then remove an item. Choose "Try to use an old copy". It is refused.
 2. Lock the chamber and unlock it with the recovery key, as if you had forgotten the passphrase. Then change the passphrase.
-3. Try the old passphrase and the old recovery key. Neither opens the chamber.
+3. Try the old passphrase and the old recovery key. Neither opens the chamber. Choosing an old passphrase again is refused too.
 4. Restore the backup. It goes into a new folder and still opens with the old passphrase.
 5. Keep adding items. A warning appears when the counter has 4 changes left. At the limit nothing more can be saved, but you can still see the items and make a backup. Then let the counter make more changes, or restore the backup.
+
+A chamber made with an earlier version of this program does not open: the file format changed. Delete its folder and start a new one.
 
 To remove everything, delete the folder and any `-restored-` folders beside it.
 
