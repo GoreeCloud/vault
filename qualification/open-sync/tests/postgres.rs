@@ -114,6 +114,17 @@ fn copies_survive_a_real_database_that_restarts_and_goes_back_in_time() {
     settle(&mut devices, &mut server);
     assert_eq!(devices[2].texts().len(), 4);
 
+    // More changes than Open Sync once kept, and only the newest are still there.
+    for n in 1..=2_100 {
+        devices[0].replace(bank, &format!("change {n}"));
+        devices[0].sync(&mut server);
+    }
+    devices[0].replace(bank, "bank");
+    settle(&mut devices, &mut server);
+    assert!(devices[2].texts().contains(&"bank".into()));
+    let found = database.sql("SELECT count(*), max(cursor) > 2100 FROM open_sync.events;");
+    assert_eq!(found, "6|t", "two places for each of three devices");
+
     // More than one step can store, twice, so that both places are used.
     let backup = [
         "exec",

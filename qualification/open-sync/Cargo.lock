@@ -430,12 +430,12 @@ dependencies = [
 [[package]]
 name = "open-sync-core"
 version = "0.0.1"
-source = "git+https://github.com/GoreeCloud/open-sync?rev=3aefadb189cb71117659c76fb629060592902991#3aefadb189cb71117659c76fb629060592902991"
+source = "git+https://github.com/GoreeCloud/open-sync?rev=30a4f3bfe79b080ca6829852a9afbbb075b8d989#30a4f3bfe79b080ca6829852a9afbbb075b8d989"
 
 [[package]]
 name = "open-sync-postgres"
 version = "0.0.1"
-source = "git+https://github.com/GoreeCloud/open-sync?rev=3aefadb189cb71117659c76fb629060592902991#3aefadb189cb71117659c76fb629060592902991"
+source = "git+https://github.com/GoreeCloud/open-sync?rev=30a4f3bfe79b080ca6829852a9afbbb075b8d989#30a4f3bfe79b080ca6829852a9afbbb075b8d989"
 dependencies = [
  "open-sync-core",
  "serde_json",

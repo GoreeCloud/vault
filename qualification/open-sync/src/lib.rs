@@ -15,12 +15,12 @@ use goreecloud_vault_chamber::anchor::Anchor;
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError, Received, Refusal};
 use open_sync_core::auth::{AuthenticatedGateway, Authenticator, RequestError};
 use open_sync_core::gateway::{GatewayError, StorageBackend};
-use open_sync_core::{Collection, Error, MAX_BATCH, MAX_PAGE, Operation};
+use open_sync_core::{Collection, Error, MAX_BATCH, MAX_COLLECTION_EVENTS, MAX_PAGE, Operation};
 use pieces::Records;
 
-/// More changes than Open Sync keeps for one collection. Only a broken server
-/// sends more.
-const MAX_EVENTS: u64 = 1 << 16;
+/// Changes that one reading takes in: all that Open Sync keeps, and many more
+/// that others make meanwhile. Only a broken server goes on for longer.
+const MAX_READ: usize = 1 << 16;
 const ATTEMPTS: usize = 3;
 
 /// Where the copies of one chamber are kept.
@@ -52,8 +52,8 @@ pub enum Trouble {
     NotAllowed,
     /// No answer that can be relied on. Try again later.
     Unreachable,
-    /// The server keeps no more changes for this chamber. Trying again does not
-    /// help.
+    /// The server has no room for another record of this chamber. Trying again
+    /// does not help.
     Full,
     /// The server answered something that cannot be right.
     Nonsense,
@@ -201,17 +201,20 @@ fn pull<B: StorageBackend, I: Authenticator>(
     gateway.begin_bootstrap(credentials, collection)?;
     let mut records = Records::new();
     let mut cursor = None;
+    let mut read = 0;
     loop {
         let answer = gateway.pull(credentials, collection, cursor.as_ref(), MAX_PAGE)?;
+        // Positions say nothing here. They are never reused and rise for ever.
+        read += answer.page.events.len();
         for event in answer.page.events {
-            if event.cursor > MAX_EVENTS {
-                return Err(Trouble::Nonsense.into());
-            }
             let payload = match event.operation {
                 Operation::Put(payload) => payload,
                 Operation::Delete => Vec::new(),
             };
             records.insert(event.record, (event.revision, payload));
+        }
+        if records.len() > MAX_COLLECTION_EVENTS || read > MAX_READ {
+            return Err(Trouble::Nonsense.into());
         }
         if !answer.page.has_more {
             gateway.acknowledge_bootstrap(credentials, collection, &answer.next)?;

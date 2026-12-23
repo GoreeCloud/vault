@@ -5,8 +5,11 @@ mod support;
 
 use goreecloud_vault_chamber::live::{LiveError, Moved, Refusal};
 use goreecloud_vault_chamber::store::StoreError;
-use goreecloud_vault_exchange::{Report, Trouble};
-use open_sync_core::Operation;
+use goreecloud_vault_exchange::{Report, Trouble, collection};
+use open_sync_core::gateway::StorageBackend;
+use open_sync_core::{Collection, Error, Event, Mutation, Operation, Page, Principal, Receipt};
+use std::cell::Cell;
+use std::rc::Rc;
 use support::*;
 
 const SENT: Report = Report {
@@ -23,6 +26,32 @@ fn contents(storage: &Shared) -> Vec<(String, Vec<u8>)> {
         Operation::Delete => None,
     })
     .collect()
+}
+
+/// A record that no Vault device wrote.
+fn junk(record: &str, base: u64) -> Mutation {
+    Mutation {
+        id: format!("{record}.{base}"),
+        record: record.into(),
+        base_revision: base,
+        schema_version: 1,
+        operation: Operation::Put(b"junk".to_vec()),
+    }
+}
+
+/// How many records the server keeps, deleted ones included.
+fn kept(storage: &Shared) -> usize {
+    let (mut storage, mut after, mut count) = (storage.clone(), 0, 0);
+    loop {
+        let place = collection(chamber());
+        let page = storage.pull(&principal("laptop"), &place, after, 100);
+        let page = page.unwrap();
+        count += page.events.len();
+        after = page.next_cursor;
+        if !page.has_more {
+            return count;
+        }
+    }
 }
 
 #[test]
@@ -412,28 +441,179 @@ fn every_kind_of_trouble_leaves_the_device_as_it_was() {
     phone.sync(&mut server);
 }
 
-/// Not a success. Open Sync keeps every change of a collection and stops at
-/// 2,048. Vault can only say so. Everything stays on the devices.
+/// Open Sync used to stop for good after 2,048 changes.
 #[test]
-fn limit_the_server_is_full_after_2048_pieces() {
+fn thousands_of_changes_do_not_fill_the_server() {
     let ([mut laptop, mut phone], bank) = family();
     let (mut server, storage) = server();
     phone.sync(&mut server);
-    let mut sent = 1;
-    let trouble = loop {
-        laptop.replace(bank, &format!("change {sent}"));
-        match laptop.exchange(&mut server) {
-            Ok(report) => assert_eq!(report, SENT),
-            Err(trouble) => break trouble,
+    for n in 1..=3000 {
+        laptop.replace(bank, &format!("change {n}"));
+        assert_eq!(laptop.exchange(&mut server), Ok(SENT));
+    }
+    assert_eq!(storage.0.borrow().accepted.len(), 3001);
+    phone.sync(&mut server);
+    assert_eq!(phone.texts(), ["change 3000"]);
+    // Two places for the laptop, and two for the phone.
+    assert_eq!(kept(&storage), 4);
+}
+
+/// A record then shows up twice in one reading. The later one counts.
+#[test]
+fn a_copy_replaced_during_the_reading_arrives_in_its_new_form() {
+    let ([mut laptop, mut phone], bank) = family();
+    let (mut server, mut storage) = server();
+    for text in ["one", "two"] {
+        phone.replace(bank, text);
+        phone.sync(&mut server);
+    }
+    // So many records that reading them takes a second page.
+    for n in 0..120 {
+        let filler = [junk(&format!("junk-{n}"), 0)];
+        let pushed = storage.push(&principal("phone"), &collection(chamber()), &filler);
+        assert!(pushed.is_ok());
+    }
+    phone.replace(bank, "three");
+    phone.sync(&mut server);
+    {
+        // Take the third version back, and let it arrive between the pages.
+        let mut storage = storage.0.borrow_mut();
+        let third = storage.accepted.last().cloned();
+        let before = storage.accepted.len() - 1;
+        storage.roll_back(before);
+        storage.meanwhile = third;
+    }
+    laptop.sync(&mut server);
+    assert!(storage.0.borrow().meanwhile.is_none());
+    assert_eq!(laptop.texts(), ["three"]);
+}
+
+/// Positions are never reused, so some day they pass every fixed number.
+#[test]
+fn a_server_that_was_used_for_years_still_works() {
+    let (mut devices, bank) = family::<2>();
+    let (mut server, mut storage) = server();
+    settle(&mut devices, &mut server);
+    for n in 0..2100 {
+        let batch: Vec<_> = (n * 32..n * 32 + 32).map(|at| junk("busy", at)).collect();
+        let pushed = storage.push(&principal("phone"), &collection(chamber()), &batch);
+        assert!(pushed.is_ok());
+    }
+    devices[0].replace(bank, "after years");
+    settle(&mut devices, &mut server);
+    assert_eq!(devices[1].texts(), ["after years"]);
+}
+
+/// Not a success. A thief can use up all records, and removed ones keep their
+/// place. Devices that have their two places go on. A new device can read but
+/// not send, and a copy cannot grow by another piece.
+#[test]
+fn limit_a_thief_can_use_up_the_room_for_new_records() {
+    let ([mut laptop, mut phone, mut tablet], bank) = family();
+    let (mut server, mut storage) = server();
+    for text in ["one", "two"] {
+        laptop.replace(bank, text);
+        laptop.sync(&mut server);
+        phone.sync(&mut server);
+    }
+    laptop.sync(&mut server);
+    let place = collection(chamber());
+    let thief = principal("phone");
+    let mut names = 0..;
+    let last = loop {
+        let name = format!("junk-{}", names.next().unwrap());
+        match storage.push(&thief, &place, &[junk(&name, 0)]) {
+            Ok(_) => {}
+            Err(why) => break (why, name),
         }
-        sent += 1;
     };
-    assert_eq!((trouble, sent), (Trouble::Full, 2048));
-    assert_eq!(storage.0.borrow().accepted.len(), 2048);
-    assert_eq!(laptop.texts(), ["change 2048"]);
-    // What was stored before can still be read.
-    assert_eq!(phone.exchange(&mut server), Err(Trouble::Full));
-    assert_eq!(phone.texts(), ["change 2047"]);
+    assert_eq!(last.0, Error::Capacity);
+    assert_eq!(kept(&storage), 2048);
+
+    for text in ["three", "four", "five"] {
+        laptop.replace(bank, text);
+        laptop.sync(&mut server);
+        phone.sync(&mut server);
+        assert_eq!(phone.texts(), [text]);
+    }
+    assert_eq!(tablet.exchange(&mut server), Err(Trouble::Full));
+    assert_eq!(tablet.texts(), ["five"], "it still reads");
+
+    let mut removal = junk("junk-0", 1);
+    removal.operation = Operation::Delete;
+    storage.push(&thief, &place, &[removal]).unwrap();
+    assert_eq!(tablet.exchange(&mut server), Err(Trouble::Full));
+
+    laptop.add(&"x".repeat(60_000));
+    laptop.add(&"y".repeat(60_000));
+    assert_eq!(laptop.exchange(&mut server), Err(Trouble::Full));
+    assert_eq!(laptop.texts().len(), 3, "nothing is lost on the device");
+    phone.sync(&mut server);
+    assert_eq!(phone.texts(), ["five"], "nor what was stored before");
+}
+
+/// A server that always promises another page.
+struct Endless {
+    names: bool,
+    pages: Rc<Cell<usize>>,
+}
+
+impl StorageBackend for Endless {
+    fn bind_epoch(&mut self, _: &str, _: u64) -> Result<(), Error> {
+        Ok(())
+    }
+    fn push(
+        &mut self,
+        _: &Principal,
+        _: &Collection,
+        _: &[Mutation],
+    ) -> Result<Vec<Receipt>, Error> {
+        panic!("nothing may be sent to it")
+    }
+    fn pull(
+        &mut self,
+        _: &Principal,
+        _: &Collection,
+        after: u64,
+        limit: usize,
+    ) -> Result<Page, Error> {
+        self.pages.set(self.pages.get() + 1);
+        assert!(self.pages.get() < 10_000, "it would never end");
+        let next_cursor = after + limit as u64;
+        let events = (after + 1..=next_cursor).map(|cursor| Event {
+            cursor,
+            record: if self.names {
+                format!("r{cursor}")
+            } else {
+                "r".into()
+            },
+            revision: if self.names { 1 } else { cursor },
+            schema_version: 1,
+            operation: Operation::Put(vec![1]),
+        });
+        Ok(Page {
+            events: events.collect(),
+            next_cursor,
+            has_more: true,
+        })
+    }
+}
+
+#[test]
+fn a_server_without_an_end_is_given_up_on() {
+    let ([mut laptop], _) = family();
+    // Always new records would fill the memory, so they end the reading early.
+    for (names, most) in [(true, 21), (false, 656)] {
+        let pages = Rc::new(Cell::new(0));
+        let endless = Endless {
+            names,
+            pages: pages.clone(),
+        };
+        let mut server = Server::new(endless, 1);
+        assert_eq!(laptop.exchange(&mut server), Err(Trouble::Nonsense));
+        assert_eq!(pages.get(), most);
+    }
+    assert_eq!(laptop.texts(), ["bank"]);
 }
 
 /// The person must hear that the copies were read but not kept.
