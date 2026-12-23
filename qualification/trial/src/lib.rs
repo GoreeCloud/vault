@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+mod add;
 pub mod counter;
 pub mod folder;
 mod items;
@@ -77,7 +78,8 @@ The chamber is unlocked.
   9  Choose between two values
   10  Try two devices
   11  Go through the passwords to change
-  12  See when each device last saved";
+  12  See when each device last saved
+  13  Add a phone step by step";
 
 fn chamber() -> ChamberId {
     ChamberId::new(1).expect("not zero")
@@ -192,6 +194,7 @@ fn unlocked(
             10 => two::run(console, folder, &mut live, time)?,
             11 => items::exposed(console, &mut live)?,
             12 => seen::look(console, &mut live, time)?,
+            13 => add::run(console, folder, &mut live, time)?,
             _ => Ok(()),
         };
         if let Err(error) = outcome {

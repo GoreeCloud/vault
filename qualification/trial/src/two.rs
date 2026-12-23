@@ -29,18 +29,31 @@ you would notice.";
 const DAYS: u64 = 10;
 
 /// The outer error ends the program, the inner one is for the person to read.
-type Outcome = Result<Result<(), LiveError>, End>;
+pub type Outcome = Result<Result<(), LiveError>, End>;
 
 pub fn run(console: &mut dyn Console, folder: &Folder, laptop: &mut Live, time: &Time) -> Outcome {
+    with_phone(console, folder, |console, path| {
+        // A real phone would ask first. See the step by step way.
+        let phone = copy(laptop).and_then(|copy| {
+            let unlock = Unlock::Key(laptop.key());
+            join(path, &copy, &unlock, &phone_name(laptop), time)
+        });
+        match phone {
+            Ok(phone) => session(console, folder, laptop, phone, time),
+            Err(error) => Ok(Err(error)),
+        }
+    })
+}
+
+/// Whatever happens, nothing of the phone stays behind.
+pub fn with_phone(
+    console: &mut dyn Console,
+    folder: &Folder,
+    use_it: impl FnOnce(&mut dyn Console, &Path) -> Outcome,
+) -> Outcome {
     let path = folder.path().join("pretend-phone");
     let _ = std::fs::remove_dir_all(&path); // left by an interrupted try
-    let outcome = match join(&path, laptop, time) {
-        Ok(mut phone) => {
-            console.say(WELCOME);
-            session(console, folder, laptop, &mut phone, time)
-        }
-        Err(error) => Ok(Err(error)),
-    };
+    let outcome = use_it(console, &path);
     let _ = std::fs::remove_dir_all(&path);
     outcome
 }
@@ -54,25 +67,41 @@ pub fn copy(live: &Live) -> Result<Vec<u8>, LiveError> {
     live.copy()?.ok_or_else(refused)
 }
 
-fn join(path: &Path, laptop: &Live, time: &Time) -> Result<Live, LiveError> {
-    let copy = copy(laptop)?;
+/// A new folder with a counter that stays out of the way. Only the laptop shows
+/// what a worn one does.
+pub fn counter(path: &Path) -> Result<FileCounter, LiveError> {
     std::fs::create_dir(path).map_err(|_| refused())?;
     let mut counter = FileCounter::create(&path.join("counter.txt")).map_err(|_| refused())?;
-    // The laptop shows what a worn counter does. This one stays out of the way.
     for _ in 0..20 {
         counter.raise().map_err(|_| refused())?;
     }
-    let unlock = Unlock::Key(laptop.key());
-    let file = path.join("chamber.db");
-    let mut phone = LiveChamber::join(&file, &copy, &unlock, counter, chamber())?;
-    time.identify(&mut phone, &phone_name(laptop));
-    phone.sign_of_life(DAY)?;
-    Ok(phone)
+    Ok(counter)
+}
+
+/// Start the phone from a sealed copy. If that fails, nothing is kept.
+pub fn join(
+    path: &Path,
+    copy: &[u8],
+    unlock: &Unlock,
+    name: &str,
+    time: &Time,
+) -> Result<Live, LiveError> {
+    let start = || {
+        let counter = counter(path)?;
+        let file = path.join("chamber.db");
+        let mut phone = LiveChamber::join(&file, copy, unlock, counter, chamber())?;
+        time.identify(&mut phone, name);
+        phone.sign_of_life(DAY)?;
+        Ok(phone)
+    };
+    start().inspect_err(|_| {
+        let _ = std::fs::remove_dir_all(path);
+    })
 }
 
 /// Every pretended phone is a new device. An earlier one stays on the list until
 /// the person takes it off, as a real one would.
-fn phone_name(laptop: &Live) -> String {
+pub fn phone_name(laptop: &Live) -> String {
     let taken: Vec<_> = laptop.devices().into_iter().map(|seen| seen.name).collect();
     let free = |name: &String| taken.iter().all(|taken| taken.as_str() != name);
     let names = (1..).map(|number| match number {
@@ -116,13 +145,15 @@ You are using the {using}{who}.
     )
 }
 
-fn session(
+pub fn session(
     console: &mut dyn Console,
     folder: &Folder,
     laptop: &mut Live,
-    phone: &mut Live,
+    mut phone: Live,
     time: &Time,
 ) -> Outcome {
+    console.say(WELCOME);
+    let phone = &mut phone;
     let (mut using, mut other) = (Device::Laptop, Device::Phone);
     let (mut told, mut changes, mut lost) = (None, 0, false);
     // The last copy of the phone that the server let through.
