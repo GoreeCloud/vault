@@ -8,7 +8,7 @@
 use crate::counter::FileCounter;
 use crate::folder::Folder;
 use crate::items::{self, Device};
-use crate::{Console, End, Live, chamber, choose, explain, is_unclear, raise, warn};
+use crate::{Console, End, Live, chamber, choose, explain, is_unclear, lost, raise, warn};
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::Unlock;
@@ -19,7 +19,8 @@ This pretends that you also have a phone with the same chamber. The phone is a
 second file in this folder. Nothing is sent anywhere.
 
 Try this: change an item on the laptop, switch to the phone and change the same
-item there. Then exchange copies and choose which value to keep.";
+item there. Then exchange copies and choose which value to keep.
+Or lose the phone, and see what it can still do.";
 
 /// The outer error ends the program, the inner one is for the person to read.
 type Outcome = Result<Result<(), LiveError>, End>;
@@ -38,13 +39,12 @@ pub fn run(console: &mut dyn Console, folder: &Folder, laptop: &mut Live) -> Out
     outcome
 }
 
-fn refused() -> LiveError {
+pub fn refused() -> LiveError {
     LiveError::Store(StoreError::Refused)
 }
 
-fn copy(live: &Live) -> Result<Vec<u8>, LiveError> {
-    // Held back only while a passphrase question is open, which the menus
-    // here never lead to.
+pub fn copy(live: &Live) -> Result<Vec<u8>, LiveError> {
+    // Held back only while a passphrase question is open. None stays open here.
     live.copy()?.ok_or_else(refused)
 }
 
@@ -60,11 +60,20 @@ fn join(path: &Path, laptop: &Live) -> Result<Live, LiveError> {
     LiveChamber::join(&path.join("chamber.db"), &copy, &unlock, counter, chamber())
 }
 
-fn menu(using: Device, other: Device) -> String {
+fn menu(using: Device, other: Device, lost: bool) -> String {
+    let who = match (using, lost) {
+        (Device::Phone, true) => ", as whoever has it now",
+        _ => "",
+    };
+    let last = match (using, lost) {
+        (Device::Laptop, false) => "\n  10  Report the phone as lost",
+        (Device::Laptop, true) => "\n  10  Go through the passwords to change",
+        (Device::Phone, _) => "",
+    };
     let (using, other) = (using.name(), other.name());
     format!(
         "
-You are using the {using}.
+You are using the {using}{who}.
   1  Show the items
   2  Add a sample item
   3  Change an item
@@ -73,7 +82,7 @@ You are using the {using}.
   6  Exchange copies between the two
   7  Choose between two values
   8  Stop using two devices
-  9  Let the laptop's counter make more changes"
+  9  Let the laptop's counter make more changes{last}"
     )
 }
 
@@ -84,10 +93,10 @@ fn session(
     phone: &mut Live,
 ) -> Outcome {
     let (mut using, mut other) = (Device::Laptop, Device::Phone);
-    let (mut told, mut changes) = (None, 0);
+    let (mut told, mut changes, mut lost) = (None, 0, false);
     loop {
         warn(console, laptop, &mut told);
-        let answer = choose(console, &menu(using, other))?;
+        let answer = choose(console, &menu(using, other, lost))?;
         let live = match using {
             Device::Laptop => &mut *laptop,
             Device::Phone => &mut *phone,
@@ -109,16 +118,17 @@ fn session(
                 (using, other) = (other, using);
                 Ok(())
             }
+            6 if lost => lost::exchange(console, laptop, phone),
             6 => exchange(laptop, phone).map(|()| report(console, laptop)),
             7 => items::settle(console, live)?.map(|settled| {
-                if settled > 0 {
+                if settled > 0 && !lost {
                     let other = other.name();
                     console.say(&format!(
                         "The {other} still has every value until you exchange copies."
                     ));
                 }
             }),
-            8 if laptop.contents().includes(phone.contents()) => {
+            8 if lost || laptop.contents().includes(phone.contents()) => {
                 console.say("The phone is gone. The laptop keeps everything.");
                 return Ok(Ok(()));
             }
@@ -135,6 +145,8 @@ fn session(
                 Ok(())
             }
             9 => raise(console, folder),
+            10 if lost => items::exposed(console, laptop)?,
+            10 => lost::report(console, folder, laptop)?.map(|done| lost = done),
             _ => Ok(()),
         };
         if let Err(error) = outcome {

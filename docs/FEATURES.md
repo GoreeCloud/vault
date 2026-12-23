@@ -95,7 +95,7 @@ A hardware counter survives only so many changes. An open chamber reports how ma
 
 ## Chamber trial program
 
-[A small terminal program](../qualification/trial/README.md) lets a person try the chamber with made-up data. It is test-only and is not a password manager: its counter is an ordinary file, and it has no way to enter a real item. It can pretend to be a laptop and a phone that share the chamber, and lets the person choose when both changed the same item.
+[A small terminal program](../qualification/trial/README.md) lets a person try the chamber with made-up data. It is test-only and is not a password manager: its counter is an ordinary file, and it has no way to enter a real item. It can pretend to be a laptop and a phone that share the chamber, and lets the person choose when both changed the same item. The phone can be reported as lost, with a backup if it already did damage, and the person can go through the list of passwords to change.
 
 ## One chamber on several devices
 
