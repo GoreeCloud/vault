@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.21 |
-| Last edited | 2026-12-23T13:36:17-06:00 |
+| Internal revision | rev.22 |
+| Last edited | 2026-12-23T14:46:28-06:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -112,5 +112,7 @@ The preview accepts no real password: it makes each one itself, and there is no 
 What it cannot protect from, also later with a real counter: a program that may read its memory, watch the screen or keyboard, or read the clipboard. The window toolkit and the clipboard keep copies of what they show, and nobody can clear those. A hidden password always shows twelve stars, so the screen does not give away its length. A typed passphrase is not given to screen readers.
 
 A copied password is taken off the clipboard after a while, and when the program ends, if it is still there. Clipboard histories are asked not to keep it, and some may ignore that.
+
+Nothing on Linux lets an app block screenshots on every desktop. The preview covers itself while another window is in front, which helps against pictures taken in the background or by accident. It does not help against a program that waits until Vault is in front, or that reads the window in another way. See [the setting](apps/linux/README.md#screenshots).
 
 Restoring a copy ends every vault that the copies are from: the counter moves on to a save that nobody made, so not even the very last file from before opens again. Vault cannot end a vault of which it sees no copy. See [ending the old vault](docs/ENDING-OLD-VAULTS.md).

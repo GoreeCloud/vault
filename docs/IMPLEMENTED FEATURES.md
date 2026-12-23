@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.26 |
-| Last edited | 2026-12-23T13:36:17-06:00 |
+| Internal revision | rev.27 |
+| Last edited | 2026-12-23T14:46:28-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There is a preview app for Linux, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -143,8 +143,8 @@ Copies of one chamber from several devices can be combined, and a lost device ca
 
 ## First app for Linux
 
-[A preview](../apps/linux/README.md) of the screens that the owner approved. A person can set up a vault, write down and check the recovery key, open and lock it, add, find, change, copy and remove passwords, make a backup, and choose between copies when somebody put an old file back. It locks itself, and it clears the clipboard.
+[A preview](../apps/linux/README.md) of the screens that the owner approved. A person can set up a vault, write down and check the recovery key, open and lock it, add, find, change, copy and remove passwords, make a backup, and choose between copies when somebody put an old file back. It locks itself, it clears the clipboard, and it covers itself while another window is in front, unless the person [allows screenshots](../apps/linux/README.md#screenshots).
 
-It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 20 tests use it without its window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
+It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 22 tests use it without its window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
 
 Not tried: a real screen reader, Wayland, other desktops, and a computer with a security chip.

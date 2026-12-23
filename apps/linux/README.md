@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-23T13:36:17-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-23T14:46:28-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -37,6 +37,28 @@ It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folde
 
 It locks itself when nobody uses it, and the time that the computer sleeps counts.
 
+## Screenshots
+
+Linux has no way for an app to block screenshots, recordings and screen sharing that works on every desktop. The preview does what works everywhere: it covers itself while another window is in front, so that a picture of the screen shows only the cover. **While Vault is in front, everything that it shows can be captured.** The setting says so too.
+
+| Choice | What it does |
+| --- | --- |
+| Block as far as possible (at first) | Vault is covered whenever another window is in front |
+| Allow until Vault locks | No cover until the vault locks or the app closes. This is never stored |
+| Always allow | No cover |
+
+Passphrases, keys and passwords have the same three choices for themselves. That one can only be stricter: if everything else is allowed, Vault is still covered while one of them can be on the screen. A choice works at once.
+
+The click that brings the window back does not press anything, because nobody could see what was under it. A screen reader is not affected by the cover.
+
+What desktops offer, as of December 23, 2026:
+
+| Desktop | State |
+| --- | --- |
+| X11 | Every program can read the whole screen |
+| GNOME on Wayland | Nothing that an app can use. A change that lets a window be left out was proposed and not finished |
+| KDE Plasma 6.6 and later | [A person can leave a window out of recordings](https://kde.org/announcements/plasma/6/6.6.0/) in the menu of its title bar. Vault does not do this by itself |
+
 ## How it is built
 
 - `src/vault.rs` and `src/vault/` decide everything, without a window. They use [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
@@ -57,6 +79,7 @@ The first uses the app without its window. The second starts the real window on 
 
 - **Passwords stay in memory.** Vault's own parts clear what they no longer need, but the window toolkit and the clipboard keep copies that nobody can clear. While the vault is open, a program that may read the memory of this one can read the passwords too.
 - **The clipboard is open to every program.** Vault asks clipboard histories not to keep a password. They decide.
+- The cover was tested on X11 without a window manager. On Wayland it depends on the desktop saying that another window is in use, and that was not tried.
 - The window has the frame of the desktop, not GoreeCloud's own window controls.
 - Nobody has used it with a real screen reader, on Wayland, on another desktop or on a second screen. The checks ran on X11 without a window manager.
 - Notes have one line. Backups stay in the folder of the vault. Entries that came from another device in two versions are not handled, because this preview has only one device.

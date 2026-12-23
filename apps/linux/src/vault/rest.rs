@@ -2,7 +2,7 @@
 //! Backups and settings.
 
 use super::words::{bad, count, explain, good};
-use super::{Line, Setting, Vault, View, chamber};
+use super::{Capture, Line, Setting, Vault, View, chamber};
 use crate::when;
 use goreecloud_vault_chamber::store::review_backup;
 use goreecloud_vault_chamber::unlock::Unlock;
@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 const LOCK_AFTER: [u64; 3] = [1, 5, 15];
 const CLEAR_AFTER: [u64; 3] = [15, 30, 60];
+const ALWAYS: &str = "always";
 
 /// The next choice in a round of three.
 fn next(choices: [u64; 3], now: u64) -> u64 {
@@ -68,14 +69,24 @@ impl Vault {
             Setting::LockAfter => view.lock_after = next(LOCK_AFTER, view.lock_after),
             Setting::ClearAfter => view.clear_after = next(CLEAR_AFTER, view.clear_after),
             Setting::Appearance => view.dark = !view.dark,
+            Setting::Screenshots(capture) => view.screenshots = capture,
+            Setting::SecretScreenshots(capture) => view.secret_screenshots = capture,
         }
+        let word = |capture| match capture {
+            Capture::Always => ALWAYS,
+            Capture::Block | Capture::UntilLocked => "block",
+        };
+        let (all, secrets) = (word(view.screenshots), word(view.secret_screenshots));
         let View {
             lock_after,
             clear_after,
             dark,
             ..
         } = view;
-        let text = format!("lock {lock_after}\nclear {clear_after}\ndark {dark}\n");
+        let text = format!(
+            "lock {lock_after}\nclear {clear_after}\ndark {dark}\n\
+             screenshots {all}\nsecret-screenshots {secrets}\n"
+        );
         if std::fs::write(self.folder.settings(), text).is_err() {
             self.view.note = bad("The setting works now, but it could not be stored.");
         }
@@ -88,12 +99,19 @@ impl Vault {
             let value = value.parse().ok()?;
             choices.contains(&value).then_some(value)
         };
+        // Whatever cannot be read means that nothing was allowed.
+        let capture = |value| match value {
+            ALWAYS => Capture::Always,
+            _ => Capture::Block,
+        };
         let view = &mut self.view;
         for (name, value) in text.lines().filter_map(|line| line.split_once(' ')) {
             match name {
                 "lock" => view.lock_after = allowed(value, LOCK_AFTER).unwrap_or(5),
                 "clear" => view.clear_after = allowed(value, CLEAR_AFTER).unwrap_or(30),
                 "dark" => view.dark = value == "true",
+                "screenshots" => view.screenshots = capture(value),
+                "secret-screenshots" => view.secret_screenshots = capture(value),
                 _ => {}
             }
         }
