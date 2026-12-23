@@ -3,7 +3,7 @@
 
 Checks what the scripted tests cannot: that typed passphrases stay invisible,
 that recovery keys and the counter's warning are visible, that two values can be
-chosen between by typing alone, and that the files on disk hold no secrets.
+chosen between and a quiet device noticed by typing alone, and that the files on disk hold no secrets.
 """
 import os
 import pathlib
@@ -77,7 +77,13 @@ with tempfile.TemporaryDirectory() as scratch:
     choice = visit.answer("(empty to decide later): ", "2")
     assert "1  Change 1, made on the laptop" in choice and "2  Change 2, made on the phone" in choice
     shown += choice
-    for answer in ("6", "8", "1", "7", "4"):
+    # Copies of the phone stop arriving, and days later the laptop shows it.
+    for answer in ("6", "5", "13", "12", "6", "11"):
+        shown += visit.answer("Number: ", answer)
+    devices = visit.answer("(empty to go back): ", "")
+    assert "2  QUIET: phone, last saved 10 days ago" in devices
+    shown += devices
+    for answer in ("8", "1", "7", "4"):
         shown += visit.answer("Number: ", answer)
     shown += visit.finish()
     assert shown.count("  1  Change 2, made on the phone") == 1 and "Item 1 is now: Change 2" in shown

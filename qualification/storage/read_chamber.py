@@ -20,7 +20,7 @@ schema = [row[0] for row in db.execute("SELECT sql FROM sqlite_schema")]
 assert schema == ["CREATE TABLE chamber (slot INTEGER PRIMARY KEY CHECK (slot IN (1, 2)), sealed BLOB NOT NULL) STRICT"]
 (sealed,), = db.execute("SELECT sealed FROM chamber").fetchall()
 head, rest = sealed[:260], sealed[260:]
-assert head[:12] == b"GCVCHMBR" + bytes([0, 3, 0, 1])
+assert head[:12] == b"GCVCHMBR" + bytes([0, 4, 0, 1])
 
 symbols = recovery.replace("-", "")
 assert len(symbols) == 32 and [len(group) for group in recovery.split("-")] == [4] * 8
@@ -93,6 +93,7 @@ known = saves()
 items = entries(lambda: (item(), entries(lambda: (label(), (number(), flag(), take(number()))))))
 links = entries(lambda: ((item(), item()), saves()))
 names = entries(lambda: (take(number()), entries(lambda: (item(), flag()))))
+devices = entries(lambda: (label(), (number(), flag(), number(), label(), take(number()).decode())))
 assert not body
 
 # The rules that hold for every chamber.
@@ -101,6 +102,7 @@ assert all(1 <= kind <= 24 for values in items.values() for kind, _, _ in values
 assert all(a < b and made and set(made) <= set(known) for (a, b), made in links.items())
 current = {key_label, *others}
 assert len(current) == 1 + len(others)
+assert all(name and len(name.encode()) <= 64 and name.isprintable() and name == name.strip() for *_, name in devices.values())
 assert not any(current & set(history) for history in [ended, *(o[1] for o in others.values())])
 
 # What the `write_sample` test put into this one. The thief may have
@@ -115,4 +117,9 @@ assert list(names) == [b"vault://home/bank", b"vault://home/code"] and list(name
 (old, (old_lock, lost)), = ended.items()
 (other, (_, other_ended)), = others.items()
 assert lost and not asking and other_ended == {old: (old_lock, False)}
-print(f"independent reader: chamber {chamber}, generation {generation}, {len(items)} items, {len(known)} saves, all as written; both secrets open it")
+# The laptop saved last, under this key. The phone's word is from another one.
+at = 1766448000
+assert sorted((name, time, gone, key == key_label) for _, gone, time, key, name in devices.values()) == [
+    ("laptop", at, False, True), ("phone", at, False, False)]
+assert devices[head[12:28]][4] == "laptop"
+print(f"independent reader: chamber {chamber}, generation {generation}, {len(items)} items, {len(known)} saves, {len(devices)} devices, all as written; both secrets open it")

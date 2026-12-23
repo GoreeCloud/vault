@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 const FIXED: usize = 84;
 pub const HEADER: usize = FIXED + LOCKS;
 const MAGIC: [u8; 8] = *b"GCVCHMBR";
-const VERSION: u16 = 3;
+const VERSION: u16 = 4;
 const SUITE: u16 = 1;
 const TAG: usize = 16;
 /// Contents are padded to this size, so small edits do not change the length.
@@ -231,7 +231,8 @@ mod tests {
         for (range, replacement) in [
             (8..10, vec![0, 1]),
             (8..10, vec![0, 2]),
-            (8..10, vec![0, 4]),
+            (8..10, vec![0, 3]),
+            (8..10, vec![0, 5]),
             (10..12, vec![0, 2]),
             (28..36, vec![0; 8]),
             (36..44, vec![0; 8]),

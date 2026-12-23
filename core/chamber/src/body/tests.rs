@@ -53,8 +53,20 @@ fn sample() -> (Ended, Body) {
             ),
         ]),
     };
+    let entry = |count, gone, at, key, name| Entry {
+        count,
+        gone,
+        at,
+        key: [key; 16],
+        name: DeviceName::new(name).unwrap(),
+    };
+    let devices = Roster(BTreeMap::from([
+        ([4; 16], entry(5, false, 6, 0xa1, "laptop")),
+        ([5; 16], entry(0, true, 7, 0xa0, "phone")),
+    ]));
     let body = Body {
         contents,
+        devices,
         asking: true,
         others: BTreeMap::from([([0xb2; 16], other)]),
     };
@@ -87,6 +99,17 @@ fn encoding_is_stable() {
     add(&[&n(2), &n(14), b"vault://home/a"]);
     add(&[&n(2), &l(1), &n(0), &n(0), &l(9), &n(0), &n(1)]);
     add(&[&n(14), b"vault://home/b", &n(1), &l(2), &n(7), &n(0)]);
+    add(&[
+        &n(2),
+        &l(4),
+        &n(5),
+        &n(0),
+        &n(6),
+        &l(0xa1),
+        &n(6),
+        b"laptop",
+    ]);
+    add(&[&l(5), &n(0), &n(1), &n(7), &l(0xa0), &n(5), b"phone"]);
     assert!(*encoded() == expected);
     assert!(Body::decode(&expected, &KEY) == Ok(sample()));
 }
@@ -102,7 +125,7 @@ fn kind_codes_are_one_to_twenty_four_in_order() {
 #[test]
 fn states_that_cannot_exist_are_refused() {
     type Change = fn(&mut Ended, &mut Body);
-    let changes: [(&str, Change); 18] = [
+    let changes: [(&str, Change); 19] = [
         ("an item without a value", |_, b| {
             b.contents.items.insert(id(5), BTreeMap::new());
         }),
@@ -175,6 +198,11 @@ fn states_that_cannot_exist_are_refused() {
             let many = (0..MAX_ITEMS as u128).map(|n| SaveLabel(n.to_be_bytes()));
             b.contents.saves.extend(many);
         }),
+        ("too many devices", |_, b| {
+            let entry = b.devices.0[&[4; 16]].clone();
+            let many = (0..=MAX_ITEMS as u128).map(|n| (n.to_be_bytes(), entry.clone()));
+            b.devices.0.extend(many);
+        }),
         ("more than fits", |_, b| {
             let full = value(RecordKind::SecureNote, &"x".repeat(MAX_PAYLOAD), false);
             let many = (0..1024).map(|n| (item(4, n), BTreeMap::from([(label(1), full.clone())])));
@@ -227,13 +255,15 @@ fn lists_have_one_order_and_numbers_one_meaning() {
     let index = find(&number) + 16;
     assert_eq!(good[index..index + 8], 7_u64.to_be_bytes());
     for (at, wrong) in [
-        (8 + 16 + 88, 2),     // whether the ended key was lost
-        (8 + 16 + 88 + 8, 2), // whether a question is open
-        (text - 16, 2),       // whether the value is exposed
-        (text - 24, 0),       // a kind that does not exist
-        (text - 24, 25),      // and another
-        (index, 1 << 32),     // an item number that is too large
-        (0, u64::MAX),        // a count without an end
+        (8 + 16 + 88, 2),          // whether the ended key was lost
+        (8 + 16 + 88 + 8, 2),      // whether a question is open
+        (text - 16, 2),            // whether the value is exposed
+        (text - 24, 0),            // a kind that does not exist
+        (text - 24, 25),           // and another
+        (index, 1 << 32),          // an item number that is too large
+        (0, u64::MAX),             // a count without an end
+        (find(b"laptop") - 40, 2), // whether a device is off the list
+        (find(b"laptop") - 8, 0),  // a device without a name
     ] {
         let mut bad = good.to_vec();
         bad[at..at + 8].copy_from_slice(&u64::to_be_bytes(wrong));
@@ -277,4 +307,25 @@ fn changed_bytes_never_panic_or_alias_another_encoding() {
     }
     println!("{accepted} changed states were still possible ones");
     assert!(accepted > 1_000, "such as changed payloads and locks");
+}
+
+/// A name could otherwise rewrite what a person sees.
+#[test]
+fn a_device_name_that_hides_something_is_refused() {
+    let good = encoded();
+    let at = good.windows(6).position(|w| w == b"laptop").unwrap();
+    for bad in [
+        b"lap\ntp",
+        b"\x1b[2Jxx",
+        b" lapto",
+        b"\xff\xfeabcd",
+        b"ab\xe2\x80\xaed",
+    ] {
+        let mut bytes = good.to_vec();
+        bytes[at..at + 6].copy_from_slice(bad);
+        assert!(Body::decode(&bytes, &KEY).is_err(), "{bad:?}");
+    }
+    let mut bytes = good.to_vec();
+    bytes[at..at + 6].copy_from_slice(b"tablet");
+    assert!(Body::decode(&bytes, &KEY).is_ok());
 }

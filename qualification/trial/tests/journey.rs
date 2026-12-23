@@ -873,3 +873,150 @@ fn at_the_limit_a_loss_cannot_be_reported_until_more_changes_are_allowed() {
     assert_in_order(&shown, &expected);
     assert_eq!(keys.len(), 1);
 }
+
+/// The server keeps handing out an old copy of the phone. The laptop looks fine
+/// until the person asks when each device last saved.
+#[test]
+fn a_person_can_notice_that_a_devices_copies_do_not_arrive() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let answers = [
+        "1", FIRST, "10", "11", "5", "11", "", "5", // before the first exchange
+        "6", "11", "", // together
+        "13", "5", "3", "1", "6", "12", "6", "11", "", // the phone changes and sends
+        "5", "1", "11", "", // the laptop has not heard of it
+        "13", "6", "11", "", "1", "8", "7", "4", // and now it has
+    ];
+    let (shown, _) = visit(&folder, &answers);
+    let recent = "last saved less than an hour ago, 20";
+    let laptop = format!("  1  laptop (this device), {recent}");
+    let expected = [
+        &laptop[..],
+        "No other device shares this chamber",
+        &format!("  1  phone (this device), {recent}"),
+        &format!("  2  laptop, {recent}"),
+        SAME,
+        &laptop,
+        &format!("  2  phone, {recent}"),
+        "gives the laptop only the copy that the phone\nhas now",
+        "is now: Change 1, made on the phone",
+        "The laptop got a copy and noticed nothing",
+        "10 days have passed",
+        "The laptop got a copy and noticed nothing",
+        &format!("  1  phone (this device), {recent}"),
+        &format!("  2  laptop, {recent}"),
+        "You are using the laptop",
+        "  1  Made-up item 1\n",
+        &laptop,
+        "  2  QUIET: phone, last saved 10 days ago, 20",
+        "if it says that it\nsaved since then, its copies do not arrive here",
+        "hands out the phone's copies again",
+        SAME,
+        &laptop,
+        &format!("  2  phone, {recent}"),
+        "  1  Change 1, made on the phone\n",
+    ];
+    assert_in_order(&shown, &expected);
+    assert_eq!(
+        shown.matches("QUIET").count(),
+        2,
+        "one line and what it means"
+    );
+}
+
+/// Nobody changed anything for ten days, but both devices were in use.
+#[test]
+fn a_device_that_only_reads_does_not_look_quiet() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let answers = [
+        "1", FIRST, "10", "6", "12", "11", "", "6", "11", "", "6", "6", "8", "7", "4",
+    ];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "10 days have passed",
+        "  1  laptop (this device), last saved 10 days ago", // it is in use right now
+        "  2  QUIET: phone, last saved 10 days ago",
+        SAME,
+        "  1  laptop (this device), last saved less than an hour ago",
+        "  2  phone, last saved less than an hour ago",
+    ];
+    assert_in_order(&shown, &expected);
+    // Made, one item, the phone's first word, one sign of life and the phone's.
+    // Exchanging twice more cost nothing.
+    let text = std::fs::read_to_string(folder.join("counter.txt")).unwrap();
+    assert!(text.starts_with("changes 5 of 12\n"), "{text}");
+}
+
+#[test]
+fn a_phone_that_is_no_longer_used_can_be_taken_off_the_list() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "1", FIRST, "2", "7", "4"]);
+    let answers = [
+        "1", FIRST, "10", "6", "12", "8", // the first phone, given up
+        "10", "6", "8", // another one
+        "12", "1", "12", "x", "12", "0", "12", "4", "12", "2", "12", "", "7", "4",
+    ];
+    let (shown, _) = visit(&folder, &answers);
+    let list = [
+        "  1  laptop (this device), last saved less than an hour ago",
+        "  2  QUIET: phone, last saved 10 days ago",
+        "  3  phone 2, last saved less than an hour ago",
+    ];
+    let not = "That is not another device on the list. Nothing was changed.";
+    let refused = [list[0], list[1], list[2], not];
+    let expected = [
+        &["The phone is gone", "The phone is gone"][..],
+        &refused,
+        &refused,
+        &refused,
+        &refused,
+        &list,
+        &["The phone is off the list.\nThat does not shut it out"],
+        &[list[0], "  2  phone 2, last saved less than an hour ago"],
+    ];
+    assert_in_order(&shown, &expected.concat());
+
+    // It is stored, and the days that passed are not taken back.
+    let (shown, _) = visit(&folder, &["1", FIRST, "12", "", "7", "4"]);
+    assert_in_order(
+        &shown,
+        &[list[0], "  2  phone 2, last saved less than an hour"],
+    );
+    assert!(!shown.contains("QUIET") && !shown.contains("WRONG"));
+}
+
+#[test]
+fn after_a_loss_the_list_shows_where_the_new_passphrase_is_missing() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let answers = [
+        "10", "", SECOND, SECOND, "#1", // reported
+        "5", "11", "", "5", "11", "2", "6", "11", "8", "7", "4",
+    ];
+    let (shown, _) = robbed(&folder, &answers);
+    let laptop = "  1  laptop (this device), last saved less than an hour ago";
+    let phone = "  2  OLD PASSPHRASE: phone, last saved less than an hour ago";
+    let expected = [
+        REPORTED,
+        "shows where it is still missing",
+        laptop,
+        phone,
+        "unless it is the one that you lost",
+        "as whoever has it now",
+        "  1  phone (this device)",
+        "  2  laptop, last saved less", // it has heard nothing of the report
+        "You are using the laptop",
+        laptop,
+        phone,
+        "The phone is off the list.\nIt does not have the new passphrase",
+        "The laptop refused the phone's copy",
+        laptop,
+        "No other device shares this chamber",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(!shown.contains("QUIET"));
+}

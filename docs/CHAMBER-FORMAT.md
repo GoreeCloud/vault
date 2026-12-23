@@ -1,6 +1,6 @@
 # Sealed chamber format and counter contract
 
-Status: file version 2, sealed value version 3 and counter contract version 2, candidates, implemented in `core/chamber` for synthetic data. It carries no compatibility promise until it is admitted for real credentials. Decision and test evidence: [storage qualification](STORAGE-QUALIFICATION.md).
+Status: file version 2, sealed value version 4 and counter contract version 2, candidates, implemented in `core/chamber` for synthetic data. It carries no compatibility promise until it is admitted for real credentials. Decision and test evidence: [storage qualification](STORAGE-QUALIFICATION.md).
 
 One chamber is one authenticated value, replaced as a whole. A trusted counter outside the file says which save is current. Copies from other devices use the same sealed value; [one chamber on several devices](SHARED-CHAMBERS.md) explains the rules for them.
 
@@ -25,7 +25,7 @@ All numbers are unsigned and big-endian.
 | Offset | Size | Field |
 | --- | --- | --- |
 | 0 | 8 | `GCVCHMBR` |
-| 8 | 2 | Sealed value version, 3 |
+| 8 | 2 | Sealed value version, 4 |
 | 10 | 2 | Suite, 1 = XChaCha20-Poly1305 with the Argon2id setting below |
 | 12 | 16 | Store label, random, fixed for the life of the store |
 | 28 | 8 | Chamber ID, not zero |
@@ -40,7 +40,7 @@ The first 260 bytes are the associated data, so the locks cannot be exchanged fo
 
 The key label says which key a copy needs, so that a device can tell an unknown key from a damaged copy. It proves nothing by itself.
 
-Version 1 had no locks, and version 2 had numbered records. Both held only test data and are refused.
+Version 1 had no locks, version 2 had numbered records, and version 3 had no list of devices. All held only test data and are refused.
 
 ## Locks
 
@@ -73,6 +73,7 @@ A list is an 8-byte count followed by its entries. Every number is 8 bytes. A ye
 | Items | A list of item ID and a list of values. A value is save label, kind code, whether a lost device may have it, payload length, payload |
 | Links | A list of two item IDs, the lower one first, and a list of the labels of the saves that linked them |
 | Names | A list of text length, text, and a list of item ID and whether the name was retired for that item |
+| Devices | A list of store label, count, whether a person took it off the list, seconds since 1970, key label, name length, name |
 
 Every list is strictly ascending by what comes first in its entries: labels, item IDs and texts by their bytes. Equal states therefore have equal bytes.
 
@@ -83,11 +84,14 @@ A reader refuses the body unless all of this holds:
 - A link joins two different items. They need not be present, because another device can remove one meanwhile. Such a link counts for nothing until both are there. The same holds for the items of a name.
 - Every name is a canonical `vault://chamber/record` text.
 - No current key is in any list of ended keys, and this key is not among the other current keys.
-- At most 65,536 items; at most 1,048,576 saves, links and names each; a payload of at most 65,536 bytes; a body of at most 64 MiB.
+- Every device name is 1 to 64 bytes of UTF-8, has no spaces around it, and has no control, invisible or direction-changing characters.
+- At most 65,536 items; at most 1,048,576 saves, links, names and devices each; a payload of at most 65,536 bytes; a body of at most 64 MiB.
 
 More than one value is a conflict that a person has to settle. What a name stands for follows from its list: one item that is present and not retired, or nothing. A name with two items is disputed for good.
 
 **Save labels are secret.** They are random, unrelated to the outer save label, and must not appear in logs or on screen.
+
+**The list of devices is for showing only.** Each device writes its own entry, with its own clock and a count that only it raises. Of two entries for one store label, the later one by count counts; if the counts are equal, one that was taken off, then the greater time, key label and name. The rules after a loss are in [one chamber on several devices](SHARED-CHAMBERS.md#seeing-when-each-device-last-saved).
 
 **The first part belongs to the key.** It is fixed when the key is made and is the same in every save under that key. The question and the other current keys belong to one device. A copy for other devices has neither, and one that does is refused.
 

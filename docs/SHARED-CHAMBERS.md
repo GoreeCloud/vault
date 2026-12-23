@@ -1,6 +1,6 @@
 # One chamber on several devices
 
-Status: labelled saves were accepted by the owner on December 22, 2026. Shutting out a lost device is proposed. Both are built into `core/chamber` and tested with real encryption and made-up data. [The format](CHAMBER-FORMAT.md#body) is version 3. Nothing sends copies between devices yet.
+Status: labelled saves were accepted by the owner on December 22, 2026. Shutting out a lost device is proposed. Both are built into `core/chamber` and tested with real encryption and made-up data. [The format](CHAMBER-FORMAT.md#body) is version 4. Nothing sends copies between devices yet.
 
 ## The problem
 
@@ -42,7 +42,24 @@ Offline, such a phone cannot know that it was put back. A device with a TPM can,
 
 Each device stores its own sealed copy under its own name, in two places in turn, so that an upload that breaks off never costs the earlier one. The server then never has to settle a conflict. [The proposal for Open Sync](OPEN-SYNC-EXCHANGE.md) is built and tested, and shows what Open Sync must offer first.
 
-The server can see how many devices there are, and when and how much each one stores. It can also hold back new copies. No design can detect that from the copies alone, so an app should show when each other device last saved.
+The server can see how many devices there are, and when and how much each one stores. It can also hold back new copies. No design can detect that from the copies alone, but a person can.
+
+## Seeing when each device last saved
+
+Every device writes its name and the time into the sealed chamber when it saves something of its own. The other devices show that. If the phone says that it saved today and the laptop shows ten days ago, its copies do not arrive.
+
+| Question | Answer |
+| --- | --- |
+| Who can read the names and times? | Only devices that can open the chamber. |
+| Does taking in a copy count as a save? | No. Two devices would otherwise give each other news without end and wear out their counters. |
+| What about a device that is only used for reading? | It says once a day that it is still in use, before it sends its copy. That costs one counter change on every device. |
+| What if a clock is wrong? | The time shown is wrong, but the order is not: every device counts its own entries. A time in the future is shown as a wrong clock. |
+| Who still has the old passphrase? | An entry says which key it was saved under, so the list shows it. |
+| What about a device that is no longer used? | A person takes it off the list. That does not shut it out: it returns when it saves again. |
+
+**It is a claim, not a proof.** Whoever has the key can write any entry, so until a loss is reported a thief can make the list say anything. After the report nothing from before counts: such entries are still shown, as devices with the old passphrase, and the first word of a device under the new key replaces its old one. Nothing is ever decided by this list.
+
+A quiet device is not proof either. Perhaps nobody used it. Only a look at the device itself tells the difference.
 
 ## A lost or stolen device
 
@@ -106,9 +123,12 @@ Through real files with full-cost passphrase checks, each device with its own fi
 - After a passphrase change, copies under the old key were refused. The other device was given the new passphrase once, took the new key, and kept a change that was still waiting.
 - A device that had seen an unknown key sent nothing until that was settled, also after a restart, and also when its counter would not let it save the question. Two current keys are remembered the same way.
 - A thief with the phone's file, its key and the old passphrase could not open what was saved after the loss was reported, and could not remove a password through a tablet that had not moved yet.
-- A separate reader, written from the format document in another language, read a chamber with a conflict, a link, a retired name, an ended key and a second current key.
+- A separate reader, written from the format document in another language, read a chamber with a conflict, a link, a retired name, an ended key, a second current key and two devices.
+- Two devices exchanged copies again and again, and neither counter changed.
 
-77 parts of the rules, the encoding and the live chamber were broken one at a time. The tests first missed four of them; tests for those were added, and now all are caught.
+The list of devices, also in 300 random histories with wrong clocks, old copies and devices put back to earlier states: in the end every device showed the last word of each one. A thief's entries, with the highest possible count, did not outlast the report. When two people reported the loss apart, one list remained.
+
+77 parts of the rules, the encoding and the live chamber were broken one at a time. The tests first missed four of them; tests for those were added, and now all are caught. With the list of devices and its display came 52 more. The tests first missed six; after more tests all are caught.
 
 **A hole in the earlier rules.** The first model took over the labels of an ended key. A thief knows those, and could send one device something else under the label of another device's waiting save. Then the real password was dropped, or the two devices refused each other's copies for good. Two tests against that model showed both. Values from an ended key now get new labels.
 
@@ -119,7 +139,7 @@ A save that existed only on the device that was put back is gone. Nothing can br
 - **Until the loss is reported, a thief can keep devices apart** by telling them different things about one save. Their copies are then refused. Reporting the loss settles it.
 - **One narrow case can still drop a change.** The thief rewrites a save that one device had only sent to the server. A second device accepts that, reports the loss, and a person replaces or removes the forged value there. When the first device then moves, its own value looks like one that was replaced on purpose.
 - **Junk counts.** A thief can fill a chamber up to its limit through a device that has not moved. It must be removed there first.
-- **A server that works with the thief** can hide the new key from a device. That device then keeps sending under the old key. So the owner must open every device after a loss, and an app should show which ones still have the old key.
+- **A server that works with the thief** can hide the new key from a device. That device then keeps sending under the old key. So the owner must open every device after a loss. The list of devices shows which ones still have the old key.
 - The thief can also upload junk that makes devices ask about a passphrase change that never happened. Answering "nobody changed it" removes that junk from the server, but the device must be removed there as well, or it does the same again.
 - **Adding a device** needs a way to confirm that it is the right one.
 - The list of saves costs about 0.6 MB a year for five devices with 20 saves a day each. Shortening it safely is open.
@@ -130,7 +150,7 @@ A save that existed only on the device that was put back is gone. Nothing can br
 
 | Step | Done when |
 | --- | --- |
-| Exchange of sealed copies | A person can see when each other device last saved, and which ones still have an old key |
+| Exchange of sealed copies | An app calls for the daily sign of life before it sends, and shows the list. The chamber keeps the list, and the trial program shows it |
 | Choosing between two values | A person can see both and pick one without a keyboard shortcut or a mouse. The [trial program](../qualification/trial/README.md) shows how, with a pretend phone. It is still to be tried with a screen reader and built into an app |
-| Reporting a loss | A person is offered a backup in the same step, sees which passwords to change, and is reminded to open every other device. The trial program shows all but the last part |
+| Reporting a loss | A person is offered a backup in the same step, sees which passwords to change, and is reminded to open every other device. The trial program shows all of it, with one pretend phone |
 | Open Sync | It can be reached over a network, and reading can go on from where it stopped. Forgetting replaced versions and keeping sealed copies are settled. The exchange itself is [tested](OPEN-SYNC-EXCHANGE.md#what-the-tests-show) |

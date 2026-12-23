@@ -11,6 +11,7 @@ pub mod counter;
 pub mod folder;
 mod items;
 mod lost;
+mod seen;
 mod two;
 
 use counter::{FileCounter, LIMIT};
@@ -23,6 +24,7 @@ use goreecloud_vault_chamber::unlock::{
     ChamberKey, MIN_PASSPHRASE_CHARS, Passphrase, PassphraseError, Proposal, RecoveryKey, Unlock,
 };
 use items::Device;
+use seen::Time;
 use std::path::Path;
 use zeroize::Zeroizing;
 
@@ -74,7 +76,8 @@ The chamber is unlocked.
   8  Let the counter make more changes
   9  Choose between two values
   10  Try two devices
-  11  Go through the passwords to change";
+  11  Go through the passwords to change
+  12  See when each device last saved";
 
 fn chamber() -> ChamberId {
     ChamberId::new(1).expect("not zero")
@@ -97,19 +100,20 @@ fn locked(console: &mut dyn Console, path: &Path) -> Result<(), End> {
         Ok(_) => Folder::open(path)?,
         Err(_) => create(console, path)?,
     };
+    let time = Time::default();
     loop {
         let opened = match choose(console, LOCKED)? {
             1 => {
                 let Some(typed) = ask_passphrase(console, "Passphrase: ")? else {
                     continue;
                 };
-                open(&folder, &Unlock::Passphrase(&typed))
+                open(&folder, &Unlock::Passphrase(&typed), &time)
             }
             2 => {
                 let Some(typed) = ask_recovery(console, "Recovery key: ")? else {
                     continue;
                 };
-                open(&folder, &Unlock::Recovery(&typed))
+                open(&folder, &Unlock::Recovery(&typed), &time)
             }
             3 => {
                 restore(console, &folder)?;
@@ -119,13 +123,18 @@ fn locked(console: &mut dyn Console, path: &Path) -> Result<(), End> {
             _ => continue,
         };
         match opened {
-            Ok(live) => unlocked(console, &folder, live)?,
+            Ok(live) => unlocked(console, &folder, live, &time)?,
             Err(error) => console.say(explain(error)),
         }
     }
 }
 
-fn unlocked(console: &mut dyn Console, folder: &Folder, mut live: Live) -> Result<(), End> {
+fn unlocked(
+    console: &mut dyn Console,
+    folder: &Folder,
+    mut live: Live,
+    time: &Time,
+) -> Result<(), End> {
     let mut told = None;
     loop {
         warn(console, &live, &mut told);
@@ -163,7 +172,7 @@ fn unlocked(console: &mut dyn Console, folder: &Folder, mut live: Live) -> Resul
                 let key = live.key().clone();
                 drop(live); // a chamber must be closed while its file is copied
                 backup(console, folder, &key);
-                match open(folder, &Unlock::Key(&key)) {
+                match open(folder, &Unlock::Key(&key), time) {
                     Ok(again) => live = again,
                     Err(error) => {
                         console.say(explain(error));
@@ -180,8 +189,9 @@ fn unlocked(console: &mut dyn Console, folder: &Folder, mut live: Live) -> Resul
             7 => return Ok(()),
             8 => raise(console, folder),
             9 => items::settle(console, &mut live)?.map(drop),
-            10 => two::run(console, folder, &mut live)?,
+            10 => two::run(console, folder, &mut live, time)?,
             11 => items::exposed(console, &mut live)?,
+            12 => seen::look(console, &mut live, time)?,
             _ => Ok(()),
         };
         if let Err(error) = outcome {
@@ -240,9 +250,11 @@ fn choose(console: &mut dyn Console, menu: &str) -> Result<u32, End> {
     Ok(number)
 }
 
-fn open(folder: &Folder, unlock: &Unlock) -> Result<Live, LiveError> {
+fn open(folder: &Folder, unlock: &Unlock, time: &Time) -> Result<Live, LiveError> {
     let counter = FileCounter::at(&folder.counter());
-    LiveChamber::open(&folder.chamber(), unlock, counter, chamber())
+    let mut live = LiveChamber::open(&folder.chamber(), unlock, counter, chamber())?;
+    time.identify(&mut live, Device::Laptop.name());
+    Ok(live)
 }
 
 fn create(console: &mut dyn Console, path: &Path) -> Result<Folder, End> {

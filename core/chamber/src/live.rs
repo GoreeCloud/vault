@@ -9,12 +9,13 @@
 //! Nothing here authorizes a caller; that must happen before a chamber is
 //! opened. Nothing here sends anything either.
 
-use crate::anchor::{Anchor, Mark, Wear};
+use crate::anchor::{Anchor, Mark, StoreId, Wear};
 use crate::body::Body;
 use crate::contents::{Contents, Draft, EditError};
 use crate::device::Device;
 pub use crate::device::{Moved, Received, Refusal};
 use crate::envelope;
+use crate::roster::{DeviceName, Seen};
 use crate::store::{ChamberStore, StoreError};
 use crate::unlock::{ChamberKey, Passphrase, Proposal, Unlock};
 use goreecloud_vault_catalog::ChamberId;
@@ -50,6 +51,9 @@ impl From<Refusal> for LiveError {
     }
 }
 
+/// Seconds since 1970, as far as this device knows.
+pub type Clock = Box<dyn Fn() -> u64 + Send>;
+
 /// One open chamber. `contents` is always exactly what was last saved.
 pub struct LiveChamber<A: Anchor> {
     store: ChamberStore<A>,
@@ -58,6 +62,7 @@ pub struct LiveChamber<A: Anchor> {
     /// Something must be asked before a copy may leave. Set even if saving that
     /// fact fails, so that nothing is sent in the meantime.
     held: bool,
+    me: Option<(DeviceName, Clock)>,
 }
 
 impl<A: Anchor> LiveChamber<A> {
@@ -106,6 +111,7 @@ impl<A: Anchor> LiveChamber<A> {
             chamber,
             saved,
             held: false,
+            me: None,
         })
     }
 
@@ -122,7 +128,70 @@ impl<A: Anchor> LiveChamber<A> {
             chamber,
             saved: Device { key, body },
             held: false,
+            me: None,
         })
+    }
+
+    /// Say which device this is, right after creating, joining or opening. From
+    /// then on its own saves tell the other devices its name and when they were
+    /// made. Without it this device is missing from the list. Saves nothing yet.
+    pub fn identify(&mut self, name: DeviceName, clock: Clock) {
+        self.me = Some((name, clock));
+    }
+
+    /// The next state as a save of this device's own.
+    fn signed(&self, mut next: Device) -> Device {
+        if let Some((name, clock)) = &self.me {
+            next.sign(self.store.store_id(), name.clone(), clock());
+        }
+        next
+    }
+
+    /// Tell the others that this device is still in use, if its last word is
+    /// older than `after` seconds. Call it before sending a copy: a device that
+    /// only reads would otherwise look as if its copies did not arrive.
+    ///
+    /// Costs one change of the counter, here and on every device that takes it
+    /// in. Once a day is enough. Returns whether it saved.
+    pub fn sign_of_life(&mut self, after: u64) -> Result<bool, LiveError> {
+        let Some((name, clock)) = &self.me else {
+            return Ok(false);
+        };
+        let (now, key) = (clock(), self.saved.key.label);
+        let entry = self.saved.body.devices.0.get(&self.store.store_id());
+        // A time in the future was written while the clock was wrong.
+        let recent = entry.is_some_and(|e| {
+            let age = now.checked_sub(e.at);
+            !e.gone && e.name == *name && e.key == key && age.is_some_and(|age| age < after)
+        });
+        if !recent {
+            self.commit(self.signed(self.present()))?;
+        }
+        Ok(!recent)
+    }
+
+    /// Every device that shares this chamber, as far as is known here.
+    pub fn devices(&self) -> Vec<Seen> {
+        let Device { key, body } = &self.saved;
+        let listed = body.devices.0.iter().filter(|(_, entry)| !entry.gone);
+        let seen = listed.map(|(store, entry)| Seen {
+            store: *store,
+            name: entry.name.clone(),
+            at: entry.at,
+            this: *store == self.store.store_id(),
+            has_key: entry.key == key.label,
+        });
+        seen.collect()
+    }
+
+    /// Take a device off the list, for one that is no longer used. This does not
+    /// shut it out: it returns when it saves again.
+    pub fn forget_device(&mut self, store: &StoreId) -> Result<(), LiveError> {
+        let mut next = self.present();
+        if *store == self.store.store_id() || !next.body.devices.forget(store) {
+            return Err(EditError::UnknownDevice.into());
+        }
+        self.commit(self.signed(next))
     }
 
     /// The saved state, with a question that could not be saved so far.
@@ -156,7 +225,7 @@ impl<A: Anchor> LiveChamber<A> {
         let mut next = self.present();
         let (contents, outcome) = next.body.contents.edit(edit)?;
         next.body.contents = contents;
-        self.commit(next)?;
+        self.commit(self.signed(next))?;
         Ok(outcome)
     }
 
@@ -207,7 +276,7 @@ impl<A: Anchor> LiveChamber<A> {
     /// were waiting here come along. A refusal changes nothing.
     pub fn move_to(&mut self, copy: &[u8], passphrase: &Passphrase) -> Result<Moved, LiveError> {
         let (next, moved) = self.saved.move_to(copy, self.chamber, passphrase)?;
-        self.commit(next)?;
+        self.commit(self.signed(next))?;
         Ok(moved)
     }
 
@@ -221,7 +290,7 @@ impl<A: Anchor> LiveChamber<A> {
     /// Change the passphrase and the recovery key together. The earlier ones stop
     /// opening this chamber, but still open copies and backups made before.
     pub fn change_key(&mut self, key: ChamberKey) -> Result<(), LiveError> {
-        self.commit(self.saved.change_key(key)?)
+        self.commit(self.signed(self.saved.change_key(key)?))
     }
 
     /// Shut out a lost device: change the key, mark everything it may have, and
@@ -233,7 +302,7 @@ impl<A: Anchor> LiveChamber<A> {
         key: ChamberKey,
         backup: Option<&Contents>,
     ) -> Result<(), LiveError> {
-        self.commit(self.saved.report_loss(key, backup)?)
+        self.commit(self.signed(self.saved.report_loss(key, backup)?))
     }
 
     /// Keep a copy to reopen the chamber without asking for the passphrase.
