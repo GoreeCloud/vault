@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Opens the app in a GNOME session on Wayland, without a monitor, and looks at
+the pictures that GNOME itself takes of the whole screen. Made-up data only.
+
+Usage: gnome.py <goreecloud-vault>
+Only for a throwaway computer: the session runs in its unsafe mode, so that this
+script can ask it questions. Needs gnome-shell 46, dbus-run-session, a software
+renderer, and Python's Pillow and GTK 3. With VAULT_PICTURES=<folder> the
+pictures are kept.
+"""
+import ast
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from PIL import Image
+
+VAULT, OTHER = "Vault (preview)", "Another window"
+DOOR = (0x1B, 0x2A, 0x52)  # of `theme.slint`: the color of the cover
+WINDOWS = "global.get_window_actors().map(a => a.meta_window)"
+OTHER_WINDOW = f"""
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+window = Gtk.Window(title="{OTHER}")
+window.set_default_size(300, 160)
+window.add(Gtk.Label(label="Somebody types here"))
+window.show_all()
+Gtk.main()
+"""
+
+
+def inside():
+    """Start this script again with a bus and a home folder of its own."""
+    if os.environ.get("VAULT_GNOME"):
+        return
+    home = tempfile.mkdtemp(prefix="vault-gnome-")
+    keep = {name: os.environ[name] for name in ("PATH", "LANG", "VAULT_PICTURES") if name in os.environ}
+    settings = {"VAULT_GNOME": home, "HOME": home, "XDG_RUNTIME_DIR": home, "XDG_SESSION_TYPE": "wayland", "XDG_CURRENT_DESKTOP": "GNOME",
+                "LIBGL_ALWAYS_SOFTWARE": "1", "NO_AT_BRIDGE": "1"}
+    command = ["dbus-run-session", "--", sys.executable, "-I", "-B", *sys.argv]
+    code = subprocess.run(command, env={**keep, **settings}, check=False).returncode
+    shutil.rmtree(home, ignore_errors=True)
+    sys.exit(code)
+
+
+class Session:
+    def __init__(self):
+        self.home = pathlib.Path(os.environ["VAULT_GNOME"])
+        self.programs = {}
+
+    def start(self, name, *command, **more):
+        with open(self.home / f"{name}.log", "w") as log:
+            self.programs[name] = subprocess.Popen(command, stdout=log, stderr=log, env={**os.environ, **more})
+        return self.programs[name]
+
+    def said(self, name):
+        return (self.home / f"{name}.log").read_text()
+
+    def call(self, path, method, *arguments):
+        command = ["gdbus", "call", "--session", "--dest", "org.gnome.Shell", "--object-path", path, "--method", method, *arguments]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
+        return done.stdout.strip() if done.returncode == 0 else ""
+
+    def ask(self, code):
+        """Let the desktop work something out."""
+        answer = self.call("/org/gnome/Shell", "org.gnome.Shell.Eval", code)
+        if not answer.startswith("(true, "):
+            return None
+        text = ast.literal_eval(answer[len("(true, "):-1])
+        return json.loads(text) if text else None
+
+    def wait(self, check, why, seconds=60):
+        until = time.monotonic() + seconds
+        while time.monotonic() < until:
+            found = check()
+            if found:
+                return found
+            time.sleep(0.2)
+        for name in self.programs:
+            print(f"== {name}\n{self.said(name)[-2500:]}")
+        raise AssertionError(why)
+
+    def windows(self):
+        """Every window: its name, whether it is in use, and 0 for Wayland."""
+        return self.ask(WINDOWS + ".map(w => [w.title, w.has_focus(), w.get_client_type()])") or []
+
+    def each(self, title, do):
+        self.ask(f"{WINDOWS}.filter(w => w.title == '{title}').forEach(w => {{ {do} }})")
+
+    def use(self, title):
+        self.each(title, "w.activate(global.get_current_time());")
+        self.wait(lambda: [title, True] in [window[:2] for window in self.windows()], f"{title} does not come to the front")
+        time.sleep(1.2)
+
+    def plug_in_a_keyboard(self):
+        """Without one, Wayland does not tell a program that it was left."""
+        self.ask("global.vaultKeys = imports.gi.Clutter.get_default_backend().get_default_seat()"
+                 ".create_virtual_device(imports.gi.Clutter.InputDeviceType.KEYBOARD_DEVICE); 1")
+
+    def type(self, text):
+        for c in text:
+            for how in ("PRESSED", "RELEASED"):
+                self.ask(f"global.vaultKeys.notify_keyval(imports.gi.GLib.get_monotonic_time(), {ord(c)}, imports.gi.Clutter.KeyState.{how}); 1")
+        time.sleep(0.5)
+
+    def picture(self, name):
+        path = self.home / f"{name}.png"
+        said = self.call("/org/gnome/Shell/Screenshot", "org.gnome.Shell.Screenshot.Screenshot", "false", "false", str(path))
+        assert said.startswith("(true"), f"GNOME takes no picture: {said}"
+        if folder := os.environ.get("VAULT_PICTURES"):
+            shutil.copy(path, folder)
+        return Image.open(path).convert("RGB")
+
+    def close(self):
+        for program in reversed(self.programs.values()):
+            if program.poll() is None:
+                program.terminate()
+                try:
+                    program.wait(10)
+                except subprocess.TimeoutExpired:
+                    program.kill()
+
+
+def cover(picture, box):
+    """How much of this part has the color of the cover, from 0 to 1."""
+    part = picture.crop(box)
+    return sum(count for count, color in part.getcolors(1 << 24) if color == DOOR) / (part.width * part.height)
+
+
+def main():
+    program = str(pathlib.Path(sys.argv[1]).resolve())
+    sys.argv[1] = program
+    if os.environ.get("VAULT_PICTURES"):
+        os.environ["VAULT_PICTURES"] = str(pathlib.Path(os.environ["VAULT_PICTURES"]).resolve())
+    inside()
+    gnome = Session()
+    try:
+        gnome.start("gnome", "gnome-shell", "--headless", "--wayland", "--no-x11", "--unsafe-mode", "--virtual-monitor", "1600x1000")
+        gnome.wait(lambda: gnome.ask("1 + 1") == 2, "GNOME does not start", 90)
+        sockets = [path.name for path in gnome.home.glob("wayland-*") if not path.name.endswith(".lock")]
+        gnome.plug_in_a_keyboard()
+        vault = gnome.start("vault", program, WAYLAND_DISPLAY=sockets[0])
+        gnome.wait(lambda: [VAULT, 0] in [[window[0], window[2]] for window in gnome.windows()], "Vault shows no Wayland window")
+        gnome.ask("Main.overview.hide(); 1")
+        gnome.each(VAULT, "w.move_frame(true, 40, 60);")
+        gnome.use(VAULT)
+        # Inside the window, without its frame and what the other one hides.
+        box = (60, 120, 1200, 800)
+        before = gnome.picture("gnome-1-in-front")
+        gnome.type("made up words here")
+        typed = gnome.picture("gnome-2-typed")
+        assert typed.crop(box).tobytes() != before.crop(box).tobytes(), "nothing was typed"
+        assert cover(typed, box) < 0.7, "it is covered while somebody uses it"
+
+        gnome.start("other", "/usr/bin/python3", "-c", OTHER_WINDOW, WAYLAND_DISPLAY=sockets[0], GDK_BACKEND="wayland")
+        gnome.wait(lambda: OTHER in [window[0] for window in gnome.windows()], "there is no other window")
+        gnome.each(OTHER, "w.move_frame(true, 1290, 830);")
+        gnome.use(OTHER)
+        left = gnome.picture("gnome-3-another-window")
+        assert cover(left, box) > 0.9, f"it is not covered: {cover(left, box):.2f}"
+        gnome.type("not for vault")
+
+        gnome.use(VAULT)
+        back = gnome.picture("gnome-4-back")
+        assert cover(back, box) < 0.7, "the cover stays"
+        # The line under the field counts what was typed. The field itself blinks.
+        counted = (700, 610, 1240, 645)
+        assert back.crop(counted).tobytes() == typed.crop(counted).tobytes(), "the page is not as it was"
+        assert back.crop(counted).tobytes() != before.crop(counted).tobytes(), "the counting line was not looked at"
+
+        # The overview shows a small live picture of every window.
+        gnome.ask("Main.overview.show(); 1")
+        time.sleep(2)
+        overview = gnome.picture("gnome-5-overview")
+        white = [count for count, color in overview.crop((180, 260, 960, 900)).getcolors(1 << 24) if color == (0xF3, 0xF5, 0xFB)]
+        assert not white or white[0] < 500, "the overview shows the page"
+        gnome.ask("Main.overview.hide(); 1")
+        time.sleep(1)
+
+        gnome.each(VAULT, "w.delete(global.get_current_time());")
+        gnome.wait(lambda: vault.poll() is not None, "it does not end with its window", 20)
+        assert vault.returncode == 0 and "panicked" not in gnome.said("vault"), gnome.said("vault")
+        print("The window works on GNOME, and is covered while another one is used.")
+    finally:
+        gnome.close()
+
+
+if __name__ == "__main__":
+    main()
