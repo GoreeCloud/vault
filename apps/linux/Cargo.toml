@@ -1,0 +1,36 @@
+[package]
+name = "goreecloud-vault-linux"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-only"
+publish = false
+description = "GoreeCloud Vault for Linux. Preview with made-up data only; not a password manager yet."
+
+[[bin]]
+name = "goreecloud-vault"
+path = "src/main.rs"
+
+[workspace]
+
+[dependencies]
+arboard = { version = "=3.6.1", default-features = false, features = ["wayland-data-control"] }
+# The one that Slint uses. Slint has no name for the usual fixed-width typeface.
+fontique = "=0.12.0"
+goreecloud-vault-catalog = { path = "../../core/catalog" }
+goreecloud-vault-chamber = { path = "../../core/chamber" }
+goreecloud-vault-passwords = { path = "../../core/passwords" }
+# Only for its counter in an ordinary file, which protects nothing.
+goreecloud-vault-trial = { path = "../../qualification/trial" }
+jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+slint = { version = "=1.19.0", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "accessibility"] }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+
+[build-dependencies]
+slint-build = "=1.19.0"
+
+# Checking a passphrase is slow on purpose. Unoptimized, tests would take minutes.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

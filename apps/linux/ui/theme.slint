@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The colors of Vault's icon, and the corner sizes and status colors of
+// GoreeCloud UI (gc-ui, src/tokens.css). It has no Slint tokens to import yet.
+
+export global Theme {
+    in property <bool> dark;
+    out property <color> canvas: dark ? #0B1124 : #F3F5FB;
+    out property <color> surface: dark ? #101831 : #FFFFFF;
+    out property <color> tonal: dark ? #24315A : #E3E9F6;
+    out property <color> text: dark ? #EEF2FA : #141B2E;
+    out property <color> soft: dark ? #B9C4E0 : #4B556F;
+    out property <color> line: dark ? #2B3862 : #CFD7E8;
+    out property <color> edge: dark ? #7F8DB4 : #6D7894;
+    out property <color> brand: dark ? #FFC857 : #1B2A52;
+    out property <color> on-brand: dark ? #0D1530 : #FFFFFF;
+    out property <color> link: dark ? #B9CBFF : #24408A;
+    out property <color> focus: dark ? #FFC857 : #24408A;
+    out property <color> positive: dark ? #95E0BB : #166B4B;
+    out property <color> warning: dark ? #FFCE83 : #8A4B00;
+    out property <color> negative: dark ? #FFB4AB : #B3261E;
+    out property <color> digit: dark ? #93BBFF : #1D5BB8;
+    out property <color> sign: dark ? #FFB08A : #A03A12;
+    // The door and the side of the window look the same by day and by night.
+    out property <color> door: #1B2A52;
+    out property <color> pale: #EEF2FA;
+    out property <color> pale-soft: #C3CDE6;
+    out property <color> amber: #FFC857;
+    out property <color> night: #0D1530;
+    /// The typeface of this computer in which every character is equally wide.
+    in property <string> mono;
+}

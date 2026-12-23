@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The screens beside the closed door.
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { Field, Heading, Look, Press, Status, Words } from "parts.slint";
+
+component Main-button inherits Press {
+    look: Look.primary;
+    size: 17px;
+    side: 28px;
+    height: 52px;
+}
+
+component Side-button inherits Press {
+    look: Look.link;
+    size: 16px;
+    height: 52px;
+}
+
+component Bolt-number inherits Words {
+    in property <int> number;
+    text: (State.replacing ? "New passphrase" : "Setting up") + ", bolt " + root.number + " of 3";
+    font-size: 15px;
+    font-weight: 600;
+    color: Theme.soft;
+}
+
+export component Locked inherits VerticalLayout {
+    property <bool> by-key;
+    property <bool> waiting: State.busy || State.opening;
+    function open() {
+        State.unlock(typed.text, root.by-key);
+        typed.text = "";
+    }
+    alignment: center;
+    spacing: 20px;
+    VerticalLayout {
+        spacing: 12px;
+        Heading { text: "Your vault is locked"; }
+        Words {
+            color: Theme.soft;
+            text: root.by-key ? "Type the recovery key from your paper. Afterwards you choose a new passphrase and get a new key."
+                : "Your passphrase opens it. It stays on this computer.";
+        }
+    }
+    typed := Field {
+        label: root.by-key ? "Recovery key" : "Passphrase";
+        kind: root.by-key ? InputType.text : InputType.password;
+        font: root.by-key ? Theme.mono : "";
+        size: 18px;
+        tall: 56px;
+        enabled: !root.waiting;
+        init => { self.take-focus(); }
+        accepted => { root.open(); }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Main-button {
+            text: root.waiting ? "Opening" : "Open";
+            enabled: !root.waiting;
+            clicked => { root.open(); }
+        }
+        Side-button {
+            text: root.by-key ? "Use the passphrase" : "Use the recovery key";
+            enabled: !root.waiting;
+            clicked => {
+                root.by-key = !root.by-key;
+                typed.text = "";
+                typed.take-focus();
+            }
+        }
+    }
+    Status { text: State.note; tone: State.tone; min-height: 44px; }
+}
+
+export component Phrase inherits VerticalLayout {
+    property <int> length: typed.text.character-count;
+    // What Vault said about it is no longer true once somebody types on.
+    property <bool> changed-since;
+    property <bool> said: State.note != "" && !root.changed-since;
+    function go-on() {
+        root.changed-since = false;
+        State.choose(typed.text);
+    }
+    alignment: center;
+    spacing: 18px;
+    Bolt-number { number: 1; }
+    Heading { text: State.replacing ? "Choose a new passphrase" : "Choose your passphrase"; }
+    Words { color: Theme.soft; text: "It opens everything in your vault, so use a sentence that only you would write. Nobody can reset it for you."; }
+    Words { color: Theme.warning; font-size: 15px; font-weight: 600; text: "This is a preview. Use a made-up passphrase that you use nowhere else."; }
+    typed := Field {
+        label: "Passphrase";
+        size: 18px;
+        tall: 56px;
+        enabled: !State.busy;
+        init => { self.take-focus(); }
+        edited(text) => { root.changed-since = true; }
+        accepted => { root.go-on(); }
+    }
+    Status {
+        text: root.said ? State.note
+            : root.length >= 15 ? root.length + " characters. Long enough."
+            : root.length > 0 ? root.length + " of at least 15 characters."
+            : "At least 15 characters. Spaces count.";
+        tone: root.said ? State.tone : 0;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Main-button { text: State.busy ? "One moment" : "Slide the first bolt"; enabled: !State.busy; clicked => { root.go-on(); } }
+        if State.replacing : Side-button { text: "Not now"; enabled: !State.busy; clicked => { State.back-a-step(); } }
+    }
+}
+
+export component Paper inherits VerticalLayout {
+    alignment: center;
+    spacing: 18px;
+    Bolt-number { number: 2; }
+    Heading { text: "Write this down on paper"; }
+    Words { color: Theme.soft; text: "This recovery key opens your vault if you forget your passphrase. Vault shows it only now. Keep the paper away from this computer."; }
+    Rectangle { height: 2px; background: Theme.line; }
+    Rectangle {
+        height: 132px;
+        for group[i] in State.groups : VerticalLayout {
+            x: mod(i, 4) * parent.width / 4;
+            y: floor(i / 4) * 68px;
+            width: parent.width / 4;
+            height: 64px;
+            spacing: 2px;
+            Text { text: i + 1; color: Theme.soft; font-size: 13px; }
+            Text { text: group; color: Theme.text; font-family: Theme.mono; font-size: 26px; font-weight: 600; letter-spacing: 1px; }
+        }
+    }
+    Rectangle { height: 2px; background: Theme.line; }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Main-button { text: "I wrote it down"; init => { self.focus(); } clicked => { State.wrote-it-down(); } }
+        Side-button { text: "Back"; clicked => { State.back-a-step(); } }
+    }
+}
+
+export component Check inherits VerticalLayout {
+    alignment: center;
+    spacing: 18px;
+    Bolt-number { number: 3; }
+    Heading { text: "Check your paper"; }
+    Words { color: Theme.soft; text: "Type the whole recovery key from the paper. If one character is wrong, Vault notices it here and not on the day that you need it."; }
+    typed := Field {
+        label: "Recovery key";
+        font: Theme.mono;
+        size: 18px;
+        tall: 56px;
+        enabled: !State.busy;
+        init => { self.take-focus(); }
+        edited(text) => { State.typed(text); }
+        accepted => { State.confirm(self.text); }
+    }
+    Status { text: State.note; tone: State.tone; min-height: 22px; }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Main-button { text: State.busy ? "One moment" : "Finish and lock"; enabled: !State.busy; clicked => { State.confirm(typed.text); } }
+        Side-button { text: "Start again"; enabled: !State.busy; clicked => { State.back-a-step(); } }
+    }
+}
+
+component Copy-row inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <bool> on;
+    in property <int> index;
+    in property <int> count;
+    callback clicked();
+    accessible-role: list-item;
+    accessible-label: root.title + ". " + root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.on;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+    accessible-action-default => { root.clicked(); }
+    background: over.has-hover ? Theme.tonal : transparent;
+    over := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    VerticalLayout {
+        HorizontalLayout {
+            padding: 12px;
+            padding-left: 8px;
+            spacing: 14px;
+            VerticalLayout {
+                alignment: start;
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    border-width: root.on ? 7px : 2px;
+                    border-color: root.on ? Theme.brand : Theme.edge;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 650; accessible-role: none; }
+                Text { text: root.text; color: Theme.soft; font-size: 15px; wrap: word-wrap; accessible-role: none; }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+    }
+    if keys.has-focus : Rectangle { border-radius: 12px; border-width: 3px; border-color: Theme.focus; }
+}
+
+export component Old-file inherits VerticalLayout {
+    alignment: center;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Image { source: @image-url("art/warning.svg"); width: 22px; height: 22px; colorize: Theme.warning; accessible-role: none; }
+        Text { text: "Not opened"; color: Theme.warning; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+    }
+    Heading { text: "This file is not your latest save"; }
+    Words { color: Theme.soft; text: "Somebody, or a backup program, may have put an old file back, or this computer forgot which save was the last. Vault stopped, so nothing was overwritten. Choose the copy to go on with."; }
+    VerticalLayout {
+        accessible-role: list;
+        accessible-label: "Copies";
+        Rectangle { height: 2px; background: Theme.line; }
+        for copy[i] in State.copies : Copy-row {
+            title: copy.title;
+            text: copy.text;
+            index: i;
+            count: State.copies.length;
+            on: i == State.picked-copy;
+            clicked => { State.pick-copy(i); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Main-button { text: State.busy ? "One moment" : "Restore this copy"; enabled: !State.busy; init => { self.focus(); } clicked => { State.restore(); } }
+        Side-button { text: "Leave it closed"; enabled: !State.busy; clicked => { State.leave-closed(); } }
+    }
+    Status { text: State.note; tone: State.tone; }
+}

@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { Theme } from "theme.slint";
+
+component Bolt inherits Rectangle {
+    in property <bool> out;
+    in property <float> scale;
+    in property <length> reach;
+    property <length> back: root.out ? 0px : 156px * root.scale;
+    animate back { duration: 420ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    x: root.reach - root.back;
+    width: 190px * root.scale;
+    height: 60px * root.scale;
+    border-radius: self.height / 2;
+    background: Theme.amber;
+}
+
+export component Door inherits Rectangle {
+    // Which of the three bolts are out, and whether the wheel has turned.
+    in property <bool> first;
+    in property <bool> second;
+    in property <bool> third;
+    in property <bool> turned;
+    property <float> scale: min(1, min(root.width / 560px, root.height / 620px));
+    property <length> side: 480px * scale;
+    property <length> left: root.width / 2 - 230px * scale;
+    accessible-role: image;
+    accessible-label: root.first && root.second && root.third ? "The vault door is shut" : "The vault door";
+    background: Theme.door;
+
+    Bolt { scale: root.scale; out: root.first; reach: root.left + 380px * root.scale; y: root.height / 2 - 140px * root.scale; }
+    Bolt { scale: root.scale; out: root.second; reach: root.left + 396px * root.scale; y: root.height / 2 - 30px * root.scale; }
+    Bolt { scale: root.scale; out: root.third; reach: root.left + 380px * root.scale; y: root.height / 2 + 80px * root.scale; }
+    for down in [-135px, 49px] : Rectangle {
+        x: -20px;
+        y: root.height / 2 + down * root.scale;
+        width: root.left + 60px * root.scale;
+        height: 86px * root.scale;
+        border-radius: 25px * root.scale;
+        background: #94A6CF;
+    }
+    Image { source: @image-url("art/door.svg"); x: root.left; width: root.side; height: root.side; accessible-role: none; }
+    Image {
+        source: @image-url("art/wheel.svg");
+        x: root.left;
+        width: root.side;
+        height: root.side;
+        accessible-role: none;
+        transform-rotation: root.turned ? 90deg : 0deg;
+        animate transform-rotation { duration: 420ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    }
+}

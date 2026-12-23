@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { Cell } from "parts.slint";
+
+export enum Place { setting-up, locked, open, old-file }
+export enum Page { passwords, edit, backups, settings }
+export struct Row { id: int, name: string, user: string, changed: string }
+export struct Picked { name: string, user: string, site: string, note: string, changed: string, readable: bool }
+export struct Line { title: string, text: string }
+
+/// What the window shows and what a person did. The Rust side fills the first
+/// and listens to the second; no screen decides anything.
+export global State {
+    in property <Place> place;
+    in property <Page> page;
+    in property <int> step;
+    in property <bool> replacing;
+    in property <bool> busy;
+    in property <bool> opening;
+    in property <string> note;
+    in property <int> tone;
+    in property <[string]> groups;
+    in property <[Row]> rows;
+    in property <int> total;
+    in property <int> picked-id: -1;
+    in property <Picked> picked;
+    in property <bool> password-shown;
+    in property <[Cell]> password;
+    in property <[Cell]> fresh;
+    in property <bool> editing;
+    in property <[Line]> backups;
+    in property <[Line]> copies;
+    in property <int> picked-copy;
+    in property <int> lock-after: 5;
+    in property <int> clear-after: 30;
+
+    in-out property <string> form-name;
+    in-out property <string> form-user;
+    in-out property <string> form-site;
+    in-out property <string> form-note;
+
+    callback unlock(string, bool);
+    callback lock();
+    callback choose(string);
+    callback wrote-it-down();
+    callback typed(string);
+    callback confirm(string);
+    callback back-a-step();
+    callback new-passphrase();
+    callback go(Page);
+    callback search(string);
+    callback pick(int);
+    callback show-password(bool);
+    callback copy-password();
+    callback copy-user();
+    callback edit(bool);
+    callback make-another(int, bool, bool, bool);
+    callback save(string, string, string, string);
+    callback remove();
+    callback back-up();
+    callback pick-copy(int);
+    callback restore();
+    callback leave-closed();
+    callback change-lock-after();
+    callback change-clear-after();
+    callback change-appearance();
+    callback touched();
+    in property <string> version;
+}

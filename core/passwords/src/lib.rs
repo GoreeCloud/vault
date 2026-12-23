@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! What a password entry holds, and making new passwords.
+//!
+//! A chamber stores bytes and does not look into them. This is what those bytes
+//! mean for an item of the kind `Password`, the same for every app. The format
+//! is specified in `docs/PASSWORD-ENTRY.md`.
+
+#![forbid(unsafe_code)]
+
+mod entry;
+mod generate;
+
+pub use entry::{Entry, Field, Problem, Unreadable};
+pub use generate::{
+    DIGITS, Kinds, LETTERS, MAX_LENGTH, MIN_LENGTH, NoRandomness, SYMBOLS, generate,
+};

@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.23 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.24 |
+| Last edited | 2026-12-23T12:29:01-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-23
 
+- Add a preview of the first app, for Linux, with the screens and the icon that the owner approved. It sets up, opens and locks a vault, adds, finds, changes, copies and removes passwords, makes backups, and lets a person choose a copy when an old file was put back. It makes every password itself and accepts no real one. Add `core/passwords`: the format of a password entry, and the generator. The test counter of the trial program can now be made with another limit. Adds the pinned dependencies `slint`, `arboard`, `fontique` and `jiff` to the app only. Nothing is released or installed.
 - The six documents that every GoreeCloud repository has are in `docs/`. The changelog, features and objectives moved there under the common names. The README and the architecture no longer say that there is no encrypted storage. Every document has a revision and the time of its last edit, and a check in CI finds missing documents, broken links and missing revisions.
 - Connect a chamber to Keyring's counter service, as a tested crate that no app uses. The counter interface now has an answer for a counter without room, and a silent counter is no longer taken for one that is worn out or never wears out. The trial program says when its counter does not answer. Tests lose, cut, garble and delay the messages, cut the power of a simulated TPM while saving, and put back the whole disk. Synthetic data only; no real TPM, release or deployment.
 - Restore a chamber after its counter was lost, as a draft that only the trial program shows. A person sees what each copy holds, when it was last saved and how it stands to the others, and picks one; no copy is changed. Copies are compared by the changes that they include and never by their times. A copy from before a reported loss comes with a warning, because restoring it lets the lost device in again. The computer then appears once on the list of devices. The chamber format is unchanged. Synthetic data only; no real TPM, release or deployment.

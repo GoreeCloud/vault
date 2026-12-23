@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Backups and settings.
+
+use super::words::{bad, count, explain, good};
+use super::{Line, Setting, Vault, View, chamber};
+use crate::when;
+use goreecloud_vault_chamber::store::review_backup;
+use goreecloud_vault_chamber::unlock::Unlock;
+use std::path::PathBuf;
+
+const LOCK_AFTER: [u64; 3] = [1, 5, 15];
+const CLEAR_AFTER: [u64; 3] = [15, 30, 60];
+
+/// The next choice in a round of three.
+fn next(choices: [u64; 3], now: u64) -> u64 {
+    let at = choices.iter().position(|&choice| choice == now);
+    choices[at.map_or(0, |at| (at + 1) % 3)]
+}
+
+impl Vault {
+    pub(super) fn back_up(&mut self) {
+        let Some(live) = self.live.take() else {
+            return;
+        };
+        let key = live.key().clone();
+        drop(live); // see `Folder::back_up`
+        let made = self.folder.back_up();
+        let page = self.view.page;
+        if let Err(error) = self.open(&Unlock::Key(&key)) {
+            self.lock();
+            self.view.note = bad(explain(error));
+            return;
+        }
+        self.view.page = page;
+        self.view.note = match made {
+            Ok(()) => good("Backup made."),
+            Err(_) => bad("The backup could not be made. Your vault is not affected."),
+        };
+    }
+
+    pub(super) fn list_backups(&mut self) {
+        let Some(live) = &self.live else {
+            return;
+        };
+        let now = (self.clock)();
+        let line = |(number, path): (u32, PathBuf)| {
+            let saves = review_backup(&path, &Unlock::Key(live.key()), chamber());
+            let text = match saves.as_ref().ok().and_then(|saves| saves.first()) {
+                Some(save) => {
+                    let when = save.last_saved().map(|seen| when::minute(seen.at, now));
+                    let when = when.unwrap_or_else(|| "at a time that it does not say".into());
+                    let passwords = count(save.contents().items().len());
+                    format!("Last change {when}. {passwords}.")
+                }
+                None => "Opens only with an earlier passphrase, or it is damaged.".into(),
+            };
+            Line {
+                title: format!("Backup {number}"),
+                text,
+            }
+        };
+        self.view.backups = self.folder.backups().into_iter().map(line).collect();
+    }
+
+    pub(super) fn set(&mut self, setting: Setting) {
+        let view = &mut self.view;
+        match setting {
+            Setting::LockAfter => view.lock_after = next(LOCK_AFTER, view.lock_after),
+            Setting::ClearAfter => view.clear_after = next(CLEAR_AFTER, view.clear_after),
+            Setting::Appearance => view.dark = !view.dark,
+        }
+        let View {
+            lock_after,
+            clear_after,
+            dark,
+            ..
+        } = view;
+        let text = format!("lock {lock_after}\nclear {clear_after}\ndark {dark}\n");
+        if std::fs::write(self.folder.settings(), text).is_err() {
+            self.view.note = bad("The setting works now, but it could not be stored.");
+        }
+    }
+
+    /// They are not secret, and a wrong file only means the usual ones.
+    pub(super) fn read_settings(&mut self) {
+        let text = std::fs::read_to_string(self.folder.settings()).unwrap_or_default();
+        let allowed = |value: &str, choices: [u64; 3]| {
+            let value = value.parse().ok()?;
+            choices.contains(&value).then_some(value)
+        };
+        let view = &mut self.view;
+        for (name, value) in text.lines().filter_map(|line| line.split_once(' ')) {
+            match name {
+                "lock" => view.lock_after = allowed(value, LOCK_AFTER).unwrap_or(5),
+                "clear" => view.clear_after = allowed(value, CLEAR_AFTER).unwrap_or(30),
+                "dark" => view.dark = value == "true",
+                _ => {}
+            }
+        }
+    }
+}

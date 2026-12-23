@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-23T12:29:01-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
@@ -13,7 +13,7 @@ None of this can be used yet. What exists is in [implemented features](IMPLEMENT
 | Capability | Depends on | Accepted when |
 | --- | --- | --- |
 | Password records with history | A counter for real use, protected keys, authorization | Wrong callers, a locked vault, interrupted saves, export and recovery are tested |
-| A first app, for Linux and then Android | Approved icon and screens, GoreeCloud UI | A person can create, unlock, back up and restore a chamber by keyboard and with a screen reader |
+| A first app, for Linux and then Android. [A preview for Linux](../apps/linux/README.md) exists, for made-up data | A counter for real use, protected keys, authorization, the shared parts of GoreeCloud UI | A person can create, unlock, back up and restore a chamber by keyboard and with a screen reader |
 | Filling in passwords in a browser, Firefox first | The app | A wrong or look-alike address is refused, and nothing is filled in or saved without consent |
 | Passkeys through the system's own interfaces | A reviewed passkey library | The site's address is checked, a person approves each use, and it works with other products |
 | One-time codes: TOTP, then HOTP | Password records | Known examples match, codes work offline, and a code is protected apart from the password it belongs to |

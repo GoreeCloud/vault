@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+use zeroize::Zeroizing;
+
+/// Without l, I and O, which look like 1 and 0.
+pub const LETTERS: &str = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+pub const DIGITS: &str = "23456789";
+/// On every keyboard, and not a quote, a space or a slash, which some websites
+/// refuse.
+pub const SYMBOLS: &str = "!#%+-=?@_";
+pub const MIN_LENGTH: usize = 12;
+pub const MAX_LENGTH: usize = 64;
+
+/// What a new password is made of. One without any kind cannot be made.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Kinds {
+    pub letters: bool,
+    pub digits: bool,
+    pub symbols: bool,
+}
+
+impl Kinds {
+    pub const ALL: Self = Self {
+        letters: true,
+        digits: true,
+        symbols: true,
+    };
+
+    fn sets(self) -> impl Iterator<Item = &'static str> {
+        let sets = [
+            (self.letters, LETTERS),
+            (self.digits, DIGITS),
+            (self.symbols, SYMBOLS),
+        ];
+        sets.into_iter().filter(|set| set.0).map(|set| set.1)
+    }
+
+    pub fn any(self) -> bool {
+        self.sets().next().is_some()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NoRandomness;
+
+/// A new password from the randomness of the operating system, with at least one
+/// character of every kind. A length outside the limits is brought inside.
+///
+/// Every password that fits is equally likely: a random byte that would favor
+/// some characters is thrown away, and so is a whole password without one of the
+/// kinds. Putting the missing kind in afterwards would make some more likely.
+///
+/// # Panics
+///
+/// If `kinds` is empty.
+pub fn generate(length: usize, kinds: Kinds) -> Result<Zeroizing<String>, NoRandomness> {
+    assert!(kinds.any(), "a password needs characters");
+    let length = length.clamp(MIN_LENGTH, MAX_LENGTH);
+    let all: Vec<char> = kinds.sets().flat_map(str::chars).collect();
+    let fair = 256 - 256 % all.len();
+    let mut bytes = Zeroizing::new([0_u8; 64]);
+    loop {
+        let mut made = Zeroizing::new(String::with_capacity(length));
+        while made.len() < length {
+            getrandom::fill(&mut *bytes).map_err(|_| NoRandomness)?;
+            let usable = bytes.iter().map(|&b| usize::from(b)).filter(|&b| b < fair);
+            let missing = length - made.len();
+            made.extend(usable.map(|b| all[b % all.len()]).take(missing));
+        }
+        if kinds.sets().all(|set| made.contains(|c| set.contains(c))) {
+            return Ok(made);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn every_choice() -> impl Iterator<Item = Kinds> {
+        (1..8).map(|n| Kinds {
+            letters: n & 1 != 0,
+            digits: n & 2 != 0,
+            symbols: n & 4 != 0,
+        })
+    }
+
+    #[test]
+    fn has_the_length_and_every_kind_and_nothing_else() {
+        for kinds in every_choice() {
+            for length in MIN_LENGTH..=MAX_LENGTH {
+                let made = generate(length, kinds).unwrap();
+                assert_eq!(made.chars().count(), length);
+                assert!(kinds.sets().all(|set| made.contains(|c| set.contains(c))));
+                assert!(
+                    made.chars()
+                        .all(|c| kinds.sets().any(|set| set.contains(c)))
+                );
+            }
+        }
+        assert_eq!(generate(0, Kinds::ALL).unwrap().len(), MIN_LENGTH);
+        assert_eq!(generate(9_999, Kinds::ALL).unwrap().len(), MAX_LENGTH);
+    }
+
+    #[test]
+    fn no_character_twice_in_the_sets() {
+        let all = [LETTERS, DIGITS, SYMBOLS].concat();
+        let unique: BTreeSet<char> = all.chars().collect();
+        assert_eq!(unique.len(), all.len());
+        assert!(all.is_ascii() && !all.contains(['l', 'I', 'O', '0', '1']));
+    }
+
+    #[test]
+    fn never_the_same_twice() {
+        let mut seen = BTreeSet::new();
+        for _ in 0..2_000 {
+            assert!(seen.insert(generate(MIN_LENGTH, Kinds::ALL).unwrap().to_string()));
+        }
+    }
+
+    /// One kind only, so that every character should be equally common. The
+    /// limit is so far out that chance reaches it less than once in a billion runs.
+    #[test]
+    fn no_character_is_more_likely() {
+        for (kinds, set) in [(1, LETTERS), (2, DIGITS), (3, SYMBOLS)].map(|(n, set)| {
+            let kinds = Kinds {
+                letters: n == 1,
+                digits: n == 2,
+                symbols: n == 3,
+            };
+            (kinds, set)
+        }) {
+            let mut count: BTreeMap<char, f64> = set.chars().map(|c| (c, 0.0)).collect();
+            for _ in 0..3_000 {
+                for c in generate(MAX_LENGTH, kinds).unwrap().chars() {
+                    *count.get_mut(&c).unwrap() += 1.0;
+                }
+            }
+            let expected = (3_000 * MAX_LENGTH) as f64 / set.len() as f64;
+            let off: f64 = count
+                .values()
+                .map(|n| (n - expected).powi(2) / expected)
+                .sum();
+            let free = (set.len() - 1) as f64;
+            assert!(off < free + 14.0 * (2.0 * free).sqrt(), "{off} for {free}");
+        }
+    }
+
+    #[test]
+    #[should_panic = "needs characters"]
+    fn nothing_to_choose_from() {
+        let none = Kinds {
+            letters: false,
+            digits: false,
+            symbols: false,
+        };
+        let _ = generate(20, none);
+    }
+}

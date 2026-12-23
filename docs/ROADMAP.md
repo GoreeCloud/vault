@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-23T12:29:01-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.
@@ -13,14 +13,14 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 | 1 | One-time code engine | Exact source, notices and lockfile reviewed; protected checks pass | Imported and tested; not admitted for distribution |
 | 2 | Passkey library | A small, maintained selection; protocol and refusal tests pass | Not in this repository |
 | 3 | Threat model, encrypted local storage, separate chambers, recovery | Recovery, refusals, a counter for real use and protected keys are tested | Encryption, passphrase, recovery key, sharing and restore are tested with made-up data. A counter works in a simulated TPM. Protected keys and authorization are missing |
-| 4 | Records of each kind, [generators](GENERATORS.md), [credential broker](CREDENTIAL-BROKER.md), local interface, apps and browser | Made-up data first; local generation kept apart from what a provider issues; identity, storage and use-only operations reviewed before anything is delivered | Models and a generator reference only. There is no app |
+| 4 | Records of each kind, [generators](GENERATORS.md), [credential broker](CREDENTIAL-BROKER.md), local interface, apps and browser | Made-up data first; local generation kept apart from what a provider issues; identity, storage and use-only operations reviewed before anything is delivered | Password entries, their generator and [a preview app for Linux](../apps/linux/README.md) are tested with made-up data. The other kinds are models only |
 | 5 | The six GoreeCloud platforms, privacy, your own installation | Every contract verified | Proposals for Open Sync and Keyring are tested. See [integrations](INTEGRATIONS.md) |
 | 6 | Accessibility, security, recovery, repeatable builds, supported platforms | All verified before any release or deployment | Not started |
 
 ## Next
 
-1. An icon of its own, approved by the owner. A first app needs it.
+1. Trying the Linux preview by hand, on a real desktop and with a screen reader.
 2. Where an app finds the counter service, and which user that runs as. This has to come from the set-up of the computer.
 3. Protected keys and authorization, before any real credential.
 4. A counter for phones and other devices without a TPM.
-5. Trying the trial program with a screen reader.
+5. Taking an earlier counter entry out of use when a chamber is restored, so that its last file cannot come back.

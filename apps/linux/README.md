@@ -1,0 +1,64 @@
+# Vault for Linux
+
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T12:29:01-06:00 |
+| External edition | Not assigned |
+
+A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
+
+- It makes every password itself. There is no field for one that you really use.
+- Its counter is an ordinary file, so somebody who can change the folder can put back all of it without being noticed.
+- Use a made-up passphrase that you use nowhere else.
+
+## Run
+
+Needs Rust 1.99.1, `pkg-config` and the development files of fontconfig.
+
+```sh
+cd apps/linux
+cargo +1.99.1 run --release --locked
+```
+
+It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folder that you name after `--`. It uses only a folder that it made itself. To remove everything, delete that folder.
+
+## What it does
+
+| Screen | What works |
+| --- | --- |
+| Setting up | A passphrase, a recovery key to write down, and a check that it was written down correctly |
+| Locked | Opening with the passphrase, or with the recovery key and then a new passphrase |
+| Passwords | Search, add, change, remove, show with numbered characters, copy |
+| New password | 12 to 40 characters from letters, digits and symbols |
+| Backups | A sealed copy in the same folder |
+| An old file | Noticed when somebody puts back an old vault file. The copies are compared, and a person picks one |
+| Settings | Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase |
+
+It locks itself when nobody uses it, and the time that the computer sleeps counts.
+
+## How it is built
+
+- `src/vault.rs` and `src/vault/` decide everything, without a window. They use [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
+- `ui/` describes the window in [Slint](https://slint.dev), one of the three approved frameworks for Linux. The colors come from Vault's icon, and the corner sizes and status colors from GoreeCloud UI.
+- `src/window.rs` carries clicks one way and the view the other. The vault works on a thread of its own, so the window does not freeze while a passphrase is checked.
+- `ui/art/app-icon.svg` is the approved icon, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
+
+## Tests
+
+```sh
+cargo +1.99.1 test --locked
+cargo +1.99.1 build --locked && python3 -I -B tests/window.py target/debug/goreecloud-vault
+```
+
+The first uses the app without its window. The second starts the real window on a screen that nobody sees and uses it with the keyboard and with what a screen reader is told. It needs `Xvfb`, `dbus-run-session`, `at-spi2-core` and the Python bindings for Atspi and GTK 3. With `VAULT_PICTURES=<folder>` it stores pictures of the window.
+
+## Limits
+
+- **Passwords stay in memory.** Vault's own parts clear what they no longer need, but the window toolkit and the clipboard keep copies that nobody can clear. While the vault is open, a program that may read the memory of this one can read the passwords too.
+- **The clipboard is open to every program.** Vault asks clipboard histories not to keep a password. They decide.
+- The window has the frame of the desktop, not GoreeCloud's own window controls.
+- Nobody has used it with a real screen reader, on Wayland, on another desktop or on a second screen. The checks ran on X11 without a window manager.
+- Notes have one line. Backups stay in the folder of the vault. Entries that came from another device in two versions are not handled, because this preview has only one device.
+- After restoring a copy because an old file was put back, the counter still knows the vault from before. Whoever kept its very last file could put that back.
+- There is no package, and nothing is installed or released.

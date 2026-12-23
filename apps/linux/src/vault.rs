@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! One vault as a person uses it: setting up, locked, open, or in need of a
+//! decision because its file is not the latest one.
+
+mod copies;
+mod entries;
+mod rest;
+mod setup;
+mod words;
+
+use crate::folder::Folder;
+use goreecloud_vault_catalog::ChamberId;
+use goreecloud_vault_chamber::contents::ItemId;
+use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
+use goreecloud_vault_chamber::review::Reviewed;
+use goreecloud_vault_chamber::roster::DeviceName;
+use goreecloud_vault_chamber::store::StoreError;
+use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock};
+use goreecloud_vault_passwords::Kinds;
+use goreecloud_vault_trial::counter::FileCounter;
+use std::path::PathBuf;
+use std::sync::Arc;
+use words::{bad, explain, plain, uncertain};
+use zeroize::Zeroizing;
+
+pub type Secret = Zeroizing<String>;
+/// Seconds since 1970. It goes on while the computer sleeps.
+pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+type Live = LiveChamber<FileCounter>;
+
+/// Everything that a person can do in the window.
+pub enum Ask {
+    /// The passphrase, or with `true` the recovery key.
+    Unlock(Secret, bool),
+    Lock,
+    /// Setting up, or a new passphrase for an open vault.
+    Choose(Secret),
+    /// What was typed from the paper so far.
+    Typed(Secret),
+    WroteItDown,
+    Confirm(Secret),
+    BackAStep,
+    NewPassphrase,
+    Go(Page),
+    Search(String),
+    Pick(u32),
+    ShowPassword(bool),
+    CopyPassword,
+    CopyUser,
+    /// A new entry, or with `true` a change of the picked one.
+    Edit(bool),
+    MakeAnother(usize, Kinds),
+    /// Name, user name, website and note. The password is the one that was made
+    /// here: this preview has no way to give it a real one.
+    Save([String; 4]),
+    Remove,
+    BackUp,
+    PickCopy(usize),
+    Restore,
+    LeaveClosed,
+    Setting(Setting),
+    /// Something happened in the window, so somebody is there.
+    Touch,
+    /// Time passed.
+    Tick,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Setting {
+    LockAfter,
+    ClearAfter,
+    Appearance,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Place {
+    #[default]
+    SettingUp,
+    Locked,
+    Open,
+    OldFile,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Page {
+    #[default]
+    Passwords,
+    Edit,
+    Backups,
+    Settings,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Good,
+    Bad,
+}
+
+/// One line that the window shows and a screen reader says.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Note {
+    pub tone: Tone,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Row {
+    pub id: u32,
+    pub name: String,
+    pub user: String,
+    pub changed: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Picked {
+    pub name: String,
+    pub user: String,
+    pub site: String,
+    pub note: String,
+    pub changed: String,
+    /// False for an entry that this version cannot read. It can be removed only.
+    pub readable: bool,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Line {
+    pub title: String,
+    pub text: String,
+}
+
+/// Everything that the window shows.
+#[derive(Clone, Default)]
+pub struct View {
+    pub place: Place,
+    pub page: Page,
+    pub note: Note,
+    /// 1 to 3 while setting up or choosing a new passphrase, otherwise 0.
+    pub step: u8,
+    /// The passphrase of an open vault is being replaced.
+    pub replacing: bool,
+    /// The recovery key in groups, only while it has to be written down.
+    pub groups: Vec<Secret>,
+    pub rows: Vec<Row>,
+    pub total: usize,
+    pub picked: Option<(u32, Picked)>,
+    /// Only while a person wants to see it.
+    pub password: Option<Secret>,
+    /// The password of the entry that is being made or changed.
+    pub fresh: Option<Secret>,
+    /// Changes whenever the fields of the form have to be filled again.
+    pub form: u32,
+    pub editing: bool,
+    pub backups: Vec<Line>,
+    pub copies: Vec<Line>,
+    pub picked_copy: usize,
+    pub lock_after: u64,
+    pub clear_after: u64,
+    pub dark: bool,
+}
+
+/// What has to happen outside of the vault.
+#[derive(Default)]
+pub enum Effect {
+    #[default]
+    None,
+    /// Put this on the clipboard, and take it away again after so many seconds.
+    Copy(Secret, u64),
+}
+
+/// A copy that opened, while a person decides.
+struct Copy {
+    name: String,
+    path: PathBuf,
+    save: Reviewed,
+}
+
+pub struct Vault {
+    folder: Folder,
+    clock: Clock,
+    live: Option<Live>,
+    proposal: Option<Proposal>,
+    copies: Vec<Copy>,
+    /// Numbers for the window. A number is never given to another item.
+    numbers: Vec<ItemId>,
+    query: String,
+    /// "Remove" was pressed once.
+    sure: bool,
+    /// When somebody last did something.
+    active: u64,
+    view: View,
+}
+
+fn chamber() -> ChamberId {
+    ChamberId::new(1).expect("one is a number")
+}
+
+impl Vault {
+    pub fn new(folder: Folder, clock: Clock) -> Self {
+        let mut vault = Self {
+            active: clock(),
+            folder,
+            clock,
+            live: None,
+            proposal: None,
+            copies: Vec::new(),
+            numbers: Vec::new(),
+            query: String::new(),
+            sure: false,
+            view: View {
+                lock_after: 5,
+                clear_after: 30,
+                ..View::default()
+            },
+        };
+        vault.read_settings();
+        if vault.folder.used() {
+            vault.view.place = Place::Locked;
+        } else {
+            vault.view.step = 1;
+        }
+        vault
+    }
+
+    pub fn view(&self) -> &View {
+        &self.view
+    }
+
+    /// Do one thing. The view says how it went.
+    pub fn handle(&mut self, ask: Ask) -> Effect {
+        let now = (self.clock)();
+        // The clock can also have been set back. Then nobody knows how long it
+        // was, and locking costs only a passphrase.
+        let idle = now.checked_sub(self.active).unwrap_or(u64::MAX);
+        if self.view.place == Place::Open && idle >= self.view.lock_after * 60 {
+            self.lock();
+            self.view.note = plain("Vault locked itself because nobody used it.");
+            return Effect::None;
+        }
+        if matches!(ask, Ask::Tick) {
+            return Effect::None;
+        }
+        self.active = now;
+        if matches!(ask, Ask::Touch) {
+            return Effect::None;
+        }
+        let sure = std::mem::take(&mut self.sure);
+        self.view.note = Note::default();
+        match (self.view.place, ask) {
+            (Place::Locked, Ask::Unlock(secret, recovery)) => self.unlock(&secret, recovery),
+            (Place::SettingUp | Place::Open, Ask::Choose(phrase)) => self.choose(&phrase),
+            (_, Ask::WroteItDown) => self.wrote_it_down(),
+            (_, Ask::Typed(typed)) => self.typed(&typed),
+            (_, Ask::Confirm(typed)) => self.confirm(&typed),
+            (_, Ask::BackAStep) => self.back_a_step(),
+            (Place::OldFile, Ask::PickCopy(index)) if index < self.copies.len() => {
+                self.view.picked_copy = index;
+            }
+            (Place::OldFile, Ask::Restore) => self.restore(),
+            (Place::OldFile | Place::Open, Ask::Lock | Ask::LeaveClosed) => self.lock(),
+            (Place::Open, ask) if self.view.step == 0 => return self.inside(ask, sure),
+            _ => {} // a click that came too late
+        }
+        Effect::None
+    }
+
+    fn inside(&mut self, ask: Ask, sure: bool) -> Effect {
+        match ask {
+            Ask::NewPassphrase => {
+                self.leave_page();
+                self.view.step = 1;
+                self.view.replacing = true;
+            }
+            Ask::Go(page) if page != Page::Edit => {
+                self.leave_page();
+                self.view.page = page;
+            }
+            Ask::Search(query) => {
+                self.query = query;
+                self.list();
+            }
+            Ask::Pick(id) => {
+                self.view.password = None;
+                self.pick(id);
+            }
+            Ask::ShowPassword(show) => self.show_password(show),
+            Ask::CopyPassword => return self.copy_password(),
+            Ask::CopyUser => return self.copy_user(),
+            Ask::Edit(existing) => self.edit(existing),
+            Ask::MakeAnother(length, kinds) if self.view.page == Page::Edit => {
+                self.make(length, kinds);
+            }
+            Ask::Save(parts) if self.view.page == Page::Edit => self.save(&parts),
+            Ask::Remove if sure => self.remove(),
+            Ask::Remove => self.ask_before_removing(),
+            Ask::BackUp => self.back_up(),
+            Ask::Setting(setting) => self.set(setting),
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn unlock(&mut self, secret: &str, recovery: bool) {
+        // Anything that cannot be right gets the same answer as a wrong one.
+        let wrong = match recovery {
+            true => "That is not the recovery key. Look at each group again.",
+            false => "That passphrase does not open the vault.",
+        };
+        let (phrase, key);
+        let unlock = match recovery {
+            true => {
+                key = RecoveryKey::parse(secret);
+                key.as_ref().map(Unlock::Recovery)
+            }
+            false => {
+                phrase = Passphrase::new(secret).ok();
+                phrase.as_ref().map(Unlock::Passphrase)
+            }
+        };
+        let Some(unlock) = unlock else {
+            self.view.note = bad(wrong);
+            return;
+        };
+        let gone = !self.folder.chamber().exists();
+        match self.open(&unlock) {
+            Ok(()) if recovery => {
+                self.view.step = 1;
+                self.view.replacing = true;
+                self.view.note = plain("Your vault is open. Now choose a new passphrase.");
+            }
+            Ok(()) => {}
+            Err(LiveError::Store(StoreError::Stale | StoreError::Unanchored)) => {
+                self.look_at_copies(&unlock);
+            }
+            Err(LiveError::Store(_)) if gone => self.look_at_copies(&unlock),
+            Err(LiveError::Store(StoreError::Unreadable)) => self.view.note = bad(wrong),
+            Err(error) => self.view.note = bad(explain(error)),
+        }
+    }
+
+    fn open(&mut self, unlock: &Unlock) -> Result<(), LiveError> {
+        let (path, counter) = (self.folder.chamber(), self.folder.counter());
+        let mut live = Live::open(&path, unlock, counter, chamber())?;
+        let clock = self.clock.clone();
+        let name = DeviceName::new("This computer").expect("a fixed name");
+        live.identify(name, Box::new(move || clock()));
+        self.live = Some(live);
+        self.copies.clear();
+        self.view.copies.clear();
+        self.view.place = Place::Open;
+        self.view.page = Page::Passwords;
+        self.list();
+        self.list_backups();
+        Ok(())
+    }
+
+    fn lock(&mut self) {
+        let View {
+            lock_after,
+            clear_after,
+            dark,
+            form,
+            ..
+        } = self.view;
+        self.live = None;
+        self.proposal = None;
+        self.copies.clear();
+        self.numbers.clear();
+        self.query.clear();
+        self.sure = false;
+        // A new view, so that nothing can be forgotten here.
+        self.view = View {
+            place: Place::Locked,
+            lock_after,
+            clear_after,
+            dark,
+            form,
+            ..View::default()
+        };
+    }
+
+    /// Something could not be saved.
+    fn failed(&mut self, error: LiveError) {
+        if uncertain(error) {
+            self.lock();
+        }
+        self.view.note = bad(explain(error));
+    }
+}

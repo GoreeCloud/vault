@@ -63,8 +63,13 @@ fn parse(line: &str) -> Option<(StoreId, Mark)> {
 impl FileCounter {
     /// Start an empty counter in a new file.
     pub fn create(path: &Path) -> io::Result<Self> {
+        Self::create_with(path, LIMIT)
+    }
+
+    /// As `create`, for another number of changes.
+    pub fn create_with(path: &Path, limit: u64) -> io::Result<Self> {
         let mut file = File::create_new(path)?;
-        writeln!(file, "changes 0 of {LIMIT}")?;
+        writeln!(file, "changes 0 of {limit}")?;
         file.sync_all()?;
         Ok(Self(path.to_owned()))
     }
