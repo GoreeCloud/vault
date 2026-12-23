@@ -66,13 +66,18 @@ fn values(contents: &Contents, item: ItemId) -> Vec<&Value> {
 }
 
 /// Escaped: a file from elsewhere must not control the terminal.
+fn plain(value: &Value) -> String {
+    String::from_utf8_lossy(&value.payload)
+        .escape_debug()
+        .to_string()
+}
+
 fn text(value: &Value) -> String {
-    let text = String::from_utf8_lossy(&value.payload);
     let note = match value.exposed {
         true => " (a lost device may have this one)",
         false => "",
     };
-    format!("{}{note}", text.escape_debug())
+    format!("{}{note}", plain(value))
 }
 
 pub fn show(console: &mut dyn Console, contents: &Contents) {
@@ -102,7 +107,7 @@ pub fn show(console: &mut dyn Console, contents: &Contents) {
     let retired = names.filter(|(_, now)| *now == Named::Retired).count();
     if retired > 0 {
         console.say(&format!(
-            "Numbers no longer in use: {retired}. They are never used again."
+            "Numbers no longer in use: {retired}. They are never given to another item."
         ));
     }
 }
@@ -208,4 +213,55 @@ pub fn settle(console: &mut dyn Console, live: &mut Live) -> Result<Result<usize
         settled += 1;
     }
     Ok(Ok(settled))
+}
+
+/// Go through the items that a lost device may have. One leaves the list only
+/// when the person says that its password was changed where it is used.
+pub fn exposed(console: &mut dyn Console, live: &mut Live) -> Result<Result<(), LiveError>, End> {
+    loop {
+        let contents = live.contents();
+        let left: Vec<_> = contents.to_change().collect();
+        if left.is_empty() {
+            console.say("No password needs to be changed because of a lost device.");
+            return Ok(Ok(()));
+        }
+        let mut items = labelled(contents);
+        items.retain(|(_, item)| left.contains(item));
+        console.say(&format!(
+            "\nA lost device may have {} of your items:",
+            items.len()
+        ));
+        for (label, item) in &items {
+            // The line above already says it, unless only one of two is meant.
+            match values(contents, *item)[..] {
+                [value] => console.say(&format!("  {label}  {}", plain(value))),
+                ref several => {
+                    for value in several {
+                        console.say(&format!("  {label}  {}", text(value)));
+                    }
+                }
+            }
+        }
+        console.say("Change each password where you use it, then say so here.");
+        let typed = console
+            .ask("Number of an item whose password you changed (empty to stop): ")
+            .ok_or(End::Quit)?;
+        let typed = typed.trim().to_lowercase();
+        if typed.is_empty() {
+            return Ok(Ok(()));
+        }
+        let Some((label, item)) = items.into_iter().find(|(label, _)| *label == typed) else {
+            console.say("That is not on the list. Nothing was changed.");
+            continue;
+        };
+        if contents.values(item).count() > 1 {
+            console.say("That item has more than one value. Please choose one of them first.");
+            return Ok(Ok(()));
+        }
+        let new = format!("New made-up password for item {label}").into_bytes();
+        if let Err(error) = live.change(|draft| draft.renew(item, new.into())) {
+            return Ok(Err(error));
+        }
+        console.say(&format!("Item {label} is off the list."));
+    }
 }

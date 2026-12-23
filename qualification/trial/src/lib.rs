@@ -10,6 +10,7 @@
 pub mod counter;
 pub mod folder;
 mod items;
+mod lost;
 mod two;
 
 use counter::{FileCounter, LIMIT};
@@ -72,7 +73,8 @@ The chamber is unlocked.
   7  Lock
   8  Let the counter make more changes
   9  Choose between two values
-  10  Try two devices";
+  10  Try two devices
+  11  Go through the passwords to change";
 
 fn chamber() -> ChamberId {
     ChamberId::new(1).expect("not zero")
@@ -179,6 +181,7 @@ fn unlocked(console: &mut dyn Console, folder: &Folder, mut live: Live) -> Resul
             8 => raise(console, folder),
             9 => items::settle(console, &mut live)?.map(drop),
             10 => two::run(console, folder, &mut live)?,
+            11 => items::exposed(console, &mut live)?,
             _ => Ok(()),
         };
         if let Err(error) = outcome {
@@ -390,6 +393,35 @@ fn try_old_copy(folder: &Folder, key: &ChamberKey) -> String {
     answer
 }
 
+/// What a person typed to open a backup.
+enum Secret {
+    Passphrase(Passphrase),
+    Recovery(RecoveryKey),
+}
+
+impl Secret {
+    fn unlock(&self) -> Unlock<'_> {
+        match self {
+            Self::Passphrase(passphrase) => Unlock::Passphrase(passphrase),
+            Self::Recovery(recovery) => Unlock::Recovery(recovery),
+        }
+    }
+}
+
+fn ask_secret(console: &mut dyn Console) -> Result<Option<Secret>, End> {
+    let kind = console
+        .ask("Passphrase (p) or recovery key (r): ")
+        .ok_or(End::Quit)?;
+    match kind.trim() {
+        "p" => Ok(ask_passphrase(console, "Passphrase: ")?.map(Secret::Passphrase)),
+        "r" => Ok(ask_recovery(console, "Recovery key: ")?.map(Secret::Recovery)),
+        _ => {
+            console.say("Please type p or r.");
+            Ok(None)
+        }
+    }
+}
+
 fn restore(console: &mut dyn Console, folder: &Folder) -> Result<(), End> {
     let backups = folder.backups();
     let Some(last) = backups.last() else {
@@ -404,30 +436,10 @@ fn restore(console: &mut dyn Console, folder: &Folder) -> Result<(), End> {
         return Ok(());
     };
     console.say("Use the passphrase or recovery key from when the backup was made.");
-    let secret = console
-        .ask("Passphrase (p) or recovery key (r): ")
-        .ok_or(End::Quit)?;
-    let (passphrase, recovery);
-    let unlock = match secret.trim() {
-        "p" => {
-            let Some(typed) = ask_passphrase(console, "Passphrase: ")? else {
-                return Ok(());
-            };
-            passphrase = typed;
-            Unlock::Passphrase(&passphrase)
-        }
-        "r" => {
-            let Some(typed) = ask_recovery(console, "Recovery key: ")? else {
-                return Ok(());
-            };
-            recovery = typed;
-            Unlock::Recovery(&recovery)
-        }
-        _ => {
-            console.say("Please type p or r.");
-            return Ok(());
-        }
+    let Some(secret) = ask_secret(console)? else {
+        return Ok(());
     };
+    let unlock = secret.unlock();
     let path = folder.backup(number);
     let accepted = match review_backup(&path, &unlock, chamber()) {
         Ok(found) => {

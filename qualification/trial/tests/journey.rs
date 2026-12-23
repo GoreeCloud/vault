@@ -665,3 +665,211 @@ fn a_value_that_a_lost_device_may_have_is_marked_when_choosing() {
     ];
     assert_in_order(&shown, &expected);
 }
+
+/// Three items and a backup. The phone then removes item 1 and changes item 2,
+/// and the laptop takes that in.
+fn robbed(folder: &Path, then: &[&str]) -> (String, Vec<String>) {
+    let start = ["1", FIRST, "2", "2", "2", "5", "7", "4"];
+    visit(folder, &[FIRST, FIRST, "#1", "4"]);
+    visit(folder, &start);
+    let thief = [
+        "1", FIRST, "10", "5", "4", "1", "3", "2", "6", "5", // back on the laptop
+    ];
+    visit(folder, &[&thief, then].concat())
+}
+
+const REPORTED: &str = "The chamber has a new key";
+
+#[test]
+fn a_lost_phone_is_shut_out_and_a_backup_undoes_what_it_did() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let answers = [
+        "1", "10", "9", "1", SECOND, SECOND, "#1", "1", // reported
+        "2", "5", "4", "2", "2", "6", "3", "3", "6", "1", "5", "1", // the thief goes on
+        "8", "7", "4",
+    ];
+    let (shown, keys) = robbed(&folder, &answers);
+    let expected = [
+        "Numbers no longer in use: 1",
+        "Assume the worst",
+        "This is what the laptop has now:\n  2  Change 1, made on the phone",
+        "There is no such backup",
+        "Backup 1 holds:\n  1  Made-up item 1\n  2  Made-up item 2\n  3  Made-up item 3",
+        "Write it down",
+        REPORTED,
+        "  1  Made-up item 1 (a lost device may have this one)",
+        "  2  2 values",
+        "       Change 1, made on the phone (a lost device may have this one)",
+        "       Made-up item 2 (a lost device may have this one)",
+        "  3  Made-up item 3 (a lost device may have this one)",
+        "Added item 4 on the laptop",
+        "You are using the phone, as whoever has it now",
+        "Removed item 2",
+        "Added item phone-1",
+        "The laptop refused the phone's copy",
+        "The phone cannot open the laptop's copy",
+        "Item 3 is now: Change 2, made on the phone",
+        "The laptop refused the phone's copy",
+        "The phone cannot open the laptop's copy",
+        "  3  Change 2, made on the phone\n  phone-1", // the phone, without item 4
+        "You are using the laptop.",
+        "  1  Made-up item 1 (a lost",
+        "  2  2 values",
+        "  3  Made-up item 3 (a lost",
+        "  4  Made-up item 4\n",
+        "The phone is gone. The laptop keeps everything.",
+    ];
+    assert_in_order(&shown, &expected);
+    assert_eq!(keys.len(), 1);
+
+    // The old secrets are of no use, and the new ones work.
+    let answers = ["1", FIRST, "1", SECOND, "7", "2", &keys[0], "7", "4"];
+    let (shown, _) = visit(&folder, &answers);
+    assert_in_order(&shown, &[WRONG, "unlocked", "unlocked"]);
+}
+
+/// An item leaves the list only when the person says that its password was
+/// changed. Editing it, choosing a value or coming back later does not do it.
+#[test]
+fn the_list_of_passwords_to_change_shrinks_only_on_the_persons_word() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let answers = [
+        "10", "1", SECOND, SECOND, "#1", "2", "10", "4", "2", // item 4 is new; 2 is open
+        "7", "2", "3", "3", "10", "3", "", "8", "7", "4",
+    ];
+    let (shown, _) = robbed(&folder, &answers);
+    let expected = [
+        REPORTED,
+        "Added item 4",
+        "may have 3 of your items:\n  1  Made-up item 1\n",
+        "  2  Change 1, made on the phone (a lost device may have this one)\n",
+        "  2  Made-up item 2 (a lost device may have this one)\n",
+        "That is not on the list",
+        "may have 3 of your items",
+        "choose one of them first",
+        "Item 2 is now: Made-up item 2 (a lost device may have this one)",
+        "Item 3 is now: Change 2, made on the laptop",
+        "may have 3 of your items",
+        "  3  Change 2, made on the laptop\n",
+        "Item 3 is off the list",
+        "may have 2 of your items:\n  1  Made-up item 1\n  2  Made-up item 2\n",
+    ];
+    assert_in_order(&shown, &expected);
+    assert!(
+        !shown.contains("until you exchange copies.\n"),
+        "with whom?"
+    );
+
+    let (shown, _) = visit(&folder, &["1", SECOND, "11", "1", "2", "11", "1", "7", "4"]);
+    let expected = [
+        "may have 2 of your items",
+        "Item 1 is off the list",
+        "may have 1 of your items",
+        "Item 2 is off the list",
+        "No password needs to be changed",
+        "No password needs to be changed",
+        "  1  New made-up password for item 1\n  2  New made-up password for item 2\n  3  New",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+#[test]
+fn without_a_backup_the_person_is_told_what_cannot_come_back() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(
+        &folder,
+        &[FIRST, FIRST, "#1", "1", FIRST, "2", "2", "7", "4"],
+    );
+    let answers = [
+        "1", FIRST, "10", "5", "4", "1", "6", "5", "10", SECOND, SECOND, "#1", "10", "", "8", "7",
+        "4",
+    ];
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "There is no backup",
+        "stays\nremoved",
+        REPORTED,
+        "may have 1 of your items:\n  2  Made-up item 2",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+/// Declining the backup, stopping, or choosing a passphrase that the thief
+/// knows: each time it is clear whether the loss was reported.
+#[test]
+fn a_report_that_was_not_finished_changes_nothing_and_says_so() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let answers = [
+        "10", "", "", "10", "", FIRST, FIRST, "10", "", SECOND, SECOND, "", // three attempts
+        "1", "6", "10", "", SECOND, SECOND, "#2", "1", "8", "7", "4",
+    ];
+    let (shown, _) = robbed(&folder, &answers);
+    let not = "The phone was not reported as lost.";
+    let expected = [
+        "not possible later",
+        not,
+        "already used for this chamber",
+        not,
+        "Write it down",
+        not,
+        "  2  Change 1, made on the phone\n  3  Made-up item 3\n",
+        SAME, // so the phone is still trusted
+        "Write it down",
+        REPORTED,
+        "  2  Change 1, made on the phone (a lost",
+        "  3  Made-up item 3 (a lost",
+        "Numbers no longer in use: 1",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+/// The only backup is older than the passphrase that the phone knew.
+#[test]
+fn a_backup_with_an_earlier_passphrase_can_be_used_as_well() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    let third = "made up phrase three";
+    let answers = [
+        "1", FIRST, "2", "5", "4", SECOND, SECOND, "#1", "3", "1", "10", "10", // report
+        "1", "x", "1", "p", SECOND, "1", "p", FIRST, third, third, "#2", "8", "1", "7", "4",
+    ];
+    visit(&folder, &[FIRST, FIRST, "#1", "4"]);
+    let (shown, _) = visit(&folder, &answers);
+    let expected = [
+        "Removed item 1",
+        "There are no items",
+        "made with an earlier passphrase",
+        "Please type p or r",
+        "made with an earlier passphrase",
+        "That did not open the backup",
+        "Backup 1 holds:\n  1  Made-up item 1",
+        REPORTED,
+        "  1  Made-up item 1 (a lost device may have this one)",
+    ];
+    assert_in_order(&shown, &expected);
+}
+
+/// Nobody writes down a recovery key that cannot be used.
+#[test]
+fn at_the_limit_a_loss_cannot_be_reported_until_more_changes_are_allowed() {
+    let scratch = Scratch::new();
+    let folder = scratch.folder();
+    visit(&folder, &[FIRST, FIRST, "#1", "4"]);
+    let mut answers = vec!["1", FIRST];
+    answers.extend(vec!["2"; (LIMIT - 1) as usize]);
+    answers.extend(["10", "10", "9", "10", SECOND, SECOND, "#1", "8", "7", "4"]);
+    let (shown, keys) = visit(&folder, &answers);
+    let expected = [
+        "Report the phone as lost",
+        "Not saved: the counter has reached its limit",
+        "12 more changes",
+        "Assume the worst",
+        REPORTED,
+    ];
+    assert_in_order(&shown, &expected);
+    assert_eq!(keys.len(), 1);
+}

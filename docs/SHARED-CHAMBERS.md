@@ -132,4 +132,5 @@ A save that existed only on the device that was put back is gone. Nothing can br
 | --- | --- |
 | Exchange of sealed copies | A person can see when each other device last saved, and which ones still have an old key |
 | Choosing between two values | A person can see both and pick one without a keyboard shortcut or a mouse. The [trial program](../qualification/trial/README.md) shows how, with a pretend phone. It is still to be tried with a screen reader and built into an app |
+| Reporting a loss | A person is offered a backup in the same step, sees which passwords to change, and is reminded to open every other device. The trial program shows all but the last part |
 | Open Sync | The exchange is tested through its real interface, with the server restarted and rolled back |
