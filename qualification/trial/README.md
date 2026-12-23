@@ -24,6 +24,8 @@ The first run makes the folder, asks for a passphrase and shows a recovery key t
 3. Try the old passphrase and the old recovery key. Neither opens the chamber. Choosing an old passphrase again is refused too.
 4. Restore the backup. It goes into a new folder and still opens with the old passphrase.
 5. Keep adding items. A warning appears when the counter has 4 changes left. At the limit nothing more can be saved, but you can still see the items and make a backup. Then let the counter make more changes, or restore the backup.
+6. Choose "Try two devices". Change item 1 on the laptop, switch to the phone and change item 1 there too. Exchange copies. Both values are kept. Look at them, choose one, and exchange copies again: both devices have it.
+7. Remove an item on one device and change it on the other. After the exchange it is still there, without its number.
 
 A chamber made with an earlier version of this program does not open: the file format changed. Delete its folder and start a new one.
 
@@ -33,6 +35,8 @@ To remove everything, delete the folder and any `-restored-` folders beside it.
 
 - **The counter is an ordinary file.** Putting back an old chamber file alone is refused, but putting back the whole folder is not noticed. A real counter, such as a TPM, is needed for that.
 - **The counter wears out early on purpose**, after 12 changes. Making the chamber is the first. A TPM lasts for thousands.
+- **The phone is only pretended.** It is a second file in the same folder, it starts as a copy each time, and it is deleted when you stop. Nothing is sent anywhere.
+- The menus are plain text and need only the keyboard. They have not been tried with a screen reader yet.
 - The recovery key stays visible in the terminal's history.
 - Common or leaked passphrases are not detected.
 - There is no graphical interface, and no GoreeCloud platform integration.
