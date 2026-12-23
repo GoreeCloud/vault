@@ -1,0 +1,33 @@
+[package]
+name = "goreecloud-vault-exchange"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-only"
+publish = false
+description = "Proposal: sealed Vault copies carried by Open Sync. Made-up data only."
+
+[workspace]
+
+[features]
+# Needs the disposable database of `test-postgres.sh`.
+postgres = ["dep:open-sync-postgres"]
+
+# Apache-2.0, first-party, pinned to one reviewed revision. See IMPORTS.md.
+[dependencies]
+goreecloud-vault-catalog = { path = "../../core/catalog" }
+goreecloud-vault-chamber = { path = "../../core/chamber" }
+open-sync-core = { git = "https://github.com/GoreeCloud/open-sync", rev = "3aefadb189cb71117659c76fb629060592902991" }
+open-sync-postgres = { git = "https://github.com/GoreeCloud/open-sync", rev = "3aefadb189cb71117659c76fb629060592902991", optional = true }
+
+[profile.dev]
+opt-level = 1
+# Checking a passphrase is slow on purpose. Unoptimized, tests would take minutes.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.chacha20]
+opt-level = 3
+[profile.dev.package.poly1305]
+opt-level = 3

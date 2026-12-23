@@ -288,6 +288,56 @@ fn an_open_question_holds_copies_back_whatever_happens() {
     assert_eq!(texts(&laptop), ["bank", "more", "phone"]);
 }
 
+/// Copies from many devices arrive together. They cost one save, each has its
+/// own answer, and one open question still holds this device's copy back.
+#[test]
+fn many_copies_are_taken_in_with_one_save() {
+    let (at_laptop, at_phone, at_tablet) = (Scratch::new(), Scratch::new(), Scratch::new());
+    let (mut laptop, _) = laptop(&at_laptop);
+    let start = copy(&laptop);
+    let mut phone = ready(join(&at_phone, &start, FIRST));
+    let mut tablet = ready(join(&at_tablet, &start, FIRST));
+    add(&mut phone, "phone");
+    add(&mut tablet, "tablet");
+    let mut damaged = copy(&phone);
+    *damaged.last_mut().unwrap() ^= 1;
+    let copies = [copy(&phone), damaged, copy(&tablet), start];
+    let before = at_laptop.anchor.changes.get();
+
+    at_laptop.anchor.fault.set(Fault::Later);
+    let later = Err(LiveError::Store(StoreError::TryLater));
+    assert_eq!(laptop.receive_all(&copies), later);
+    assert_eq!(texts(&laptop), ["bank"], "nothing half");
+    at_laptop.anchor.fault.set(Fault::None);
+    let combined = Ok(Received::Combined);
+    let answers = [combined, Err(Refusal::Unreadable), combined, combined];
+    assert_eq!(laptop.receive_all(&copies), Ok(answers.to_vec()));
+    assert_eq!(texts(&laptop), ["bank", "phone", "tablet"]);
+    assert_eq!(at_laptop.anchor.changes.get(), before + 1);
+    assert_eq!(laptop.receive_all(&copies), Ok(answers.to_vec()));
+    assert_eq!(laptop.receive_all(&[]), Ok(Vec::new()));
+    assert_eq!(at_laptop.anchor.changes.get(), before + 1, "no news");
+
+    let key = proposed(&phone, SECOND, false).unwrap();
+    phone.change_key(key).unwrap();
+    add(&mut tablet, "more");
+    let answers = laptop.receive_all(&[copy(&phone), copy(&tablet)]);
+    let expected = [Ok(Received::AskForNewPassphrase), combined];
+    assert_eq!(answers, Ok(expected.to_vec()));
+    assert_eq!(laptop.copy(), Ok(None));
+    assert_eq!(texts(&laptop), ["bank", "more", "phone", "tablet"]);
+
+    // The question could not be saved. The next copies save it with them.
+    laptop.nobody_changed_it().unwrap();
+    at_laptop.anchor.fault.set(Fault::Later);
+    assert_eq!(laptop.receive_all(&[copy(&phone)]), later);
+    at_laptop.anchor.fault.set(Fault::None);
+    add(&mut tablet, "last");
+    let answers = laptop.receive_all(&[copy(&tablet)]);
+    assert_eq!(answers, Ok(vec![combined]));
+    assert_eq!(laptop.copy(), Ok(None));
+}
+
 /// The passphrase was changed on two devices at once. Until a third one ends
 /// both, nothing leaves, not even after a restart: a lost device may have one.
 #[test]
