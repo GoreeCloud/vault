@@ -176,6 +176,28 @@ impl<A: Anchor> LiveChamber<A> {
         Ok(received)
     }
 
+    /// Take in many copies with a single save, so that a counter that wears out
+    /// is not worn by the number of devices. Each copy has its own answer, and a
+    /// refused one changes nothing.
+    pub fn receive_all(
+        &mut self,
+        copies: &[Vec<u8>],
+    ) -> Result<Vec<Result<Received, Refusal>>, LiveError> {
+        let mut next = self.present();
+        let mut answers = Vec::with_capacity(copies.len());
+        for copy in copies {
+            answers.push(match next.receive(copy, self.chamber) {
+                Ok((state, received)) => {
+                    next = state;
+                    Ok(received)
+                }
+                Err(refusal) => Err(refusal),
+            });
+        }
+        self.commit(next)?;
+        Ok(answers)
+    }
+
     /// The person says that nobody changed the passphrase.
     pub fn nobody_changed_it(&mut self) -> Result<(), LiveError> {
         self.commit(self.saved.nobody_changed_it())

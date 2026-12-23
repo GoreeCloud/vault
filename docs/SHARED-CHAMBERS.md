@@ -40,7 +40,7 @@ Offline, such a phone cannot know that it was put back. A device with a TPM can,
 
 ## The server
 
-Each device stores one sealed copy under its own name, and only ever replaces that one. The server then never has to settle a conflict. This fits Open Sync, which keeps records it cannot read and leaves conflicts to the app.
+Each device stores its own sealed copy under its own name, in two places in turn, so that an upload that breaks off never costs the earlier one. The server then never has to settle a conflict. [The proposal for Open Sync](OPEN-SYNC-EXCHANGE.md) is built and tested, and shows what Open Sync must offer first.
 
 The server can see how many devices there are, and when and how much each one stores. It can also hold back new copies. No design can detect that from the copies alone, so an app should show when each other device last saved.
 
@@ -120,7 +120,7 @@ A save that existed only on the device that was put back is gone. Nothing can br
 - **One narrow case can still drop a change.** The thief rewrites a save that one device had only sent to the server. A second device accepts that, reports the loss, and a person replaces or removes the forged value there. When the first device then moves, its own value looks like one that was replaced on purpose.
 - **Junk counts.** A thief can fill a chamber up to its limit through a device that has not moved. It must be removed there first.
 - **A server that works with the thief** can hide the new key from a device. That device then keeps sending under the old key. So the owner must open every device after a loss, and an app should show which ones still have the old key.
-- The thief can also upload junk that makes devices ask about a passphrase change that never happened. The account must be blocked at the server as well.
+- The thief can also upload junk that makes devices ask about a passphrase change that never happened. Answering "nobody changed it" removes that junk from the server, but the device must be removed there as well, or it does the same again.
 - **Adding a device** needs a way to confirm that it is the right one.
 - The list of saves costs about 0.6 MB a year for five devices with 20 saves a day each. Shortening it safely is open.
 - Every copy is the whole chamber. That is simple, but large chambers would send a lot for a small change.
@@ -133,4 +133,4 @@ A save that existed only on the device that was put back is gone. Nothing can br
 | Exchange of sealed copies | A person can see when each other device last saved, and which ones still have an old key |
 | Choosing between two values | A person can see both and pick one without a keyboard shortcut or a mouse. The [trial program](../qualification/trial/README.md) shows how, with a pretend phone. It is still to be tried with a screen reader and built into an app |
 | Reporting a loss | A person is offered a backup in the same step, sees which passwords to change, and is reminded to open every other device. The trial program shows all but the last part |
-| Open Sync | The exchange is tested through its real interface, with the server restarted and rolled back |
+| Open Sync | It forgets replaced versions, may keep sealed copies, and can be reached over a network. The exchange itself is [tested](OPEN-SYNC-EXCHANGE.md#what-the-tests-show) |
