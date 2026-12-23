@@ -1,5 +1,11 @@
 # Vault copies through Open Sync
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 A proposal with made-up data, not a feature. The design, its evidence and its limits are in [docs/OPEN-SYNC-EXCHANGE.md](../../docs/OPEN-SYNC-EXCHANGE.md).
 
 ```sh

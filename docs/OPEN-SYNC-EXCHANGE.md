@@ -1,5 +1,11 @@
 # Vault copies through Open Sync
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Status: proposal, December 22, 2026. Built and tested as [a separate crate](../qualification/open-sync) with made-up data, against Open Sync at `30a4f3b`. No app uses it, and Open Sync has no network connection yet. The rules for combining copies are in [one chamber on several devices](SHARED-CHAMBERS.md).
 
 ## How it works

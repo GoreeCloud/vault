@@ -1,5 +1,11 @@
 # Storage and continuity qualification
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Status: synthetic transaction and relative-history qualification only. No admitted persistence implementation or cryptographic provider.
 
 ## Local evidence

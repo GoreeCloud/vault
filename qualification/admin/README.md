@@ -2,10 +2,10 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
+| Internal revision | rev.5 |
 | External edition | 1.0.0 |
 | Prepared | 2026-12-14 |
-| Last edited | 2026-12-14 CST (date precision) |
+| Last edited | 2026-12-23T07:12:53-06:00 |
 | Status | Development qualification only |
 
 ## Scope

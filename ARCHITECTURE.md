@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.18 |
-| Last edited | 2026-12-22T08:32:59+00:00 |
+| Internal revision | rev.19 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
 | External edition | Not assigned |
 
-The imported MFA engine and original in-memory metadata catalog are implemented development components; a separate local-generation qualification component exercises four generator families. Product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
+The imported MFA engine, the original in-memory metadata catalog and the [sealed chamber store](#sealed-chamber-store) are implemented development components; a separate local-generation qualification component exercises four generator families. The rest of the product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. The first exists as a tested component for made-up data, the second as [a proposal](docs/OPEN-SYNC-EXCHANGE.md). No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
 
 All six ecosystem integration contracts require independent validation: UI, Mesh, Identity, Open Sync, Wardveil and GoreeShield. Account authentication is not vault decryption authorization. The upstream MFA engine is not exposed directly to UI, telemetry or external APIs.
 

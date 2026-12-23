@@ -56,6 +56,10 @@ jobs:
         run: cargo +1.99.1 test --manifest-path qualification/keyring-counter/Cargo.toml --locked -j 2
       - name: Lint Keyring counter
         run: cargo +1.99.1 clippy --manifest-path qualification/keyring-counter/Cargo.toml --locked --offline --all-targets -- -D warnings
+      - name: Check the documents
+        run: |
+          python3 -I -B -m unittest discover -s qualification/docs -p test_check_docs.py
+          python3 -I -B qualification/docs/check_docs.py
       - name: Test local generator qualification
         run: python3 -I -B -m unittest discover -s qualification/generation -p test_local_generator.py
       - name: Test synthetic storage transaction recovery

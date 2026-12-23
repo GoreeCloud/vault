@@ -1,5 +1,11 @@
 # One chamber on several devices
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Status: labelled saves were accepted by the owner on December 22, 2026. Shutting out a lost device is proposed. Both are built into `core/chamber` and tested with real encryption and made-up data. [The format](CHAMBER-FORMAT.md#body) is version 4. Nothing sends copies between devices yet.
 
 ## The problem

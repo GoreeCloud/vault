@@ -1,5 +1,11 @@
 # Import register
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 ## TOTP-rs
 
 Source: https://github.com/constantoine/totp-rs

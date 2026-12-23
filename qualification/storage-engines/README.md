@@ -1,5 +1,11 @@
 # Encrypted storage candidates — synthetic comparison
 
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-23T07:12:45-06:00 |
+| External edition | Not assigned |
+
 Development qualification only. Not a credential store, and not a dependency of the Vault catalog. Never put real credentials in it. The decision and its evidence are in [storage qualification](../../docs/STORAGE-QUALIFICATION.md#encrypted-storage-comparison--december-22-2026).
 
 | Candidate | What is encrypted |
