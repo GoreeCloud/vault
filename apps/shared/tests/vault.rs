@@ -1202,6 +1202,12 @@ fn the_passphrase_comes_first_after_a_restart_and_every_three_days() {
     desk.boot.1.store(5, Ordering::Relaxed);
     desk.start();
     refused(&mut desk);
+    // Even if the phone did not count that start.
+    desk.boot.0 -= 1;
+    desk.start();
+    refused(&mut desk);
+    desk.boot.0 += 1;
+    desk.start();
     // Even when it has run for as long again.
     desk.boot.1.store(DAYS + 200, Ordering::Relaxed);
     refused(&mut desk);
