@@ -57,15 +57,19 @@ impl Users {
         found
     }
 
+    /// Whether this is a user that can be removed. Ask before anything is done.
+    pub fn can_go(&self, user: &str) -> Done<()> {
+        match user {
+            ME => Err("That is your own vault. It cannot be removed here.".into()),
+            _ if self.list().iter().any(|name| name == user) => Ok(()),
+            _ => Err(format!("There is no user called {user}.")),
+        }
+    }
+
     /// Take a user off the list. The vault is moved aside and never deleted.
     pub fn remove(&self, user: &str, now: u64) -> Done<PathBuf> {
-        if user == ME {
-            return Err("That is your own vault. It cannot be removed here.".into());
-        }
+        self.can_go(user)?;
         let from = self.folder(user)?;
-        if from.symlink_metadata().is_err() {
-            return Err(format!("There is no user called {user}."));
-        }
         // With a name that no user can have.
         let aside = self.others().join("Removed");
         let to = aside.join(format!("{user}-{now}"));

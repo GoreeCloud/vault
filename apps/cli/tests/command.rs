@@ -530,6 +530,7 @@ fn users_have_vaults_of_their_own() {
             .bad()
             .contains("your own")
     );
+    desk.say("list", "").good();
     assert!(
         desk.say("user remove bert --yes", "")
             .bad()

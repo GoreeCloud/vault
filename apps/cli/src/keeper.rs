@@ -471,17 +471,11 @@ impl Keeper {
         match &wish {
             Wish::See { item, field } => drop(store.get(item, field.as_deref())?),
             Wish::Set { item, .. } | Wish::Remove { item } => drop(store.look(item)?),
-            Wish::AddUser { name } | Wish::RemoveUser { name } => {
-                let there = self.users.list().contains(name);
+            Wish::RemoveUser { name } => self.users.can_go(name)?,
+            Wish::AddUser { name } => {
                 self.users.folder(name)?;
-                match (&wish, there) {
-                    (Wish::AddUser { .. }, true) => {
-                        return Err(format!("There is a user called {name}."));
-                    }
-                    (Wish::RemoveUser { .. }, false) => {
-                        return Err(format!("There is no user called {name}."));
-                    }
-                    _ => {}
+                if self.users.list().contains(name) {
+                    return Err(format!("There is a user called {name}."));
                 }
             }
         }
@@ -603,6 +597,7 @@ impl Keeper {
                 false => return Err(format!("{name} was not set up.")),
             },
             Wish::RemoveUser { name } => {
+                self.users.can_go(&name)?;
                 self.lock(&Who::Person(None), Some(&name));
                 self.users.remove(&name, now)?;
                 done(format!("{name} is no longer a user. The vault was kept."))

@@ -589,9 +589,7 @@ fn user(words: &Words, users: &Users) -> Done<()> {
         ["add", name] => setup(users, name, person),
         ["remove", name] => {
             let name = (*name).to_owned();
-            if !users.list().contains(&name) {
-                return Err(format!("There is no user called {name}."));
-            }
+            users.can_go(&name)?;
             person.agrees(&format!(
                 "Remove the user {name}? The vault is moved aside, and not deleted."
             ))?;
