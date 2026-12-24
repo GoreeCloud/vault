@@ -1,0 +1,17 @@
+[package]
+name = "goreecloud-vault-passkeys"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-only"
+publish = false
+description = "What a passkey holds, and answering a website with it. Synthetic data only."
+
+[dependencies]
+base64ct = { version = "=1.8.3", default-features = false, features = ["alloc"] }
+getrandom = "=0.4.4"
+p256 = { version = "=0.14.0", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+sha2 = { version = "=0.11.3", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }

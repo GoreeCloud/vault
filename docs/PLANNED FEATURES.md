@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-24T12:14:37-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-24T12:36:00-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
@@ -15,7 +15,7 @@ The owner decided on December 24, 2026 that Vault has four apps. They share code
 | App | For | State |
 | --- | --- | --- |
 | Vault | Everything a person keeps | Previews [for Android](../apps/android/README.md) and [for Linux](../apps/linux/README.md) |
-| Vault Passkey | Quickly saving a passkey, and signing in with one | No code yet. Its [icon](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault-passkey) is approved, and its screens for Android are drawn. [How it reaches the passkeys](PASSKEY-APP.md) is a proposal |
+| Vault Passkey | Quickly saving a passkey, and signing in with one | The app is not started. [The library](PASSKEYS.md) that it needs exists. Its [icon](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault-passkey) is approved, and its screens for Android are drawn. [How it reaches the passkeys](PASSKEY-APP.md) is a proposal |
 | Vault Auth | One-time codes, protected apart from the passwords that they belong to | Not started. Only the engine for the codes exists |
 | Vault Admin | [Administration](#administration), without seeing a secret | A model with made-up services |
 
@@ -35,7 +35,7 @@ Vault Passkey is accepted when all of this is tested, on Android and on Linux:
 | A first app, for Android and Linux. Previews exist [for Android](../apps/android/README.md) and [for Linux](../apps/linux/README.md), for made-up data | A counter for real use, protected keys, authorization, the shared parts of GoreeCloud UI | A person can create, unlock, back up and restore a chamber by keyboard and with a screen reader |
 | Opening with a fingerprint on Android, off until somebody turns it on | Protected keys | The passphrase is asked for after a restart and at least every three days, and a newly added fingerprint opens nothing |
 | Filling in passwords in a browser, Firefox first | The app | A wrong or look-alike address is refused, and nothing is filled in or saved without consent |
-| Passkeys through the system's own interfaces | A reviewed passkey library | The site's address is checked, a person approves each use, and it works with other products |
+| Passkeys through the system's own interfaces | [The passkey library](PASSKEYS.md), protected keys | The site's address is checked, a person approves each use, and it works with other products |
 | One-time codes: TOTP, then HOTP | Password records | Known examples match, codes work offline, and a code is protected apart from the password it belongs to |
 | Notes, payment and identity records, SSH and API keys | Password records | Each kind has its own rules and tests |
 | Moving in from and out to other products | Password records | Nothing is lost silently: fields that do not fit are listed |

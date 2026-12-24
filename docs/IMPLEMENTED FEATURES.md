@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.30 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.31 |
+| Last edited | 2026-12-24T12:36:00-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -16,6 +16,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | What a password entry holds, and making passwords | [`core/passwords`](PASSWORD-ENTRY.md) | Tested component, made-up data |
 | A first app for Linux | [`apps/linux`](../apps/linux/README.md) | Preview. Makes every password itself and accepts no real one |
 | What a note, an SSH key, a token and a record of your own hold | [`core/records`](RECORDS.md) | Tested component, made-up data |
+| Making a passkey, and signing in with it | [`core/passkeys`](PASSKEYS.md) | Tested component, made-up data. No app uses it yet |
 | A command line, secrets for programs, and a server for AI assistants | [`apps/cli`](../apps/cli/README.md) | Preview for Linux, made-up data |
 | A first app for Android | [`apps/android`](../apps/android/README.md) | Preview, as for Linux. Can also store a backup elsewhere and bring it back |
 | Adding a device | [`core/chamber`](ADDING-DEVICES.md) | Tested proposal |

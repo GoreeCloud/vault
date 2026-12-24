@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.22 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.23 |
+| Last edited | 2026-12-24T12:36:00-06:00 |
 | External edition | Not assigned |
 
 The imported MFA engine, the original in-memory metadata catalog and the [sealed chamber store](#sealed-chamber-store) are implemented development components; a separate local-generation qualification component exercises four generator families. The rest of the product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. The first exists as a tested component for made-up data, the second as [a proposal](docs/OPEN-SYNC-EXCHANGE.md). No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -87,3 +87,5 @@ An open chamber lives only in the shared part. Locking drops it together with th
 A program that needs secrets takes the place of the command that asked for them, and keeps its end of the connection. The keeper sees when that ends, and then removes the program's files and keys, however it ended.
 
 [`core/passwords`](docs/PASSWORD-ENTRY.md) defines what the bytes of a password item mean, and [`core/records`](docs/RECORDS.md) those of notes, SSH keys, tokens and records of your own. The chamber still does not look into them.
+
+[`core/passkeys`](docs/PASSKEYS.md) defines the bytes of a passkey, makes one, and signs in with it. It has no way to the chamber, the network, the clock or a person, and no app uses it yet. Whoever calls it says which page is open and whether the person was checked.
