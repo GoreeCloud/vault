@@ -564,7 +564,7 @@ fn remove(words: &Words) -> Done<()> {
     }
     person.agrees(&format!(
         "Remove the {} {}? It is gone for good, and its name is not given again.",
-        found.kind.word(),
+        found.kind.called(),
         found.title
     ))?;
     order(&Request::Remove { user, item })
