@@ -7,13 +7,13 @@ made up: `python3 -B test_websites.py <the example made_up_phone>`
 """
 
 import base64
-import hashlib
 import json
 import subprocess
 import sys
 import unittest
 
-from fido2.server import Fido2Server
+from cryptography.exceptions import InvalidSignature
+from fido2.server import Fido2Server, reject_cross_origin
 from fido2.webauthn import (
     AttestedCredentialData,
     PublicKeyCredentialRpEntity,
@@ -42,6 +42,11 @@ def text(data):
 
 def data(value):
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def yubico():
+    site = PublicKeyCredentialRpEntity(name="Example", id=SITE)
+    return Fido2Server(site, verify_top_origin=reject_cross_origin)
 
 
 class Phone:
@@ -188,7 +193,7 @@ class Websites(unittest.TestCase):
         self.assertEqual(answer, {"refused": "NotAllowedError"})
 
     def test_yubico_accepts_a_passkey_and_signing_in_with_it(self):
-        server = Fido2Server(PublicKeyCredentialRpEntity(name="Example", id=SITE))
+        server = yubico()
         must = UserVerificationRequirement.REQUIRED
         user = PublicKeyCredentialUserEntity(id=b"cleo", name="cleo")
         options, state = server.register_begin(user, user_verification=must)
@@ -208,19 +213,20 @@ class Websites(unittest.TestCase):
         answer = json.loads(self.phone.ask(False, options)["answer"])
         found = server.authenticate_complete(state, [account], answer)
         self.assertEqual(found.credential_id, account.credential_id)
-        # Another account's key does not fit.
-        stranger, _ = self.duo_registers("dora")
+        # The key of another account does not fit.
+        user = PublicKeyCredentialUserEntity(id=b"dora", name="dora")
+        options, other = server.register_begin(user, user_verification=must)
+        options = dict(options)["publicKey"]
+        dora = json.loads(self.phone.ask(True, options)["answer"])
+        dora = server.register_complete(other, dora).credential_data
         wrong = AttestedCredentialData.create(
-            account.aaguid,
-            account.credential_id,
-            {**account.public_key, -2: hashlib.sha256(b"x").digest()},
+            account.aaguid, account.credential_id, dora.public_key
         )
-        with self.assertRaises(ValueError):
+        with self.assertRaises(InvalidSignature):
             server.authenticate_complete(state, [wrong], answer)
-        self.assertNotEqual(stranger.credential_id, account.credential_id)
 
     def test_a_person_has_to_be_checked_where_that_is_required(self):
-        server = Fido2Server(PublicKeyCredentialRpEntity(name="Example", id=SITE))
+        server = yubico()
         user = PublicKeyCredentialUserEntity(id=b"emil", name="emil")
         must = UserVerificationRequirement.REQUIRED
         options, _ = server.register_begin(user, user_verification=must)

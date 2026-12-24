@@ -34,7 +34,7 @@ fn main() -> io::Result<()> {
                 let (passkey, answer) = make(&asked, &vault, truth, page, 0)?;
                 // As it would come back from the vault.
                 let stored = Passkey::from_bytes(&passkey.to_bytes());
-                vault.push(stored.ok().expect("what was just written"));
+                vault.push(stored.expect("what was just written"));
                 Ok(answer)
             })
         } else {
