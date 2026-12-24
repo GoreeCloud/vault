@@ -393,6 +393,13 @@ impl Store {
             );
         }
         let full = self.full(name);
+        // Until now this title found that item, and a project may count on it.
+        let new = self.live.contents().named(&full) == Named::Unknown;
+        if new && self.everything().iter().any(|item| item.title == name) {
+            return Err(format!(
+                "Another item has the title {name}. Choose a new name, or give that item the name first with: gc-vault name"
+            ));
+        }
         let read = Read {
             kind,
             title: title.into(),

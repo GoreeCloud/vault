@@ -3,10 +3,29 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.4 |
-| Last edited | 2026-12-24T06:50:44-06:00 |
+| Last edited | 2026-12-24T06:51:56-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
+
+## The apps
+
+The owner decided on December 24, 2026 that Vault has four apps. They open the same vaults through the same code, and each is useful without the others.
+
+| App | For | State |
+| --- | --- | --- |
+| Vault | Everything a person keeps | Previews [for Android](../apps/android/README.md) and [for Linux](../apps/linux/README.md) |
+| Vault Passkey | Quickly saving a passkey, and signing in with one | Not started. It waits for the passkey library |
+| Vault Auth | One-time codes, protected apart from the passwords that they belong to | Not started. Only the engine for the codes exists |
+| Vault Admin | [Administration](#administration), without seeing a secret | A model with made-up services |
+
+Vault Passkey is accepted when all of this is tested, on Android and on Linux:
+
+- A person saves a passkey, or signs in with one, in one step after proving who they are.
+- The site's address is checked, and every use needs a person.
+- When a passkey is saved or used, the answer reaches the browser or app that asked, and it works. GoreeCloud Identity's set-up page is one of the tests.
+- It shows passkeys only. A person can find, rename and remove them there, and sees the same ones in Vault.
+- It says so if the vault is locked, a site has no passkey, or one exists already.
 
 ## Essential
 

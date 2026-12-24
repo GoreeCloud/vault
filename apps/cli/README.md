@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.1 |
-| Last edited | 2026-12-24T06:50:44-06:00 |
+| Last edited | 2026-12-24T06:51:56-06:00 |
 | External edition | Not assigned |
 
 A preview of `gc-vault`. **Made-up data only.** Its counter is an ordinary file, like that of [the Linux app](../linux/README.md), and it opens the same vault. Unlike the apps, it lets you type a password or token of your own. Type only made-up ones until Vault has a counter for real use.
@@ -94,7 +94,7 @@ You answer with `gc-vault requests`. You see what it wants and why it says it do
 gc-vault action add deploy --about "Puts the shop online" --set TOKEN=payment -- ./deploy.sh
 ```
 
-You decide the program and its words. The assistant can only start it. It gets what the program prints, with the secrets hidden, also in Base64 and other usual forms. If a program changes a secret in its own way before it prints it, Vault cannot know. Allow only programs that you trust.
+You decide the program and its words. The assistant can only start it. It gets what the program prints, with the secrets hidden, also in Base64 and other usual forms. If a program changes a secret in its own way before it prints it, Vault cannot know. Allow only programs that you trust, and that the assistant cannot change: if it can edit `deploy.sh`, it decides what happens with the token.
 
 **Do not let an assistant type in a terminal in which your vault is open.** There it could do what you can do without the passphrase, such as handing a secret to a program that prints it. In a terminal of its own it gets nothing.
 

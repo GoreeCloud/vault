@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.2 |
-| Last edited | 2026-12-24T06:50:44-06:00 |
+| Last edited | 2026-12-24T06:51:56-06:00 |
 | External edition | Not assigned |
 
 A chamber stores bytes for each item and does not look into them. Other kinds of items have [a format of their own](RECORDS.md). This is what the bytes of an item of the kind `Password` mean, the same for every app. The code is in [`core/passwords`](../core/passwords/src/entry.rs). Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.

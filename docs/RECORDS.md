@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.1 |
-| Last edited | 2026-12-24T06:50:44-06:00 |
+| Last edited | 2026-12-24T06:51:56-06:00 |
 | External edition | Not assigned |
 
 A chamber stores bytes for each item and does not look into them. This is what the bytes mean for a secure note, an SSH key, a token and a record of your own. [Passwords have a format of their own](PASSWORD-ENTRY.md). The code is in [`core/records`](../core/records/src/lib.rs). Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.

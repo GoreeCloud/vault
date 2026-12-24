@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.4 |
-| Last edited | 2026-12-24T06:50:44-06:00 |
+| Last edited | 2026-12-24T06:51:56-06:00 |
 | External edition | Not assigned |
 
 Scope: this repository, unless a narrower tracked instruction applies. GoreeCloud owns the original code; imported components retain their upstream licenses and provenance. Follow CONTRIBUTING.md, SECURITY.md, ARCHITECTURE.md, IMPORTS.md and the six project documents under docs/: changelogs, implemented and planned features, roadmap, competitive objectives and integrations.

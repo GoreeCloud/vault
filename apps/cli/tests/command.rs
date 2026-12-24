@@ -1066,13 +1066,15 @@ fn the_app_opens_the_same_vault() {
         app.view().password.as_ref().map(|text| &***text),
         Some(&*password)
     );
-    app.handle(Ask::Edit(false));
-    app.handle(Ask::Save([
-        "Made in the app".into(),
-        String::new(),
-        String::new(),
-        String::new(),
-    ]));
+    for title in ["Made in the app", "lamp"] {
+        app.handle(Ask::Edit(false));
+        app.handle(Ask::Save([
+            title.into(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ]));
+    }
     drop(app);
     desk.say("unlock --stdin", PHRASE).good();
     assert!(
@@ -1083,4 +1085,13 @@ fn the_app_opens_the_same_vault() {
     desk.words(&["name", "Made in the app", "from-app"], "")
         .good();
     assert_eq!(desk.get("from-app").len(), 20);
+    // A title finds it too. Nothing new may take its place.
+    let lamp = desk.get("lamp");
+    let mut helper = Assistant::start(&desk);
+    let new = json!({"kind": "token", "name": "lamp"});
+    let refused = helper.tool("vault_make", new).unwrap_err();
+    assert!(refused.contains("has the title lamp"), "{refused}");
+    desk.say("add token lamp", "").bad();
+    desk.say("name lamp lamp", "").good();
+    assert_eq!(desk.get("lamp"), lamp);
 }
