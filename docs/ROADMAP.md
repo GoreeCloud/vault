@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-24T12:36:00-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-24T13:40:00-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.
@@ -21,7 +21,7 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 
 1. Trying the previews by hand, on a real phone and a real desktop, and with a screen reader.
 2. Where an app finds the counter service, and which user that runs as. This has to come from the set-up of the computer.
-3. Protected keys and authorization, before any real credential.
+3. Protected keys and authorization, before any real credential. The first protected key is a draft: [opening with a fingerprint](FINGERPRINT.md) on Android.
 4. A counter for phones and other devices without a TPM.
 5. A chamber of its own for [passkeys](PASSKEYS.md), and then [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using them quickly. [The proposal](PASSKEY-APP.md) says how it reaches the passkeys in Vault.
 6. Real blocking of screenshots, on each desktop that starts to offer it to apps.

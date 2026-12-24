@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.23 |
-| Last edited | 2026-12-24T12:36:00-06:00 |
+| Internal revision | rev.24 |
+| Last edited | 2026-12-24T13:40:00-06:00 |
 | External edition | Not assigned |
 
 The imported MFA engine, the original in-memory metadata catalog and the [sealed chamber store](#sealed-chamber-store) are implemented development components; a separate local-generation qualification component exercises four generator families. The rest of the product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. The first exists as a tested component for made-up data, the second as [a proposal](docs/OPEN-SYNC-EXCHANGE.md). No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -78,7 +78,7 @@ Since format version 3, items have random names instead of numbers, so that two 
 
 `apps/shared` decides everything: a window sends it what a person did and shows the one view that comes back, so each screen can be tested without a window. [`apps/linux`](apps/linux/README.md) draws that view with Slint. [`apps/android`](apps/android/README.md) draws it with Jetpack Compose, and a small bridge carries the messages and views between Kotlin and Rust as JSON. Both run the shared part on a thread of its own, because checking a passphrase takes about a second.
 
-An open chamber lives only in the shared part. Locking drops it together with the whole view, so nothing has to be remembered one by one. It never makes a decision from a time, except when to lock: if the clock went backwards, it locks.
+An open chamber lives only in the shared part. Locking drops it together with the whole view, so nothing has to be remembered one by one. It never makes a decision from a time, except when to lock: if the clock went backwards, it locks. On a phone it also decides whether [a fingerprint is enough](docs/FINGERPRINT.md). For that it counts the time since the phone was started, not the clock.
 
 ### Command line and assistants
 
