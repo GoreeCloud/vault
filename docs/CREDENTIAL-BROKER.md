@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.2 |
-| Last edited | 2026-12-24T06:51:56-06:00 |
+| Last edited | 2026-12-24T06:52:54-06:00 |
 | External edition | Not assigned |
 
 Status: requirements approved; offline reference parser and policy-review model implemented. [A preview of a command line](../apps/cli/README.md) resolves references for one user on one computer: `gc-vault run` is a first Vault Inject, its SSH keys a first Vault Agent, and its actions a first Vault Broker, all for made-up data. No workload identity, leases or services.

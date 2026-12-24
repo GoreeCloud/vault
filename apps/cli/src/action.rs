@@ -368,8 +368,11 @@ pub fn perform(action: &Action, ready: &Ready) -> Done<(String, Option<i32>)> {
         let _ = kill_process_group(group, Signal::KILL);
     }
     let _ = child.wait();
-    for reader in readers {
-        let _ = reader.join();
+    // Something that left the group can still hold the other end. Nobody waits
+    // for it, and what it prints from now on is lost.
+    let end = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < end && !readers.iter().all(|reader| reader.is_finished()) {
+        std::thread::sleep(Duration::from_millis(10));
     }
     let out = std::mem::take(&mut *out.lock().map_err(|_| "Vault stopped.")?);
     let mut text = hide(&String::from_utf8_lossy(&out), &ready.secrets);
@@ -443,6 +446,39 @@ mod tests {
             why,
             "There is nothing called one.\nThere is nothing called three."
         );
+    }
+
+    #[test]
+    fn an_action_leaves_nothing_behind_and_waits_for_nobody() {
+        let ready = prepare(&std::env::temp_dir(), &Plan::default(), |_| {
+            Ok(secret("made-up"))
+        });
+        let ready = ready.ok().unwrap();
+        let run = |text: &str| {
+            let action = Action {
+                about: String::new(),
+                program: ["sh", "-c", text].map(str::to_owned).into(),
+                folder: std::env::temp_dir(),
+                plan: Plan::default(),
+            };
+            let start = Instant::now();
+            let (said, code) = perform(&action, &ready).unwrap();
+            assert_eq!(code, Some(0));
+            assert!(start.elapsed() < Duration::from_secs(20), "it waited");
+            said.trim().parse::<u32>().unwrap()
+        };
+        let gone = |process: u32| {
+            let state = std::fs::read_to_string(format!("/proc/{process}/stat"));
+            state.is_err() || state.is_ok_and(|text| text.contains(") Z "))
+        };
+        let left = run("sleep 60 & echo $!");
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(gone(left), "it went on by itself");
+        // This one gets out of the group. It cannot make anybody wait.
+        let out = run("setsid sleep 60 & sleep 1; echo $!");
+        assert!(!gone(out));
+        let out = Pid::from_raw(out.cast_signed()).unwrap();
+        rustix::process::kill_process(out, Signal::KILL).unwrap();
     }
 
     #[test]
