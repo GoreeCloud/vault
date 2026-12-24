@@ -889,6 +889,55 @@ fn an_assistant_uses_only_what_was_allowed() {
         .unwrap_err();
 }
 
+/// The version of the protocol in which every message stands for itself.
+#[test]
+fn an_assistant_of_today_needs_no_greeting() {
+    let desk = Desk::ready();
+    let mut helper = Assistant::start(&desk);
+    let meta = |version: &str| {
+        json!({
+            "io.modelcontextprotocol/protocolVersion": version,
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {"name": "Today", "version": "1"},
+        })
+    };
+    let now = "2026-07-28";
+    let found = helper.ask("server/discover", json!({"_meta": meta(now)}));
+    let found = &found["result"];
+    assert_eq!(found["supportedVersions"], json!([now]));
+    for said in [
+        found,
+        &helper.ask("tools/list", json!({"_meta": meta(now)}))["result"],
+    ] {
+        assert_eq!(said["resultType"], "complete");
+        assert_eq!(said["cacheScope"], "public");
+        assert!(said["ttlMs"].as_u64().is_some());
+        let server = &said["_meta"]["io.modelcontextprotocol/serverInfo"];
+        assert_eq!(server["name"], "goreecloud-vault");
+    }
+    let words = json!({"name": "vault_list", "arguments": {}, "_meta": meta(now)});
+    let said = helper.ask("tools/call", words);
+    assert_eq!(said["result"]["isError"], false);
+    assert_eq!(said["result"]["resultType"], "complete");
+    let later = helper.ask("tools/list", json!({"_meta": meta("2030-01-01")}));
+    assert_eq!(later["error"]["code"], -32022);
+    assert_eq!(later["error"]["data"]["supported"], json!([now]));
+    let mut half = meta(now);
+    half.as_object_mut()
+        .unwrap()
+        .remove("io.modelcontextprotocol/clientCapabilities");
+    assert_eq!(
+        helper.ask("tools/list", json!({"_meta": half}))["error"]["code"],
+        -32602
+    );
+    assert_eq!(
+        helper.ask("server/discover", json!({}))["error"]["code"],
+        -32602
+    );
+    let unknown = helper.ask("tools/call", json!({"name": "vault_open", "arguments": {}}));
+    assert_eq!(unknown["error"]["code"], -32602);
+}
+
 /// What the server for assistants does not offer, the keeper refuses as well.
 #[test]
 fn an_assistant_cannot_say_that_it_is_a_person() {

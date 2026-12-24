@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-24T06:32:26-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
@@ -31,13 +31,17 @@ None of this can be used yet. What exists is in [implemented features](IMPLEMENT
 
 ## On the command line and for assistants
 
-The owner asked for this on December 23, 2026.
+The owner asked for this on December 23, 2026, and decided a day later that an AI may use a secret, and needs a yes each time to see one. [A preview](../apps/cli/README.md) exists for made-up data. What is missing:
 
 | Capability | Accepted when |
 | --- | --- |
-| A command line for everything in a vault: find, read, add, change and remove entries and secure notes, make passwords and SSH keys, add and remove users | Every command works by script, no secret is ever an argument of a command or lands in the history of the shell, and removing asks first |
-| Using passwords, tokens and keys in a terminal without typing or pasting them | A file in a project names the secrets and holds none of them, so it can be shared. Vault gives the values only to the program that a person starts. A name that does not exist stops the program before it starts |
-| The same through MCP, for AI assistants | Every action has its own permission and is written down without the secret. What an AI may see, and not only use, is decided by the owner first |
+| Use with real secrets | The counter, protected keys and authorization of a real vault are in place |
+| Turning the ENV files of a project into a vault and a `vault.env` | No secret is left in the project, and the person sees what was moved |
+| Secrets for services that start without a person | A service proves which one it is, gets only its own secrets, and they can be taken back |
+| Changing passphrases, backups and passphrases of random words by command | They work as in the apps |
+| Answering an assistant in the app, and on the phone | A person sees the question where they are, and a yes is as well protected as in the terminal |
+| Assistants on another computer, through GoreeCloud Mesh | Mesh carries the questions and answers without being able to read a secret |
+| Notes, tokens and SSH keys in the apps | They can be read, made and changed there |
 
 ## Administration
 

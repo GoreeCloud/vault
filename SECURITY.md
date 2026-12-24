@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.23 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.24 |
+| Last edited | 2026-12-24T06:32:26-06:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -118,5 +118,21 @@ Nothing on Linux lets an app block screenshots on every desktop. The preview cov
 On Android, other apps cannot read the files or the memory of Vault, and the system blocks pictures of its screen, unless the person allows them. That trusts Android itself: whoever controls the phone, a service for accessibility that may read the screen, and the keyboard can see what is shown or typed. Vault has no permission for the network. Android makes no copies of its files, because one that it puts back would be an old file. Clearing the clipboard also works while Vault is not in front, and then takes away whatever is there. See [what Android is told](apps/android/README.md#what-android-is-told).
 
 A backup that somebody brings to a new phone is a file from outside. Vault copies it, opens the copy with the passphrase, and restores it into a new vault only after that. The vault that it is from keeps working on the old phone.
+
+## Command line boundary
+
+`gc-vault` accepts what a person types, so only its documents and messages say that it is for made-up data. What it protects from, and what not:
+
+| Danger | What Vault does |
+| --- | --- |
+| Another user of the computer | The socket and the files of programs are private, and the system says who connects |
+| Another program of the same user, such as an assistant with a terminal of its own | It is not in the terminal in which the vault was opened, so it gets nothing. It cannot read the memory of the keeper. It can lock the vault, and can act as an assistant |
+| A program in the same terminal | It can use secrets as the person can. Only seeing one with `get` needs the passphrase |
+| Somebody who changes your programs or your shell | Nothing helps against that |
+| A project from somebody else | It can name secrets, so the person sees which ones and agrees first. It cannot set variables that decide which programs run, and a secret with odd characters cannot change what a file means |
+| An assistant that was misled | It can list names, make new things and start allowed actions. It cannot choose the program or its words. Seeing, changing and removing need the passphrase of a person, who sees the reason as plain text |
+| An action that prints a secret | Usual forms of it are hidden. A program that changes it in its own way can still give it away |
+
+A secret is never a word of a command and never in an error message or in the history that `gc-vault history` shows. A program that was given a secret has it in its environment, where other programs of the same user can read it as long as it runs. Prefer `--ssh`, which gives away no key.
 
 Restoring a copy ends every vault that the copies are from: the counter moves on to a save that nobody made, so not even the very last file from before opens again. Vault cannot end a vault of which it sees no copy. See [ending the old vault](docs/ENDING-OLD-VAULTS.md).

@@ -63,7 +63,6 @@ pub struct Keeper {
     clock: Clock,
     open: BTreeMap<String, Opened>,
     asked: BTreeMap<u32, Asked>,
-    last: u32,
     history: VecDeque<String>,
 }
 
@@ -123,7 +122,6 @@ impl Keeper {
             clock,
             open: BTreeMap::new(),
             asked: BTreeMap::new(),
-            last: 0,
             history: VecDeque::new(),
         }
     }
@@ -482,7 +480,10 @@ impl Keeper {
         if self.asked.len() >= MOST_WISHES {
             return Err("Too many questions are waiting for a person.".into());
         }
-        self.last = self.last.wrapping_add(1);
+        // Not to be guessed by another conversation of the same program.
+        let mut id = [0; 4];
+        getrandom::fill(&mut id).map_err(|_| "There is no randomness to be had now.")?;
+        let id = u32::from_le_bytes(id);
         let asked = Asked {
             user,
             wish,
@@ -493,8 +494,8 @@ impl Keeper {
             state: State::Waiting,
         };
         self.note(who, &format!("asked: {}", asked.wish.text()));
-        self.asked.insert(self.last, asked);
-        Ok(Reply::Asked { id: self.last })
+        self.asked.insert(id, asked);
+        Ok(Reply::Asked { id })
     }
 
     /// Only the one who asked gets an answer, and only once.

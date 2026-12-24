@@ -14,7 +14,16 @@ use serde_json::{Map, Value, json};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
-const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+/// In these versions of the protocol every message says what it needs.
+const MODERN: [&str; 1] = ["2026-07-28"];
+/// These begin with a greeting. Most programs still speak one of them.
+const EARLIER: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+const CLIENT: &str = "io.modelcontextprotocol/clientInfo";
+const CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
+const SERVER: &str = "io.modelcontextprotocol/serverInfo";
+/// The number of an error, its text and what else there is to say.
+type Refused = (i32, String, Value);
 const LOCKED: &str =
     "The vault is locked. Only the owner can open it, in a terminal: gc-vault unlock";
 
@@ -339,49 +348,116 @@ impl Assistant {
         }
     }
 
-    /// The result, or the number and text of an error. `None` needs no answer.
-    fn message(&mut self, message: &Value) -> Option<Result<Value, (i32, &'static str)>> {
+    /// The name that the program gives itself. It is only shown to a person.
+    fn called(&mut self, client: Option<&Value>) {
+        let name = client.and_then(|client| client.get("name")?.as_str());
+        if let Some(name) = name {
+            self.name = name.to_owned();
+        }
+    }
+
+    /// `None` needs no answer.
+    fn message(&mut self, message: &Value) -> Option<Result<Value, Refused>> {
         let method = message.get("method")?.as_str()?;
+        // Without an id nobody waits for an answer.
+        message.get("id")?;
         let nothing = Map::new();
         let given = message.get("params").and_then(Value::as_object);
         let given = given.unwrap_or(&nothing);
-        // Without an id nobody waits for an answer.
-        message.get("id")?;
-        Some(match method {
+        let about = given.get("_meta").and_then(Value::as_object);
+        let Some(about) = about.filter(|about| about.contains_key(VERSION)) else {
+            return Some(self.earlier(method, given));
+        };
+        Some(self.modern(method, given, about))
+    }
+
+    fn modern(
+        &mut self,
+        method: &str,
+        given: &Map<String, Value>,
+        about: &Map<String, Value>,
+    ) -> Result<Value, Refused> {
+        let version = about.get(VERSION).and_then(Value::as_str);
+        if !version.is_some_and(|version| MODERN.contains(&version)) {
+            let data = json!({"supported": MODERN, "requested": about.get(VERSION)});
+            return Err((-32022, "Unsupported protocol version".into(), data));
+        }
+        if !about.get(CAPABILITIES).is_some_and(Value::is_object) {
+            let why = format!("Invalid params: _meta needs {CAPABILITIES}");
+            return Err((-32602, why, Value::Null));
+        }
+        self.called(about.get(CLIENT));
+        let mut result = match method {
+            "server/discover" => json!({
+                "supportedVersions": MODERN,
+                "capabilities": {"tools": {}},
+                "instructions": ABOUT,
+            }),
+            method => self.shared(method, given)?,
+        };
+        if method != "tools/call" {
+            // The same for everybody, and as long as this program runs.
+            result["ttlMs"] = json!(3_600_000);
+            result["cacheScope"] = json!("public");
+        }
+        result["resultType"] = json!("complete");
+        result["_meta"] = json!({SERVER: itself()});
+        Ok(result)
+    }
+
+    fn earlier(&mut self, method: &str, given: &Map<String, Value>) -> Result<Value, Refused> {
+        match method {
             "initialize" => {
-                let name = given.get("clientInfo").and_then(|info| info.get("name"));
-                if let Some(name) = name.and_then(Value::as_str) {
-                    self.name = name.to_owned();
-                }
+                self.called(given.get("clientInfo"));
                 let wanted = given.get("protocolVersion").and_then(Value::as_str);
-                let version = wanted.filter(|version| VERSIONS.contains(version));
+                let version = wanted.filter(|version| EARLIER.contains(version));
                 Ok(json!({
-                    "protocolVersion": version.unwrap_or(VERSIONS[0]),
+                    "protocolVersion": version.unwrap_or(EARLIER[0]),
                     "capabilities": {"tools": {}},
-                    "serverInfo": {
-                        "name": "goreecloud-vault",
-                        "title": "GoreeCloud Vault (preview)",
-                        "version": env!("CARGO_PKG_VERSION"),
-                    },
+                    "serverInfo": itself(),
                     "instructions": ABOUT,
                 }))
             }
             "ping" => Ok(json!({})),
+            "server/discover" => {
+                let why = format!("Invalid params: _meta needs {VERSION}");
+                Err((-32602, why, Value::Null))
+            }
+            method => self.shared(method, given),
+        }
+    }
+
+    fn shared(&mut self, method: &str, given: &Map<String, Value>) -> Result<Value, Refused> {
+        match method {
             "tools/list" => Ok(json!({"tools": tools()})),
             "tools/call" => {
                 let tool = given
                     .get("name")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
+                let known = tools();
+                let known = known.as_array().into_iter().flatten();
+                if !known.into_iter().any(|known| known["name"] == tool) {
+                    return Err((-32602, "Unknown tool".into(), Value::Null));
+                }
+                let nothing = Map::new();
                 let words = given.get("arguments").and_then(Value::as_object);
                 let done = self.call(tool, &Asked(words.unwrap_or(&nothing)));
                 let failed = done.is_err();
                 let text = done.unwrap_or_else(|why| why);
                 Ok(json!({"content": [{"type": "text", "text": text}], "isError": failed}))
             }
-            _ => Err((-32601, "Method not found")),
-        })
+            _ => Err((-32601, "Method not found".into(), Value::Null)),
+        }
     }
+}
+
+fn itself() -> Value {
+    json!({
+        "name": "goreecloud-vault",
+        "title": "GoreeCloud Vault (preview)",
+        "version": env!("CARGO_PKG_VERSION"),
+    })
 }
 
 pub fn run(runtime: PathBuf) -> Done<()> {
@@ -402,8 +478,12 @@ pub fn run(runtime: PathBuf) -> Done<()> {
                 match assistant.message(&message) {
                     None => continue,
                     Some(Ok(result)) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
-                    Some(Err((code, text))) => {
-                        json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": text}})
+                    Some(Err((code, text, data))) => {
+                        let mut error = json!({"code": code, "message": text});
+                        if !data.is_null() {
+                            error["data"] = data;
+                        }
+                        json!({"jsonrpc": "2.0", "id": id, "error": error})
                     }
                 }
             }
