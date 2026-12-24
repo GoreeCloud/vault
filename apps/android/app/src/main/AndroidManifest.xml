@@ -8,6 +8,9 @@
     <!-- Keeps other apps from drawing over Vault while somebody types a passphrase. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
+    <!-- For opening the vault with a fingerprint. Android asks for the finger, not Vault. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <!-- Android must not copy the vault: a copy that it puts back is an old file. -->
     <application
         android:name=".VaultApp"

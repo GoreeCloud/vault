@@ -60,6 +60,13 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Page(sides = false) {
     Title("Settings", Modifier.padding(horizontal = SIDE), 32)
     Said(shown, Modifier.padding(SIDE, 6.dp))
     Action("Lock after", "When you leave Vault or do nothing.", minutes, first = true) { keeper.ask("lock-after") }
+    if (keeper.finger.possible) {
+        val (on, ready) = (shown.finger != "off") to keeper.finger.ready
+        val text = if (on || ready) "The passphrase is still needed after a restart." else "Add a fingerprint in Android's settings first."
+        Action("Open with fingerprint", text, if (on) "On" else "Off") {
+            if (on) keeper.turnFingerOff() else if (ready) keeper.help = "finger"
+        }
+    }
     Action("Clear the clipboard", "So that a copied password does not stay there.", "${shown.clearAfter} seconds") { keeper.ask("clear-after") }
     Action("Appearance", "Light or dark.", if (shown.dark) "Dark" else "Light") { keeper.ask("appearance") }
     val pictures = when (shown.screenshots) {
@@ -71,6 +78,26 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Page(sides = false) {
     Action("Passphrase and recovery key", "Changing one always changes both.", "Change") { keeper.ask("new-passphrase") }
     Action("Support", "Report a problem, and see the tips again.", "Open") { keeper.help = "support" }
     Gap(104)
+}
+
+/** Whoever picks up an open vault must not be able to add their own finger to it. */
+@Composable
+internal fun WithFinger(keeper: Keeper, shown: Shown) = Page {
+    val colors = LocalColors.current
+    val field = rememberText()
+    val on = { keeper.turnFingerOn(field.text.toString()) }
+    Back("Settings") { keeper.help = null }
+    Title("Open with fingerprint", Modifier.padding(top = 4.dp, bottom = 6.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Say(
+            "Every fingerprint on this phone will open your vault. Vault asks for the passphrase " +
+                "after a restart, at least every three days, and when a fingerprint is added.",
+            color = colors.soft,
+        )
+        Field("Passphrase", field, Typing.HIDDEN, onDone = on) { keeper.touch() }
+        Said(shown)
+        Press(if (keeper.busy) "Working" else "Turn it on", Modifier.fillMaxWidth(), onClick = on)
+    }
 }
 
 @Composable

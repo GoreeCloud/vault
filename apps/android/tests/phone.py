@@ -20,6 +20,7 @@ APP = "com.goreecloud.vault.preview"
 SDK = pathlib.Path(os.environ["ANDROID_HOME"])
 SERIAL = "emulator-5556"
 PHRASE, OTHER = "made-up words for a test", "quite different made-up words"
+PIN = "1357"
 
 
 class Phone:
@@ -35,17 +36,20 @@ class Phone:
         run += ["-no-snapshot", "-no-metrics", "-gpu", "software", "-memory", "3072", "-cores", "2"]
         self.log = open(self.pictures / "emulator.txt", "wb")
         self.program = subprocess.Popen(run, env=words, stdout=self.log, stderr=subprocess.STDOUT)
-        end = time.time() + 360
-        while self.adb("shell", "getprop", "sys.boot_completed", ok=False).strip() != "1":
-            assert self.program.poll() is None and time.time() < end, "the phone did not start"
-            time.sleep(3)
-        time.sleep(10)
+        self.wait_for_start()
         for speed in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             self.shell("settings", "put", "global", speed, "0")
         # Like on most phones, the keyboard is on the screen.
         self.shell("settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
         self.shell("input", "keyevent", "82")
         self.wide, self.high = map(int, re.findall(r"\d+", self.shell("wm", "size").splitlines()[-1]))
+
+    def wait_for_start(self):
+        end = time.time() + 360
+        while self.adb("shell", "getprop", "sys.boot_completed", ok=False).strip() != "1":
+            assert self.program.poll() is None and time.time() < end, "the phone did not start"
+            time.sleep(3)
+        time.sleep(10)
 
     def close(self):
         self.program.terminate()
@@ -191,6 +195,52 @@ class Phone:
         time.sleep(1)
         self.put_keyboard_away()
         return text
+
+    def finger(self, number, seconds=1.0):
+        self.adb("emu", "finger", "touch", str(number))
+        time.sleep(seconds)
+        self.adb("emu", "finger", "remove", str(number))
+        time.sleep(1)
+
+    def fingers(self):
+        """How many fingerprints Android knows."""
+        return int((re.findall(r'"count":(\d+)', self.shell("dumpsys", "fingerprint")) or ["0"])[0])
+
+    def add_finger(self, number):
+        """Go through Android's own screens for this, which differ between versions."""
+        before, end = self.fingers(), time.time() + 240
+        if before:  # Android opens that screen only for the first one. This is the page in its settings.
+            page = "com.android.settings/.biometrics.fingerprint.FingerprintSettings"
+            self.shell("su", "0", "am", "start", "-W", "-n", page)
+        else:
+            self.shell("am", "start", "-W", "-a", "android.settings.FINGERPRINT_ENROLL")
+        while self.fingers() == before:
+            assert time.time() < end, f"no fingerprint was added. There is: {self.said()}"
+            time.sleep(1)
+            nodes = self.nodes()
+            field = [node for node in nodes if node.get("class") == "android.widget.EditText"]
+            words = {part.lower(): part for part in self.said(nodes)}
+            button = next((words[word] for word in ("more", "i agree", "agree", "next", "start", "continue", "add fingerprint", "add new") if word in words), None)
+            if field:
+                self.shell("input", "text", PIN)
+                self.key("KEYCODE_ENTER")
+            elif button:
+                x, y, *_ = self.look(button, last=True, nodes=nodes)
+                self.shell("input", "tap", str(x), str(y))
+            else:
+                self.finger(number, 0.4)
+        self.key("KEYCODE_HOME")
+
+    def restart(self):
+        self.adb("reboot")
+        time.sleep(15)
+        self.adb("wait-for-device")
+        self.wait_for_start()
+        self.shell("input", "keyevent", "82")
+        time.sleep(2)
+        self.shell("input", "text", PIN)
+        self.key("KEYCODE_ENTER")
+        time.sleep(3)
 
     # Things done more than once.
 
@@ -375,6 +425,8 @@ def check(phone):
     phone.see("Restored. The earlier file is kept beside it.", 60)
     passed("an old file is noticed, and can be restored on purpose", not phone.look("Weather station"))
 
+    with_a_finger(phone, passed)
+
     phone.tap("Settings", last=True)
     phone.tap("Support")
     phone.picture("support")
@@ -420,6 +472,95 @@ def check(phone):
         phone.tap("I wrote it down")
         phone.picture("setup-3")
     passed("nothing crashed", APP not in phone.shell("logcat", "-d", "-b", "crash"))
+
+
+def with_a_finger(phone, passed):
+    prompt, button = "Open your vault", "Open with your fingerprint"
+    phone.tap("Settings", last=True)
+    phone.tap("Lock after")
+    phone.tap("Lock after")
+    phone.see("15 minutes")
+    phone.see("Add a fingerprint in Android's settings first.")
+    phone.shell("locksettings", "set-pin", PIN)
+    phone.add_finger(1)
+    phone.start()
+    phone.tap("Settings", last=True)
+    phone.tap("Open with fingerprint")
+    phone.see("Every fingerprint on this phone")
+    phone.type("Passphrase", PHRASE)
+    phone.tap("Turn it on")
+    phone.see("That passphrase does not open the vault.", 60)
+    phone.picture("finger-turn-on")
+    phone.key("KEYCODE_BACK")
+    phone.tap("Open with fingerprint")
+    phone.type("Passphrase", OTHER)
+    phone.tap("Turn it on")
+    phone.see("Turn on opening with your fingerprint", 60)
+    phone.finger(1)
+    phone.see("Your fingerprint opens Vault now.")
+    phone.picture("finger-settings")
+    print(phone.shell("logcat", "-d", "-s", "Vault:I").splitlines()[-1], flush=True)
+
+    def touched(number=1):
+        phone.tap(button)
+        phone.see(prompt)
+        phone.finger(number)
+
+    def locked():
+        phone.tap("Passwords", last=True)
+        phone.tap("Lock")
+        phone.see(button)
+
+    locked()
+    phone.picture("finger-locked")
+    touched(2)
+    passed("a finger that Android does not know opens nothing", not phone.look("Search passwords"))
+    phone.finger(1)
+    phone.see("Search passwords", 60)
+    phone.stop()
+    phone.start()
+    touched()
+    phone.see("Search passwords", 60)
+    passed("a fingerprint opens it, also after Android ended the app")
+
+    locked()
+    phone.add_finger(2)
+    phone.start()
+    phone.tap(button)
+    phone.see("The fingerprints on this phone changed")
+    phone.picture("finger-changed")
+    passed("a fingerprint that was added opens nothing", not phone.look(button))
+    phone.open(OTHER)
+    phone.see("Search passwords", 60)
+    phone.tap("Settings", last=True)
+    phone.tap("Open with fingerprint")
+    phone.type("Passphrase", OTHER)
+    phone.tap("Turn it on")
+    phone.see("Turn on opening with your fingerprint", 60)
+    phone.finger(2)
+    phone.see("Your fingerprint opens Vault now.")
+
+    phone.restart()
+    phone.start()
+    phone.see("Your vault is locked")
+    passed("after a restart it wants the passphrase", not phone.look(button) and phone.look("Passphrase"))
+    phone.open(OTHER)
+    phone.see("Search passwords", 60)
+    locked()
+    touched()
+    phone.see("Search passwords", 60)
+    passed("and after that a fingerprint is enough again")
+
+    phone.tap("Settings", last=True)
+    phone.tap("Open with fingerprint")
+    phone.see("Your fingerprint no longer opens Vault.")
+    phone.tap("Passwords", last=True)
+    phone.tap("Lock")
+    phone.see("Your vault is locked")
+    passed("it can be turned off", not phone.look(button))
+    phone.open(OTHER)
+    phone.see("Search passwords", 60)
+    phone.shell("locksettings", "clear", "--old", PIN)
 
 
 def walk(phone, name):

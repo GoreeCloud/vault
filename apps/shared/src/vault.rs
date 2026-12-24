@@ -4,14 +4,18 @@
 
 mod copies;
 mod entries;
+mod finger;
 mod rest;
 mod setup;
 mod words;
 
 use crate::folder::Folder;
+pub use finger::Boot;
+use finger::Stored;
 use goreecloud_vault_catalog::ChamberId;
 use goreecloud_vault_chamber::contents::ItemId;
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
+use goreecloud_vault_chamber::quick::{DeviceSecret, QuickLock};
 use goreecloud_vault_chamber::review::Reviewed;
 use goreecloud_vault_chamber::roster::DeviceName;
 use goreecloud_vault_chamber::store::StoreError;
@@ -89,6 +93,14 @@ pub enum Ask {
     Restore,
     LeaveClosed,
     Setting(Setting),
+    /// Let a fingerprint open this vault from now on. Needs the passphrase.
+    FingerOn(Secret),
+    /// The device sealed what [`Effect::Seal`] gave it.
+    FingerSealed(Vec<u8>),
+    /// With `true` the device says that its fingerprints changed.
+    FingerOff(bool),
+    /// What the device kept, after it checked a finger.
+    FingerOpen(Zeroizing<Vec<u8>>),
     /// Something happened in the window, so somebody is there.
     Touch,
     /// Time passed.
@@ -152,6 +164,17 @@ pub enum Tone {
     Plain,
     Good,
     Bad,
+}
+
+/// Whether a fingerprint opens the vault.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum Finger {
+    #[default]
+    Off,
+    /// It does, but the passphrase has to come first this time.
+    PassphraseFirst,
+    /// It does. The device can open what it sealed, and then ask.
+    Ready(Vec<u8>),
 }
 
 /// One line that the window shows and a screen reader says.
@@ -221,6 +244,7 @@ pub struct View {
     pub secret_screenshots: Capture,
     /// Hide the picture among the recent apps although screenshots are allowed.
     pub hidden_in_recents: bool,
+    pub finger: Finger,
 }
 
 impl View {
@@ -246,6 +270,9 @@ pub enum Effect {
     None,
     /// Put this on the clipboard, and take it away again after so many seconds.
     Copy(Secret, u64),
+    /// Seal this so that only a finger gets it back, and ask
+    /// [`Ask::FingerSealed`] with the result.
+    Seal(DeviceSecret),
 }
 
 /// A copy that opened, while a person decides.
@@ -262,6 +289,11 @@ pub struct Vault {
     live: Option<Live>,
     proposal: Option<Proposal>,
     copies: Vec<Copy>,
+    /// Only on a device that can check a finger.
+    boot: Option<Boot>,
+    finger: Option<Stored>,
+    /// Its secret was handed out, and has not come back sealed yet.
+    unsealed: Option<QuickLock>,
     /// Numbers for the window. A number is never given to another item.
     numbers: Vec<ItemId>,
     query: String,
@@ -286,6 +318,9 @@ impl Vault {
             live: None,
             proposal: None,
             copies: Vec::new(),
+            boot: None,
+            finger: None,
+            unsealed: None,
             numbers: Vec::new(),
             query: String::new(),
             sure: false,
@@ -311,6 +346,12 @@ impl Vault {
 
     /// Do one thing. The view says how it went.
     pub fn handle(&mut self, ask: Ask) -> Effect {
+        let effect = self.act(ask);
+        self.view.finger = self.finger_now();
+        effect
+    }
+
+    fn act(&mut self, ask: Ask) -> Effect {
         let now = (self.clock)();
         // The clock can also have been set back. Then nobody knows how long it
         // was, and locking costs only a passphrase.
@@ -336,6 +377,10 @@ impl Vault {
             (Place::Locked, Ask::BackAStep) if self.view.brought => self.forget_brought(),
             (Place::SettingUp, Ask::Bring(path)) if self.view.step == 1 => self.bring(&path),
             (Place::Locked, Ask::Unlock(secret, recovery)) => self.unlock(&secret, recovery),
+            (Place::Locked, Ask::FingerOpen(secret)) if !self.view.brought => {
+                self.open_with_finger(&secret);
+            }
+            (Place::Locked | Place::Open, Ask::FingerOff(changed)) => self.finger_off(changed),
             (Place::SettingUp | Place::Open, Ask::Choose(phrase)) => self.choose(&phrase),
             (_, Ask::WroteItDown) => self.wrote_it_down(),
             (_, Ask::Typed(typed)) => self.typed(&typed),
@@ -388,6 +433,8 @@ impl Vault {
             Ask::Remove => self.ask_before_removing(),
             Ask::BackUp => self.back_up(),
             Ask::Setting(setting) => self.set(setting),
+            Ask::FingerOn(phrase) => return self.finger_on(&phrase),
+            Ask::FingerSealed(sealed) => self.finger_sealed(sealed),
             _ => {}
         }
         Effect::None
@@ -432,6 +479,7 @@ impl Vault {
         let gone = !self.folder.chamber().exists();
         self.with_secret(secret, recovery, |vault, unlock, wrong| {
             match vault.open(unlock) {
+                Ok(()) if !recovery => vault.passphrase_was_used(),
                 Ok(()) => {}
                 Err(LiveError::Store(StoreError::Stale | StoreError::Unanchored)) => {
                     vault.look_at_copies(unlock);
@@ -472,6 +520,7 @@ impl Vault {
         } = self.view;
         self.live = None;
         self.proposal = None;
+        self.unsealed = None;
         self.copies.clear();
         self.numbers.clear();
         self.query.clear();

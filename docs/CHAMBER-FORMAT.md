@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-23T13:36:17-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-24T13:40:00-06:00 |
 | External edition | Not assigned |
 
 Status: file version 2, sealed value version 4 and counter contract version 2, candidates, implemented in `core/chamber` for synthetic data. It carries no compatibility promise until it is admitted for real credentials. Decision and test evidence: [storage qualification](STORAGE-QUALIFICATION.md).
@@ -57,6 +57,8 @@ Contents are encrypted under a random 32-byte chamber key. Each lock holds a cop
 | 0 | 16 | Salt, random |
 | 16 | 24 | Nonce, random |
 | 40 | 48 | The chamber key under XChaCha20-Poly1305, with its tag |
+
+A device can have a [third lock for a fingerprint](FINGERPRINT.md#bytes). It is never part of this file.
 
 The wrapping key is Argon2id version 1.3 of the secret and the salt: 256 MiB of memory, 3 passes, 1 lane, 32 bytes out. This is libsodium's "moderate" setting. The associated data is `GCVLOCK1` for the passphrase and `GCVLOCK2` for the recovery key. The cost belongs to the suite number and is not stored, so a file cannot ask for a weaker or an exhausting one. A higher cost needs a new suite number.
 

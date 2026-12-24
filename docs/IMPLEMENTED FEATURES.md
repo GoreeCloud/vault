@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.31 |
-| Last edited | 2026-12-24T12:36:00-06:00 |
+| Internal revision | rev.32 |
+| Last edited | 2026-12-24T13:40:00-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -19,6 +19,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | Making a passkey, and signing in with it | [`core/passkeys`](PASSKEYS.md) | Tested component, made-up data. No app uses it yet |
 | A command line, secrets for programs, and a server for AI assistants | [`apps/cli`](../apps/cli/README.md) | Preview for Linux, made-up data |
 | A first app for Android | [`apps/android`](../apps/android/README.md) | Preview, as for Linux. Can also store a backup elsewhere and bring it back |
+| Opening with a fingerprint, on Android | [`core/chamber`, `apps/shared`, `apps/android`](FINGERPRINT.md) | Part of the preview. Tested on an emulator only |
 | Adding a device | [`core/chamber`](ADDING-DEVICES.md) | Tested proposal |
 | Catalog of 24 kinds of credentials, references to them, review of permissions | `core/catalog` | In memory, without any secrets |
 | One-time codes | `engines/mfa` | Imported library. No way to enroll a code |
@@ -38,7 +39,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 
 ## Known limits
 
-- There is no counter for real use, no protected place for keys and no check of who is asking.
+- There is no counter for real use and no check of who is asking. Only the preview for Android has a key in protected storage, for [opening with a fingerprint](FINGERPRINT.md), and no real phone was tried.
 - No real TPM was used by Vault. A power cut was simulated, never tested on real hardware.
 - Nobody has used Vault with a real screen reader yet. Tests only read what the previews would tell one.
 - The work has been reviewed by its author only.
@@ -168,4 +169,4 @@ Not tried: a person at a real terminal, an AI product, and a real service.
 
 Five tests use it with the messages between the screens and Vault. One more test installs the real app on an emulator with Android 11 and one with Android 16, and uses it by tapping and typing. It checks that pictures are blocked and allowed when they should be, that it locks and clears the clipboard while it is not in front, that an old file is noticed, and that a new phone opens a backup from an old one. The part with files outside of the app runs on Android 16 only.
 
-Not tried: a real phone, a real screen reader, and a person. Opening with a fingerprint is missing, although it is on the approved screens.
+Not tried: a real phone, a real screen reader, and a person. [Opening with a fingerprint](FINGERPRINT.md) was added later.

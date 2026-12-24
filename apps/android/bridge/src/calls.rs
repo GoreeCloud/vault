@@ -6,12 +6,14 @@
 
 use crate::message;
 use goreecloud_vault_app::folder::Folder;
-use goreecloud_vault_app::vault::{Device, Vault};
+use goreecloud_vault_app::vault::{Boot, Device, Vault};
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JObject};
+use jni::sys::jlong;
 use jni::{Env, EnvUnowned};
 use std::fmt;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
@@ -41,53 +43,63 @@ impl From<&str> for Failed {
 }
 
 static VAULT: Mutex<Option<Vault>> = Mutex::new(None);
+/// Seconds since the phone was started. Android tells it with every message.
+static UP: AtomicU64 = AtomicU64::new(0);
 
 fn clock() -> u64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     now.map_or(0, |time| time.as_secs())
 }
 
-fn open(folder: &[u8]) -> Result<(), Failed> {
+fn open(folder: &[u8], starts: jlong) -> Result<(), Failed> {
     let folder = std::str::from_utf8(folder).map_err(|_| "That is not a folder.")?;
     let folder = Folder::open(Path::new(folder)).map_err(Failed)?;
-    let vault = Vault::new(folder, Arc::new(clock), Device::Phone);
+    let mut vault = Vault::new(folder, Arc::new(clock), Device::Phone);
+    // A phone that does not say this could be restarted without being noticed.
+    if let Ok(count) = u64::try_from(starts) {
+        let up = Arc::new(|| UP.load(Ordering::Relaxed));
+        vault = vault.with_finger(Boot { count, up });
+    }
     *VAULT.lock().map_err(|_| "Vault stopped earlier.")? = Some(vault);
     Ok(())
 }
 
-fn ask(text: &[u8]) -> Result<Zeroizing<Vec<u8>>, Failed> {
+fn ask(text: &[u8], up: jlong) -> Result<Zeroizing<Vec<u8>>, Failed> {
+    UP.store(u64::try_from(up).unwrap_or(u64::MAX), Ordering::Relaxed);
     let mut vault = VAULT.lock().map_err(|_| "Vault stopped earlier.")?;
     let vault = vault.as_mut().ok_or("There is no vault yet.")?;
     Ok(message::answer(vault, text)?)
 }
 
 // SAFETY: the name belongs to this package and class alone, and the arguments
-// are what `external fun open(folder: ByteArray)` passes. The `jni` crate stops a
-// panic from leaving Rust.
+// are what `external fun open(folder: ByteArray, starts: Long)` passes. The `jni`
+// crate stops a panic from leaving Rust.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_goreecloud_vault_Bridge_open<'local>(
     mut env: EnvUnowned<'local>,
     _this: JObject<'local>,
     folder: JByteArray<'local>,
+    starts: jlong,
 ) {
     let done = env.with_env(|env: &mut Env| -> Result<(), Failed> {
-        open(&env.convert_byte_array(&folder)?)
+        open(&env.convert_byte_array(&folder)?, starts)
     });
     done.resolve::<ThrowRuntimeExAndDefault>();
 }
 
-// SAFETY: as above, for `external fun ask(message: ByteArray): ByteArray`.
+// SAFETY: as above, for `external fun ask(message: ByteArray, up: Long): ByteArray`.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_goreecloud_vault_Bridge_ask<'local>(
     mut env: EnvUnowned<'local>,
     _this: JObject<'local>,
     message: JByteArray<'local>,
+    up: jlong,
 ) -> JByteArray<'local> {
     let answer = env.with_env(|env: &mut Env| -> Result<_, Failed> {
         let message = Zeroizing::new(env.convert_byte_array(&message)?);
-        Ok(env.byte_array_from_slice(&ask(&message)?)?)
+        Ok(env.byte_array_from_slice(&ask(&message, up)?)?)
     });
     answer.resolve::<ThrowRuntimeExAndDefault>()
 }

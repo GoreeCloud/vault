@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-24T13:40:00-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -19,12 +19,12 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Screen | What works |
 | --- | --- |
 | Setting up | A passphrase, a recovery key to write down, and a check that it was written down correctly. Or bringing back a backup |
-| Locked | Opening with the passphrase, or with the recovery key and then a new passphrase |
+| Locked | Opening with a fingerprint if that is turned on, with the passphrase, or with the recovery key and then a new passphrase |
 | Passwords | Search, add, change, remove, show with numbered characters, copy. Holding one copies its password without opening it |
 | New password | 12 to 40 characters from letters, digits and symbols |
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | An old file | Noticed when an old vault file was put back. The copies are compared, and a person picks one |
-| Settings | Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
+| Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
 
 ## Screenshots
 
@@ -61,7 +61,7 @@ Under Settings, Support. The whole report is on the screen and can be changed, a
 
 - [`apps/shared`](../shared) decides everything, for this app and [the one for Linux](../linux/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
 - `bridge/` lets Android use it: one message goes in, everything to show comes back. `bridge/src/message.rs` lists the messages.
-- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
+- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. `Finger.kt` is the only part that keeps a key, in the storage of the phone. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
 - The icon in `app/src/main/res` is the approved one, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
 
 Building needs Rust 1.99.1 with the targets `aarch64-linux-android` and `x86_64-linux-android`, NDK 28.2, the SDK for Android 37.1, Java 21 and Gradle 9.4.1.
@@ -85,7 +85,7 @@ The first uses a vault without any window, and the second with the messages that
 ## Limits
 
 - **Passwords stay in memory.** Vault's own parts clear what they no longer need, but Android, the screen and the keyboard keep copies that nobody can clear.
-- **There is no opening with a fingerprint**, although it is on the approved screens. It needs a key that the phone protects, and that comes with the protected keys.
+- [Opening with a fingerprint](../../docs/FINGERPRINT.md) was tried only on phones that do not exist. The page that asks for the passphrase before turning it on is not on the approved screens yet.
 - No person has used it on a real phone yet, or with a real screen reader.
 - On Android 11, choosing files outside of Vault is not part of the test.
 - Nothing is signed for release, and there is no release.

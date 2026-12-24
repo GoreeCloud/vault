@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-24T12:36:00-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-24T13:40:00-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026, a proposal. Only [the passkey library](PASSKEYS.md) exists. It is about Android first; [Linux](#linux) is at the end.
@@ -124,7 +124,7 @@ With made-up accounts, on Android 14, the newest Android and a real phone:
 ## Before this is built
 
 1. [The passkey library](PASSKEYS.md) and the bytes of a passkey. A draft exists.
-2. Protected keys on Android. Opening Vault with a finger needs them too.
+2. Protected keys on Android. A draft exists for [opening Vault with a finger](FINGERPRINT.md), which needs them too.
 3. A chamber of its own for passkeys, with its counter, backups and several devices.
 
 Not solved here: moving passkeys to and from other products, and passkeys that a family shares.
