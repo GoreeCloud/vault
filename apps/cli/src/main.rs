@@ -130,7 +130,7 @@ impl Words {
         fits.filter_map(|(_, text)| text.as_deref())
     }
 
-    fn one(&self, name: &str) -> Option<&str> {
+    fn one<'a>(&'a self, name: &'a str) -> Option<&'a str> {
         self.all(name).last()
     }
 
