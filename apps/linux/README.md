@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-23T14:46:28-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-23T15:56:55-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -75,13 +75,19 @@ cargo +1.99.1 build --locked && python3 -I -B tests/window.py target/debug/goree
 
 The first uses the app without its window. The second starts the real window on a screen that nobody sees and uses it with the keyboard and with what a screen reader is told. It needs `Xvfb`, `dbus-run-session`, `at-spi2-core` and the Python bindings for Atspi and GTK 3. With `VAULT_PICTURES=<folder>` it stores pictures of the window.
 
+```sh
+python3 -I -B tests/gnome.py target/debug/goreecloud-vault
+```
+
+This opens the window in a GNOME session on Wayland, without a monitor, types something, uses another window, and looks at the pictures that GNOME takes of the whole screen and of its overview. Use it only on a throwaway computer: the session runs in an unsafe mode. It needs `gnome-shell` 46, `dbus-run-session`, and Python with Pillow and GTK 3.
+
 ## Limits
 
 - **Passwords stay in memory.** Vault's own parts clear what they no longer need, but the window toolkit and the clipboard keep copies that nobody can clear. While the vault is open, a program that may read the memory of this one can read the passwords too.
 - **The clipboard is open to every program.** Vault asks clipboard histories not to keep a password. They decide.
-- The cover was tested on X11 without a window manager. On Wayland it depends on the desktop saying that another window is in use, and that was not tried.
+- On Wayland the cover needs a keyboard. Without one, as on a tablet, the window toolkit does not learn that another window is in use, and Vault is not covered.
 - The window has the frame of the desktop, not GoreeCloud's own window controls.
-- Nobody has used it with a real screen reader, on Wayland, on another desktop or on a second screen. The checks ran on X11 without a window manager.
+- No person has used it on a real computer yet, or with a real screen reader. The checks ran on X11 without a window manager, and in a GNOME 46 session on Wayland without a monitor. No other desktop and no second screen was tried.
 - Notes have one line. Backups stay in the folder of the vault. Entries that came from another device in two versions are not handled, because this preview has only one device.
 - Restoring a copy also ends the vault from before, so that its last file does not open again. Vault cannot do that for a vault of which it sees no copy. See [ending the old vault](../../docs/ENDING-OLD-VAULTS.md).
 - There is no package, and nothing is installed or released.

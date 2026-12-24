@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.27 |
-| Last edited | 2026-12-23T14:46:28-06:00 |
+| Internal revision | rev.28 |
+| Last edited | 2026-12-23T15:56:55-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There is a preview app for Linux, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -147,4 +147,4 @@ Copies of one chamber from several devices can be combined, and a lost device ca
 
 It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 22 tests use it without its window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
 
-Not tried: a real screen reader, Wayland, other desktops, and a computer with a security chip.
+A third check opens it in a GNOME session on Wayland, without a monitor. Not tried: a person at a real computer, a real screen reader, other desktops, and a computer with a security chip.

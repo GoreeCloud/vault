@@ -28,6 +28,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           at-spi2-core dbus-daemon fonts-dejavu-core gir1.2-atspi-2.0 gir1.2-gtk-3.0
           libfontconfig1-dev libglib2.0-bin libx11-6 libxkbcommon-x11-0 libxtst6 pkg-config python3-gi xvfb
+          adwaita-icon-theme gnome-shell libegl1 libgl1-mesa-dri python3-pil
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
       - name: Fetch locked dependencies
@@ -43,6 +44,8 @@ jobs:
           cargo +1.99.1 build --locked --offline
           mkdir pictures
           VAULT_PICTURES="$PWD/pictures" /usr/bin/python3 -I -B tests/window.py target/debug/goreecloud-vault
+      - name: Open it on GNOME, and take pictures of the screen
+        run: VAULT_PICTURES="$PWD/pictures" /usr/bin/python3 -I -B tests/gnome.py target/debug/goreecloud-vault
       - name: Keep the pictures of the window
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
