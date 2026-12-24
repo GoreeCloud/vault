@@ -8,7 +8,7 @@
 
 use crate::action::{Action, Ready, prepare};
 use crate::project::Wanted;
-use crate::store::{ACTION, Item, Kind, RESERVED, Store, field};
+use crate::store::{ACTION, Item, Kind, Store, field};
 use crate::terminal::{Terminal, plain};
 use crate::users::{ME, Users};
 use crate::wire::{Allowed, NewField, OpenVault, Reply, Request, Value, Waiting, Wish};
@@ -278,7 +278,7 @@ impl Keeper {
             },
             Request::Disallow { user, name } => {
                 self.action(who, &user, &name)?;
-                self.mine(who, &user)?.remove(&name)?;
+                self.mine(who, &user)?.remove_action(&name)?;
                 self.note(who, &format!("took back the action {name}"));
                 done(format!("The action {name} is gone."))
             }
@@ -404,13 +404,6 @@ impl Keeper {
         let runtime = self.runtime.clone();
         let ready = prepare(&runtime, plan, |wanted: &Wanted| {
             let user = wanted.user.as_deref().unwrap_or(user);
-            let reserved = wanted
-                .field
-                .as_deref()
-                .is_some_and(|f| f.starts_with(RESERVED));
-            if reserved {
-                return Err(format!("{wanted} belongs to Vault."));
-            }
             let store = self.mine(who, user)?;
             store.get(&wanted.item, wanted.field.as_deref())
         })?;
@@ -428,14 +421,15 @@ impl Keeper {
 
     pub fn run(&mut self, who: &Who, user: &str, plan: &crate::project::Plan) -> Done<Ready> {
         self.tick();
+        self.mine(who, user)?;
         let ready = self.ready(who, user, plan)?;
         self.note(who, &format!("gave a program: {}", plan.wants().join(", ")));
         Ok(ready)
     }
 
     fn action(&mut self, who: &Who, user: &str, name: &str) -> Done<Action> {
-        let text = self.ours(who, user)?.get(name, Some(ACTION));
-        let text = text.map_err(|_| format!("There is no action called {name}."))?;
+        let text = self.ours(who, user)?.action(name);
+        let text = text.ok_or(format!("There is no action called {name}."))?;
         serde_json::from_str(&text).map_err(|_| {
             format!("The action {name} was made by another version of Vault. Allow it again.")
         })

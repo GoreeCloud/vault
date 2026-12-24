@@ -335,15 +335,24 @@ impl Store {
         Ok((id, read))
     }
 
-    pub fn look(&self, name: &str) -> Done<Item> {
+    /// As `present`, but not for what belongs to Vault itself.
+    fn usual(&self, name: &str) -> Done<(ItemId, Read)> {
         let (id, read) = self.present(name)?;
+        match read.fields.iter().any(|field| field.label == ACTION) {
+            true => Err(format!("{name} is an action. See: gc-vault action list")),
+            false => Ok((id, read)),
+        }
+    }
+
+    pub fn look(&self, name: &str) -> Done<Item> {
+        let (id, read) = self.usual(name)?;
         Ok(self.describe(id, read))
     }
 
     /// The text of a field, secret or not. Without a label, the one that the
     /// item is for.
     pub fn get(&self, name: &str, label: Option<&str>) -> Done<Secret> {
-        let (_, read) = self.present(name)?;
+        let (_, read) = self.usual(name)?;
         let mut secrets = read.fields.iter().filter(|field| field.secret);
         let only = match (secrets.next(), secrets.next()) {
             (Some(field), None) => Some(&*field.label),
@@ -399,7 +408,7 @@ impl Store {
     }
 
     fn change(&mut self, name: &str, edit: impl FnOnce(&mut Read) -> Done<()>) -> Done<()> {
-        let (id, mut read) = self.present(name)?;
+        let (id, mut read) = self.usual(name)?;
         edit(&mut read)?;
         let bytes = self.write(&read)?;
         let changed = self.live.change(|draft| draft.replace_payload(id, bytes));
@@ -443,8 +452,29 @@ impl Store {
     }
 
     pub fn remove(&mut self, name: &str) -> Done<()> {
-        let id = self.find(name)?;
+        // One that this version cannot read can still be removed.
+        let id = match self.usual(name) {
+            Ok((id, _)) => id,
+            Err(_) if self.action(name).is_none() => self.find(name)?,
+            Err(why) => return Err(why),
+        };
+        self.retire(id)
+    }
+
+    fn retire(&mut self, id: ItemId) -> Done<()> {
         let removed = self.live.change(|draft| draft.retire_record(id));
         removed.map_err(failed)
+    }
+
+    /// What an assistant may do under this name, as `keeper` wrote it.
+    pub(crate) fn action(&self, name: &str) -> Option<Secret> {
+        let (_, read) = self.present(name).ok()?;
+        let mut fields = read.fields.into_iter();
+        fields.find(|f| f.label == ACTION).map(|field| field.text)
+    }
+
+    pub(crate) fn remove_action(&mut self, name: &str) -> Done<()> {
+        let id = self.find(name)?;
+        self.retire(id)
     }
 }
