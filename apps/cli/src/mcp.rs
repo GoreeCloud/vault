@@ -65,16 +65,16 @@ fn tools() -> Value {
         ),
         tool(
             "vault_make",
-            "Save something new. Vault makes the password, token or SSH key itself and does not show it. An SSH key returns its public part. A note needs text.",
+            "Save something new. Vault makes the password, token or SSH key itself and does not show it. An SSH key returns its public part. A note needs text. Of what is about a person or their money, such as a card, you can never read anything back.",
             json!({
-                "kind": {"type": "string", "enum": ["password", "token", "ssh-key", "note", "other"]},
+                "kind": {"type": "string", "enum": Kind::ALL.map(|kind| kind.facts().word)},
                 "name": {"type": "string", "description": "Small letters, digits and dashes. It can never be given to anything else later."},
                 "title": {"type": "string", "description": "What a person reads."},
                 "text": {"type": "string", "description": "For a note: what it says."},
                 "login": {"type": "string"},
                 "site": {"type": "string"},
                 "length": {"type": "integer", "minimum": 12, "maximum": 40, "description": "For a password. Usually 20."},
-                "fields": {"type": "object", "additionalProperties": {"type": "string"}, "description": "For the kind other: more fields that are not secret."},
+                "fields": {"type": "object", "additionalProperties": {"type": "string"}, "description": "More fields, such as {\"network\": \"Home\"} for wifi. The result says which ones Vault keeps secret."},
                 "user": user,
             }),
             &["kind", "name"],
@@ -140,7 +140,7 @@ fn shown(item: &Item) -> Value {
     json!({
         "name": item.name,
         "title": item.title,
-        "kind": item.kind,
+        "kind": item.kind.facts().word,
         "fields": open,
         "secret_fields": secret,
     })
@@ -234,8 +234,7 @@ impl Assistant {
     }
 
     fn make(&mut self, user: String, asked: &Asked) -> Done<String> {
-        let kind: Kind = serde_json::from_value(asked.need("kind")?.into())
-            .map_err(|_| "There is no such kind.")?;
+        let kind = Kind::of_word(asked.need("kind")?).ok_or("There is no such kind.")?;
         let given = |label: &str, text: &str, secret| NewField {
             label: label.into(),
             value: Text::Given(Secret::new(text.into())),
@@ -265,13 +264,24 @@ impl Assistant {
                 secret: true,
             }),
             Kind::Note => fields.push(given("text", asked.need("text")?, true)),
-            Kind::SshKey | Kind::Other => {}
+            _ => {}
         }
         if let Some(more) = asked.0.get("fields").and_then(Value::as_object) {
             for (label, text) in more {
                 let text = text.as_str().ok_or("Every field has to be a text.")?;
                 fields.push(given(label, text, false));
             }
+        }
+        // Of a network or a server, too, Vault makes the password itself.
+        if kind.facts().main == Some("password") && fields.iter().all(|f| f.label != "password") {
+            fields.push(NewField {
+                label: "password".into(),
+                value: Text::Password {
+                    length: 20,
+                    symbols: false,
+                },
+                secret: true,
+            });
         }
         let request = Request::Add {
             user,

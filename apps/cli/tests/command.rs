@@ -320,6 +320,120 @@ fn a_whole_day() {
 }
 
 #[test]
+fn every_kind_has_fields_of_its_own() {
+    let desk = Desk::ready();
+    assert_eq!(desk.say("kinds", "").good().lines().count(), 21);
+    let card = desk.say("kinds card", "").good();
+    assert!(
+        card.contains("number           Card number  secret"),
+        "{card}"
+    );
+    assert!(
+        desk.say("kinds boat", "")
+            .bad()
+            .contains("does not know boat")
+    );
+    assert!(desk.say("add boat x", "").bad().contains("gc-vault kinds"));
+
+    // One line for each field that was not given, in the order of `kinds card`.
+    let words = [
+        "add",
+        "card",
+        "visa",
+        "--title",
+        "Family card",
+        "--stdin",
+        "--with",
+    ];
+    let typed = "4111 1111 1111 1112\n2029-13\n123\n\nMade-up Bank\n\n\n";
+    let said = desk.words(&[&words[..], &["holder=Ada Example"]].concat(), typed);
+    let said = said.good();
+    assert!(said.contains("The card visa is saved."), "{said}");
+    assert!(said.contains("Look again: number has a digit"), "{said}");
+    assert!(
+        said.contains("expires is not a month like 2026-12"),
+        "{said}"
+    );
+    assert!(!said.contains("1112"), "{said}");
+    desk.say("set visa.expires --open --stdin", "2029-12")
+        .good();
+    let said = desk.say("set visa.number --open --stdin", "4111 1111 1111 1111");
+    assert_eq!(said.good(), "visa.number is saved.\n");
+    let show = desk.say("show visa", "").good();
+    for line in [
+        "Family card (card)",
+        "holder: Ada Example",
+        "number: secret, ends with 1111",
+        "code: secret",
+        "expires: 2029-12",
+        "bank: Made-up Bank",
+    ] {
+        assert!(show.lines().any(|found| found == line), "{line}: {show}");
+    }
+    assert!(!show.contains("4111") && !show.contains("123"), "{show}");
+    assert!(
+        !show.contains("pin") && !show.contains("vault-kind"),
+        "{show}"
+    );
+    assert_eq!(desk.get("visa"), "4111 1111 1111 1111");
+    let refused = desk.say("add card b --stdin --with number=1", "").bad();
+    assert!(refused.contains("never a word of a command"), "{refused}");
+    desk.say("add card b --stdin --with boat=1", "").bad();
+
+    // Vault makes the password of a network. Its kind has no number in a chamber.
+    let typed = "Home\n\nWPA3 only\n\n\n\n\n";
+    desk.say("add wifi home --stdin", typed).good();
+    let made = desk.get("home");
+    assert!(made.len() == 20 && made.bytes().all(|b| b.is_ascii_alphanumeric()));
+    desk.say("set home.hidden --open --stdin", "Yes").good();
+    let show = desk.say("show home", "").good();
+    assert!(
+        show.contains("home (Wi-Fi)") && show.contains("hidden: Yes"),
+        "{show}"
+    );
+    assert!(show.contains("password: secret") && !show.contains("vault-kind"));
+    desk.say("set home.vault-kind --stdin", "card").bad();
+    let said = desk.say("set home.password --stdin", "short").good();
+    assert!(said.contains("not one that a network accepts"), "{said}");
+    let list = desk.say("list", "").good();
+    assert!(list.contains("visa  card      Family card"), "{list}");
+
+    // An assistant learns that there is a card, and nothing that is on it.
+    let mut helper = Assistant::start(&desk);
+    let list = helper.tool("vault_list", json!({})).unwrap();
+    for private in ["Ada", "1111", "2029", "Made-up Bank"] {
+        assert!(!list.contains(private), "{private}: {list}");
+    }
+    let seen: Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(seen["items"][0]["kind"], "card");
+    assert_eq!(seen["items"][0]["fields"], json!({}));
+    assert_eq!(seen["items"][1]["fields"]["network"], "Home");
+    let guests = json!({"kind": "wifi", "name": "guests", "fields": {"network": "Guests"}});
+    helper.tool("vault_make", guests).unwrap();
+    assert_eq!(desk.get("guests").len(), 20);
+    let server = json!({"kind": "server", "name": "shop", "fields": {"password": "made-up"}});
+    helper.tool("vault_make", server).unwrap();
+    assert!(
+        desk.say("show shop", "")
+            .good()
+            .contains("password: secret")
+    );
+    let ada = json!({"kind": "person", "name": "ada", "fields": {"city": "Made-up Town"}});
+    helper.tool("vault_make", ada).unwrap();
+    assert!(
+        !helper
+            .tool("vault_list", json!({}))
+            .unwrap()
+            .contains("Town")
+    );
+    assert!(
+        desk.say("show ada", "")
+            .good()
+            .contains("city: Made-up Town")
+    );
+}
+
+#[test]
 fn another_terminal_has_to_prove_itself() {
     let desk = Desk::ready();
     desk.say("add password shop", "").good();

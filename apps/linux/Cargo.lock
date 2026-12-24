@@ -1733,6 +1733,7 @@ dependencies = [
 name = "goreecloud-vault-records"
 version = "0.1.0"
 dependencies = [
+ "goreecloud-vault-catalog",
  "zeroize",
 ]
 

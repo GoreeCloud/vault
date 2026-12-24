@@ -7,6 +7,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod kinds;
+
 use zeroize::Zeroizing;
 
 const MAGIC: &[u8; 4] = b"GCVR";
