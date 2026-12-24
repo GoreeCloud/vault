@@ -87,6 +87,12 @@ fn a_website_gets_what_it_needs() {
     assert_eq!(about[37..55], [[0; 16].as_slice(), &[0, 32]].concat());
     assert_eq!(&about[55..87], passkey.id());
     assert!(bytes(&response["attestationObject"]).ends_with(&about));
+    // The key is there twice, in two forms. Both have to be the same one.
+    let der = bytes(&response["publicKey"]);
+    let (x, y) = der[der.len() - 64..].split_at(32);
+    let start: String = about[87..97].iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(start, "a5010203262001215820");
+    assert_eq!(about[97..], [x, &[0x22, 0x58, 32], y].concat());
 
     assert_eq!(passkey.address(), "example.org");
     assert_eq!(passkey.account(), "ada");
@@ -286,6 +292,8 @@ fn a_page_names_only_its_own_address() {
         ("example.org:443", "example.org"),
         ("1.2.3.4", "1.2.3.4"),
         ("[::1]", "[::1]"),
+        ("example.org", "https://a.example.org"),
+        ("example.org", "A.example.org"),
         ("ex\u{e4}mple.org", "ex\u{e4}mple.org"),
         ("-a.example", "-a.example"),
         ("a-.example", "a-.example"),
