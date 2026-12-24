@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.1 |
-| Last edited | 2026-12-24T14:15:00-06:00 |
+| Last edited | 2026-12-24T13:53:00-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026, a proposal. The owner asked for "identity and Wi-Fi item types, cards, banks, ssh key generation, and much more". This says which kinds Vault gets and what each one holds. [Filling them in](AUTOFILL.md) is described apart from this.
