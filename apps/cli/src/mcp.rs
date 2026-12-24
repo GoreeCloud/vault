@@ -89,7 +89,7 @@ fn tools() -> Value {
         ),
         tool(
             "vault_ask",
-            "Ask the owner to let you see, change or remove something that exists, or to add or remove a user. Returns the number of the question. The owner answers in a terminal with: gc-vault requests",
+            "Ask the owner to let you see, change or remove something that exists, or to add or remove a user. Returns the number of the question, which is good for ten minutes and only as long as this server runs. The owner answers in a terminal with: gc-vault requests",
             json!({
                 "want": {"type": "string", "enum": ["see", "change", "remove", "add-user", "remove-user"]},
                 "item": item,

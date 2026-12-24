@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.1 |
-| Last edited | 2026-12-24T06:32:26-06:00 |
+| Last edited | 2026-12-24T06:50:44-06:00 |
 | External edition | Not assigned |
 
 A preview of `gc-vault`. **Made-up data only.** Its counter is an ordinary file, like that of [the Linux app](../linux/README.md), and it opens the same vault. Unlike the apps, it lets you type a password or token of your own. Type only made-up ones until Vault has a counter for real use.

@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.30 |
-| Last edited | 2026-12-24T06:32:26-06:00 |
+| Last edited | 2026-12-24T06:50:44-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -157,7 +157,7 @@ A third check opens it in a GNOME session on Wayland, without a monitor. Not tri
 
 [`gc-vault`](../apps/cli/README.md) does by command what the apps do by hand, and more: tokens, SSH keys, secure notes, records of your own, and users with vaults of their own. `gc-vault run` starts a program with the secrets that a project names. `gc-vault mcp` serves AI assistants.
 
-12 tests use the real program, as a person and as an assistant, each with a home of its own. They check what works, and what is refused: another terminal, a wrong passphrase, a missing name, a project that sets `PATH`, an assistant that says it is a person, and one that wants to see an action's secrets. `ssh-keygen` signs with a key that it never gets, and checks the signature. SDK
+12 tests use the real program, as a person and as an assistant, each with a home of its own. They check what works, and what is refused: another terminal, a wrong passphrase, a missing name, a project that sets `PATH`, an assistant that says it is a person, and one that wants to see an action's secrets. `ssh-keygen` signs with a key that it never gets, and checks the signature. The official client for Python (`mcp` 2.3.0) connected in both ways of the protocol, listed the tools and made a token.
 
 Not tried: a person at a real terminal, an AI product, and a real service.
 

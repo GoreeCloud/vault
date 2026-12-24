@@ -66,6 +66,21 @@ fn the_passphrase_and_the_recovery_key_each_open_the_chamber() {
     assert_eq!(open_with(&scratch, PASSPHRASE), Ok(1), "still opens");
 }
 
+/// Asking once more who a person is, while the chamber is open.
+#[test]
+fn an_open_chamber_knows_its_own_passphrase() {
+    let scratch = Scratch::new();
+    let mut live = create(&scratch, secrets(PASSPHRASE).0);
+    let knows = |live: &Live, text: &str| live.opens_with(&passphrase(text)).unwrap();
+    assert!(knows(&live, PASSPHRASE));
+    assert!(!knows(&live, NEW_PASSPHRASE));
+    let (key, _) = new_secrets(&live);
+    assert!(knows(&live, PASSPHRASE), "nothing is changed yet");
+    live.change_key(key).unwrap();
+    assert!(!knows(&live, PASSPHRASE));
+    assert!(knows(&live, NEW_PASSPHRASE));
+}
+
 /// A forgotten passphrase: open with the recovery key and choose a new one.
 /// Afterwards none of the earlier secrets open this save or any later one.
 #[test]
