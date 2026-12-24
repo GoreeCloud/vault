@@ -33,7 +33,7 @@ pub(super) fn count(passwords: usize) -> String {
 }
 
 /// Why something did not work, and what a person can do.
-pub(super) fn explain(error: LiveError) -> &'static str {
+pub fn explain(error: LiveError) -> &'static str {
     use StoreError::*;
     let error = match error {
         LiveError::Store(error) => error,

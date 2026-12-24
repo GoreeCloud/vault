@@ -13,6 +13,7 @@ description = "What every GoreeCloud Vault app does, without a window. Made-up d
 goreecloud-vault-catalog = { path = "../../core/catalog" }
 goreecloud-vault-chamber = { path = "../../core/chamber" }
 goreecloud-vault-passwords = { path = "../../core/passwords" }
+goreecloud-vault-records = { path = "../../core/records" }
 # Only for its counter in an ordinary file, which protects nothing.
 goreecloud-vault-trial = { path = "../../qualification/trial" }
 # Android keeps its time zones in one file, which needs "tzdb-concatenated".

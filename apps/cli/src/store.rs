@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! One open vault: finding, reading, adding, changing and removing items.
+
+use crate::Done;
+use goreecloud_vault_app::folder::Folder;
+use goreecloud_vault_app::vault::{Clock, Secret, explain};
+use goreecloud_vault_catalog::{ChamberId, RecordKind};
+use goreecloud_vault_chamber::contents::{EditError, ItemId, Named};
+use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
+use goreecloud_vault_chamber::roster::DeviceName;
+use goreecloud_vault_chamber::store::StoreError;
+use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
+use goreecloud_vault_passwords::{Entry, Field as Part, Problem as EntryProblem};
+use goreecloud_vault_records::{Field, Problem, Record, is_label};
+use goreecloud_vault_trial::counter::FileCounter;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use zeroize::Zeroizing;
+
+/// Labels with this at the start belong to Vault itself.
+pub const RESERVED: &str = "vault-";
+/// Holds what an assistant may do with an item of this vault. See `action`.
+pub const ACTION: &str = "vault-action";
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    Password,
+    Note,
+    SshKey,
+    Token,
+    Other,
+}
+
+impl Kind {
+    fn stored(self) -> RecordKind {
+        match self {
+            Self::Password => RecordKind::Password,
+            Self::Note => RecordKind::SecureNote,
+            Self::SshKey => RecordKind::SshKey,
+            Self::Token => RecordKind::AccessToken,
+            Self::Other => RecordKind::CustomRecord,
+        }
+    }
+
+    fn of(kind: RecordKind) -> Option<Self> {
+        let all = [
+            Self::Password,
+            Self::Note,
+            Self::SshKey,
+            Self::Token,
+            Self::Other,
+        ];
+        all.into_iter().find(|known| known.stored() == kind)
+    }
+
+    /// The field that is meant if a person names only the item.
+    fn main(self) -> Option<&'static str> {
+        match self {
+            Self::Password => Some("password"),
+            Self::Note => Some("text"),
+            Self::SshKey => Some("private"),
+            Self::Token => Some("token"),
+            Self::Other => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Password => "password",
+            Self::Note => "note",
+            Self::SshKey => "SSH key",
+            Self::Token => "token",
+            Self::Other => "record",
+        }
+    }
+}
+
+/// What may be known about a field without seeing a secret.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Seen {
+    pub label: String,
+    /// `None` for a secret.
+    pub text: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Item {
+    /// What a person and a project call it. `None` if it has only a title.
+    pub name: Option<String>,
+    pub title: String,
+    pub kind: Kind,
+    pub fields: Vec<Seen>,
+    pub changed: u64,
+}
+
+struct Read {
+    kind: Kind,
+    title: String,
+    fields: Vec<Field>,
+    changed: u64,
+}
+
+pub struct Store {
+    live: LiveChamber<FileCounter>,
+    folder: Folder,
+    user: String,
+    clock: Clock,
+}
+
+pub fn chamber() -> ChamberId {
+    ChamberId::new(1).expect("one is a number")
+}
+
+fn failed(error: LiveError) -> String {
+    match error {
+        LiveError::Edit(EditError::NameUsed) => {
+            "That name was used before. A name is never given twice, so that a project cannot get another secret than it meant. Choose a new one.".into()
+        }
+        error => explain(error).into(),
+    }
+}
+
+fn record(problem: Problem) -> String {
+    match problem {
+        Problem::NoName => "It needs a title.".into(),
+        Problem::BadName => "The title is too long, or has a character that nobody can see.".into(),
+        Problem::BadLabel => {
+            "The name of a field has small letters, digits and single dashes, such as user-name."
+                .into()
+        }
+        Problem::Twice(label) => format!("There are two fields called {label}."),
+        Problem::Hidden(label) => {
+            format!("The field {label} has a character that nobody can see.")
+        }
+        Problem::TooMuch => "That is more than one item can hold.".into(),
+    }
+}
+
+fn entry(problem: EntryProblem) -> String {
+    let (what, part) = match problem {
+        EntryProblem::Missing(part) => ("is missing", part),
+        EntryProblem::TooLong(part) => ("is too long", part),
+        EntryProblem::Hidden(part) => ("has a character that nobody can see", part),
+    };
+    let part = match part {
+        Part::Name => "title",
+        Part::User => "login",
+        Part::Site => "site",
+        Part::Note => "note",
+        Part::Password => "password",
+    };
+    format!("The {part} {what}.")
+}
+
+pub fn field(label: &str, text: &str, secret: bool) -> Field {
+    Field {
+        label: label.into(),
+        text: Secret::new(text.to_owned()),
+        secret,
+    }
+}
+
+impl Store {
+    pub fn open(path: &Path, user: &str, phrase: &str, clock: Clock) -> Done<Self> {
+        // Looking must not make a vault.
+        if path.symlink_metadata().is_err() {
+            return Err(match user {
+                crate::users::ME => "You have no vault yet. Start with: gc-vault setup".into(),
+                user => format!("There is no user called {user}."),
+            });
+        }
+        let folder = Folder::open(path)?;
+        if !folder.used() {
+            return Err("This vault was not set up to the end. Start with: gc-vault setup".into());
+        }
+        let wrong = || "That passphrase does not open the vault.".to_owned();
+        let phrase = Passphrase::new(phrase).map_err(|_| wrong())?;
+        let unlock = Unlock::Passphrase(&phrase);
+        let live = LiveChamber::open(&folder.chamber(), &unlock, folder.counter(), chamber());
+        let mut live = live.map_err(|error| match error {
+            LiveError::Store(StoreError::Unreadable) => wrong(),
+            LiveError::Store(StoreError::Stale | StoreError::Unanchored) => {
+                "This is not your latest save. An old file may have been put back. The Vault app shows the copies, and lets you choose one.".into()
+            }
+            error => failed(error),
+        })?;
+        let name = DeviceName::new("This computer").expect("a fixed name");
+        let time = clock.clone();
+        live.identify(name, Box::new(move || time()));
+        Ok(Self {
+            live,
+            folder,
+            user: user.into(),
+            clock,
+        })
+    }
+
+    pub fn folder(&self) -> &Folder {
+        &self.folder
+    }
+
+    /// As slow as opening the vault.
+    pub fn opens_with(&self, phrase: &str) -> bool {
+        let phrase = Passphrase::new(phrase).ok();
+        phrase.is_some_and(|phrase| self.live.opens_with(&phrase).unwrap_or(false))
+    }
+
+    fn full(&self, name: &str) -> String {
+        format!("vault://{}/{name}", self.user)
+    }
+
+    fn read(&self, item: ItemId) -> Option<Read> {
+        // This preview has one device, so there is never a second value.
+        let values = self.live.contents().values(item);
+        let value = values.min_by(|a, b| a.payload.cmp(&b.payload))?;
+        let kind = Kind::of(value.kind)?;
+        if kind == Kind::Password {
+            let entry = Entry::from_bytes(&value.payload).ok()?;
+            let parts = [
+                ("login", Part::User, false),
+                ("site", Part::Site, false),
+                ("note", Part::Note, true),
+                ("password", Part::Password, true),
+            ];
+            return Some(Read {
+                kind,
+                title: entry.get(Part::Name).into(),
+                fields: parts
+                    .map(|(label, part, secret)| field(label, entry.get(part), secret))
+                    .into(),
+                changed: entry.changed,
+            });
+        }
+        let record = Record::from_bytes(&value.payload).ok()?;
+        Some(Read {
+            kind,
+            title: record.name().into(),
+            fields: record.fields().to_vec(),
+            changed: record.changed,
+        })
+    }
+
+    fn write(&self, read: &Read) -> Done<Zeroizing<Vec<u8>>> {
+        let now = (self.clock)();
+        if read.kind != Kind::Password {
+            let record = Record::new(&read.title, read.fields.clone(), now).map_err(record)?;
+            return Ok(record.to_bytes());
+        }
+        let known = ["login", "site", "note", "password"];
+        if let Some(other) = read.fields.iter().find(|f| !known.contains(&&*f.label)) {
+            return Err(format!(
+                "A password has the fields login, site, note and password, but not {}. For more, add a record of your own: gc-vault add other",
+                other.label
+            ));
+        }
+        let get = |label| {
+            let found = read.fields.iter().find(|field| field.label == label);
+            found.map_or("", |field| &**field.text)
+        };
+        let parts = [
+            &*read.title,
+            get("login"),
+            get("site"),
+            get("note"),
+            get("password"),
+        ];
+        Ok(Entry::new(parts, now).map_err(entry)?.to_bytes())
+    }
+
+    /// By title.
+    pub(crate) fn everything(&self) -> Vec<Item> {
+        let ids = self.live.contents().items();
+        let mut items: Vec<_> = ids
+            .filter_map(|id| Some(self.describe(id, self.read(id)?)))
+            .collect();
+        items.sort_by_cached_key(|item| (item.title.to_lowercase(), item.name.clone()));
+        items
+    }
+
+    /// Without those that belong to Vault itself.
+    pub fn items(&self) -> Vec<Item> {
+        let mut items = self.everything();
+        items.retain(|item| item.fields.iter().all(|field| field.label != ACTION));
+        items
+    }
+
+    fn describe(&self, id: ItemId, read: Read) -> Item {
+        let start = self.full("");
+        let mut names = self.live.contents().names();
+        let name = names.find_map(|(name, now)| {
+            let mine = now == Named::Item(id);
+            name.strip_prefix(&start).filter(|_| mine)
+        });
+        let seen = |field: &Field| Seen {
+            label: field.label.clone(),
+            text: (!field.secret).then(|| field.text.to_string()),
+        };
+        Item {
+            name: name.map(str::to_owned),
+            title: read.title,
+            kind: read.kind,
+            fields: read.fields.iter().map(seen).collect(),
+            changed: read.changed,
+        }
+    }
+
+    fn find(&self, name: &str) -> Done<ItemId> {
+        let contents = self.live.contents();
+        if is_label(name) {
+            match contents.named(&self.full(name)) {
+                Named::Item(item) => return Ok(item),
+                Named::Retired => return Err(format!("{name} was removed.")),
+                Named::Disputed => return Err(format!("{name} stands for two items.")),
+                Named::Unknown => {}
+            }
+        }
+        // Those that the app made have a title only.
+        let same = |id: &ItemId| self.read(*id).is_some_and(|read| read.title == name);
+        let mut found = contents.items().filter(same);
+        match (found.next(), found.next()) {
+            (Some(item), None) => Ok(item),
+            (Some(_), Some(_)) => Err(format!(
+                "Several items have the title {name}. Give one of them a name in the app's list first."
+            )),
+            _ => Err(format!("There is nothing called {name}.")),
+        }
+    }
+
+    fn present(&self, name: &str) -> Done<(ItemId, Read)> {
+        let id = self.find(name)?;
+        let read = self.read(id).ok_or(format!(
+            "{name} was made by a newer version of Vault, or is damaged."
+        ))?;
+        Ok((id, read))
+    }
+
+    pub fn look(&self, name: &str) -> Done<Item> {
+        let (id, read) = self.present(name)?;
+        Ok(self.describe(id, read))
+    }
+
+    /// The text of a field, secret or not. Without a label, the one that the
+    /// item is for.
+    pub fn get(&self, name: &str, label: Option<&str>) -> Done<Secret> {
+        let (_, read) = self.present(name)?;
+        let mut secrets = read.fields.iter().filter(|field| field.secret);
+        let only = match (secrets.next(), secrets.next()) {
+            (Some(field), None) => Some(&*field.label),
+            _ => None,
+        };
+        let label = label.or(read.kind.main()).or(only).ok_or(format!(
+            "Say which field of {name} you mean, such as {name}.password"
+        ))?;
+        let found = read.fields.iter().find(|field| field.label == label);
+        let found = found.ok_or(format!("{name} has no field called {label}."))?;
+        Ok(found.text.clone())
+    }
+
+    fn allowed(fields: &[Field]) -> Done<()> {
+        match fields.iter().any(|f| f.label.starts_with(RESERVED)) {
+            true => Err(format!("Names that begin with {RESERVED} belong to Vault.")),
+            false => Ok(()),
+        }
+    }
+
+    pub fn add(&mut self, kind: Kind, name: &str, title: &str, fields: Vec<Field>) -> Done<()> {
+        Self::allowed(&fields)?;
+        self.put(kind, name, title, fields)
+    }
+
+    /// Also for what belongs to Vault itself.
+    pub(crate) fn put(
+        &mut self,
+        kind: Kind,
+        name: &str,
+        title: &str,
+        fields: Vec<Field>,
+    ) -> Done<()> {
+        if !is_label(name) {
+            return Err(
+                "A name has small letters, digits and single dashes, such as home-router. A title can have anything."
+                    .into(),
+            );
+        }
+        let full = self.full(name);
+        let read = Read {
+            kind,
+            title: title.into(),
+            fields,
+            changed: 0,
+        };
+        let bytes = self.write(&read)?;
+        let made = self.live.change(|draft| {
+            let id = draft.add_record(kind.stored(), bytes)?;
+            draft.add_reference(&full, id)
+        });
+        made.map_err(failed)
+    }
+
+    fn change(&mut self, name: &str, edit: impl FnOnce(&mut Read) -> Done<()>) -> Done<()> {
+        let (id, mut read) = self.present(name)?;
+        edit(&mut read)?;
+        let bytes = self.write(&read)?;
+        let changed = self.live.change(|draft| draft.replace_payload(id, bytes));
+        changed.map_err(failed)
+    }
+
+    /// Give a field another text, or add it. `None` removes it.
+    pub fn set(&mut self, name: &str, label: &str, new: Option<Field>) -> Done<()> {
+        Self::allowed(new.as_slice())?;
+        self.change(name, |read| {
+            let at = read.fields.iter().position(|field| field.label == label);
+            match (at, new) {
+                (Some(at), Some(new)) => {
+                    // It stays a secret, whatever is said now.
+                    let secret = read.fields[at].secret || new.secret;
+                    read.fields[at] = Field { secret, ..new };
+                }
+                (None, Some(new)) => read.fields.push(new),
+                (Some(at), None) => drop(read.fields.remove(at)),
+                (None, None) => return Err(format!("{name} has no field called {label}.")),
+            }
+            Ok(())
+        })
+    }
+
+    pub fn rename(&mut self, name: &str, title: &str) -> Done<()> {
+        self.change(name, |read| {
+            read.title = title.into();
+            Ok(())
+        })
+    }
+
+    /// A name for an item that the app made. Projects need one.
+    pub fn name(&mut self, title: &str, name: &str) -> Done<()> {
+        if !is_label(name) {
+            return Err("A name has small letters, digits and single dashes.".into());
+        }
+        let (id, full) = (self.find(title)?, self.full(name));
+        let named = self.live.change(|draft| draft.add_reference(&full, id));
+        named.map_err(failed)
+    }
+
+    pub fn remove(&mut self, name: &str) -> Done<()> {
+        let id = self.find(name)?;
+        let removed = self.live.change(|draft| draft.retire_record(id));
+        removed.map_err(failed)
+    }
+}

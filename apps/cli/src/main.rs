@@ -1,0 +1,756 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! `gc-vault`: what a person types.
+
+#![forbid(unsafe_code)]
+
+use gc_vault::action::{self, Action};
+use gc_vault::project::{Plan, Source, Wanted, read, variable};
+use gc_vault::store::{Item, Kind};
+use gc_vault::terminal::Person;
+use gc_vault::users::{ME, Users};
+use gc_vault::wire::{Link, NewField, Reply, Request, Value};
+use gc_vault::{Done, mcp, serve};
+use goreecloud_vault_app::folder::Folder;
+use goreecloud_vault_app::vault::{Secret, explain};
+use goreecloud_vault_app::when;
+use goreecloud_vault_chamber::live::LiveChamber;
+use goreecloud_vault_chamber::unlock::{MIN_PASSPHRASE_CHARS, Passphrase, Proposal};
+use std::os::unix::process::CommandExt;
+use std::process::{Command, ExitCode};
+
+const HELP: &str = "\
+GoreeCloud Vault on the command line. A preview: use made-up data only.
+
+Your vault
+  gc-vault setup                    Make your vault, or finish with the app's one
+  gc-vault unlock                   Open it in this terminal   [--minutes 15]
+  gc-vault lock                     Close it, and end what programs may still use
+  gc-vault status                   What is open, and who is waiting for you
+  gc-vault history                  What was done since it was opened
+
+What is in it
+  gc-vault list [WORD]              Names and titles, never secrets
+  gc-vault show NAME                Everything about it that is not secret
+  gc-vault get NAME[.FIELD]         See a secret. Asks for the passphrase again
+  gc-vault add password NAME        Vault makes it     [--length 20] [--no-symbols]
+  gc-vault add token NAME           Vault makes it
+  gc-vault add ssh-key NAME         Vault makes it, and shows the public part
+  gc-vault add note NAME            Reads the text until Ctrl-D
+  gc-vault add other NAME           A record of your own, for set
+      [--title TEXT] [--login TEXT] [--site TEXT] [--comment TEXT]
+      [--type]                      Type the password or token yourself
+  gc-vault set NAME.FIELD           Type a new text    [--make] [--open]
+  gc-vault set NAME --title TEXT    Give it another title
+  gc-vault name TITLE NAME          Name something that you made in the app
+  gc-vault remove NAME[.FIELD]      Asks first
+
+Using secrets without typing them
+  gc-vault run -- PROGRAM ...       With the secrets that vault.env names
+      [--file FILE] [--set VAR=NAME.FIELD] [--fill FILE] [--ssh NAME]
+
+Users of this computer
+  gc-vault user list
+  gc-vault user add NAME            With a vault, passphrase and recovery key of its own
+  gc-vault user remove NAME         Asks first, and keeps the vault aside
+
+Assistants
+  gc-vault mcp                      For the settings of an AI assistant
+  gc-vault requests                 Answer what assistants ask for
+  gc-vault action list
+  gc-vault action add NAME --about TEXT [as for run] -- PROGRAM ...
+  gc-vault action try NAME
+  gc-vault action remove NAME
+
+Everywhere
+  --user NAME    The vault of another user
+  --stdin        Read passphrases and answers from standard input, one line each
+  --yes          Agree beforehand
+
+A secret is never a word of a command: others could see it, and your shell keeps it.
+";
+
+/// The words of a command, with its options taken out.
+struct Words {
+    plain: Vec<String>,
+    options: Vec<(String, Option<String>)>,
+    /// Everything after `--`.
+    program: Vec<String>,
+}
+
+const WITH_TEXT: [&str; 12] = [
+    "about", "comment", "file", "fill", "length", "login", "minutes", "set", "site", "ssh",
+    "title", "user",
+];
+const ALONE: [&str; 6] = ["make", "no-symbols", "open", "stdin", "type", "yes"];
+
+impl Words {
+    fn split(mut words: impl Iterator<Item = String>) -> Done<Self> {
+        let mut found = Self {
+            plain: Vec::new(),
+            options: Vec::new(),
+            program: Vec::new(),
+        };
+        while let Some(word) = words.next() {
+            if word == "--" {
+                found.program = words.collect();
+                break;
+            }
+            let Some(option) = word.strip_prefix("--") else {
+                found.plain.push(word);
+                continue;
+            };
+            let (name, text) = match option.split_once('=') {
+                Some((name, text)) => (name, Some(text.to_owned())),
+                None => (option, None),
+            };
+            let text = match (WITH_TEXT.contains(&name), ALONE.contains(&name), text) {
+                (true, _, Some(text)) => Some(text),
+                (true, _, None) => Some(words.next().ok_or(format!("--{name} needs a text."))?),
+                (_, true, None) => None,
+                _ => return Err(format!("There is no option --{name} like that. See: gc-vault help")),
+            };
+            found.options.push((name.to_owned(), text));
+        }
+        Ok(found)
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.options.iter().any(|(option, _)| option == name)
+    }
+
+    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+        let fits = self.options.iter().filter(move |(option, _)| option == name);
+        fits.filter_map(|(_, text)| text.as_deref())
+    }
+
+    fn one(&self, name: &str) -> Option<&str> {
+        self.all(name).last()
+    }
+
+    fn number(&self, name: &str, usual: u64) -> Done<u64> {
+        match self.one(name) {
+            None => Ok(usual),
+            Some(text) => text.parse().map_err(|_| format!("--{name} needs a number.")),
+        }
+    }
+
+    /// Refuse what the command does not know, instead of ignoring it.
+    fn only(&self, options: &[&str]) -> Done<()> {
+        let known = |name: &str| ["user", "stdin", "yes"].contains(&name) || options.contains(&name);
+        match self.options.iter().find(|(name, _)| !known(name)) {
+            Some((name, _)) => Err(format!("--{name} does nothing here. See: gc-vault help")),
+            None => Ok(()),
+        }
+    }
+
+    fn user(&self) -> String {
+        self.one("user").unwrap_or(ME).to_owned()
+    }
+
+    fn person(&self) -> Person {
+        Person {
+            lines: self.has("stdin"),
+            yes: self.has("yes"),
+        }
+    }
+}
+
+const ODD: &str = "Vault gave an unexpected answer.";
+
+fn link() -> Done<Link> {
+    Link::to(&serve::socket(&serve::runtime()?))?
+        .ok_or("Your vault is locked. Open it with: gc-vault unlock".into())
+}
+
+fn ask(request: &Request) -> Done<Reply> {
+    link()?.ask(request)
+}
+
+/// Ask for something that is only done or not.
+fn order(request: &Request) -> Done<()> {
+    match ask(request)? {
+        Reply::Done { text } => {
+            println!("{text}");
+            Ok(())
+        }
+        _ => Err(ODD.into()),
+    }
+}
+
+fn now() -> u64 {
+    serve::clock()()
+}
+
+fn setup(users: &Users, user: &str, person: Person) -> Done<()> {
+    let folder = Folder::open(&users.folder(user)?)?;
+    if folder.used() {
+        return Err(match user {
+            ME => "You have a vault already. Open it with: gc-vault unlock".into(),
+            user => format!("There is a user called {user}."),
+        });
+    }
+    eprintln!("Preview: use a made-up passphrase that you use nowhere else, and made-up data only.");
+    eprintln!("Choose a passphrase with at least {MIN_PASSPHRASE_CHARS} characters. Nobody can reset it for you.");
+    let typed = person.secret("Passphrase")?;
+    let phrase = Passphrase::new(&typed).map_err(|_| {
+        format!("Use at least {MIN_PASSPHRASE_CHARS} characters that every keyboard can type.")
+    })?;
+    if !person.lines && person.secret("The same once more")? != typed {
+        return Err("Those were two different passphrases. Nothing was made.".into());
+    }
+    let proposal = Proposal::new(&phrase)
+        .map_err(|_| "There is too little free memory. Nothing was made.")?;
+    eprintln!("\nWrite this recovery key on paper. It opens the vault if you forget the passphrase.");
+    println!("\n    {}\n", *proposal.recovery_text());
+    let key = loop {
+        let typed = person.secret("Type it from the paper (nothing is shown)")?;
+        match proposal.confirm(&typed) {
+            Some(key) => break key,
+            None if person.lines => return Err("That is not the recovery key.".into()),
+            None => eprintln!("That is not it. Look at each group again."),
+        }
+    };
+    let made = LiveChamber::create(
+        &folder.chamber(),
+        key,
+        folder.counter(),
+        gc_vault::store::chamber(),
+    );
+    made.map_err(|error| explain(error).to_owned())?;
+    println!("The vault is ready. Open it with: gc-vault unlock{}", match user {
+        ME => String::new(),
+        user => format!(" --user {user}"),
+    });
+    Ok(())
+}
+
+fn unlock(words: &Words) -> Done<()> {
+    let user = words.user();
+    let phrase = words.person().secret("Passphrase")?;
+    let minutes = words.number("minutes", 15)?;
+    let mut link = serve::start(&serve::runtime()?)?;
+    let request = Request::Unlock {
+        user,
+        phrase,
+        minutes,
+    };
+    match link.ask(&request)? {
+        Reply::Done { text } => println!("{text}"),
+        _ => return Err(ODD.into()),
+    }
+    Ok(())
+}
+
+fn status() -> Done<()> {
+    let runtime = serve::runtime()?;
+    let Some(mut link) = Link::to(&serve::socket(&runtime))? else {
+        println!("Everything is locked.");
+        return Ok(());
+    };
+    let Reply::Status { open, waiting } = link.ask(&Request::Status {})? else {
+        return Err(ODD.into());
+    };
+    if open.is_empty() {
+        println!("Everything is locked.");
+    }
+    for vault in &open {
+        let place = if vault.here { "in this terminal" } else { "in another terminal" };
+        println!(
+            "{}: open {place}, locks after {} minutes without use",
+            vault.user, vault.minutes
+        );
+    }
+    if waiting > 0 {
+        println!("Assistants wait for {waiting} answers from you: gc-vault requests");
+    }
+    Ok(())
+}
+
+fn list(words: &Words) -> Done<()> {
+    let user = words.user();
+    let Reply::Items { items } = ask(&Request::List { user })? else {
+        return Err(ODD.into());
+    };
+    let search = words.plain.get(1).map(|word| word.to_lowercase());
+    let fits = |item: &&Item| {
+        let name = item.name.as_deref().unwrap_or_default();
+        let title = item.title.to_lowercase();
+        let word = search.as_deref().unwrap_or_default();
+        name.contains(word) || title.contains(word)
+    };
+    let items: Vec<_> = items.iter().filter(fits).collect();
+    let name = |item: &Item| item.name.clone().unwrap_or("-".into());
+    let wide = items.iter().map(|item| name(item).len()).max().unwrap_or(0);
+    for item in &items {
+        let kind = item.kind.word();
+        println!("{:wide$}  {kind:8}  {}", name(item), item.title);
+    }
+    if items.is_empty() {
+        eprintln!("There is nothing.");
+    }
+    if items.iter().any(|item| item.name.is_none()) {
+        eprintln!("\n- has no name yet. Give it one with: gc-vault name TITLE NAME");
+    }
+    Ok(())
+}
+
+fn show(words: &Words) -> Done<()> {
+    let item = words.plain.get(1).ok_or("Say what: gc-vault show NAME")?;
+    let request = Request::Look {
+        user: words.user(),
+        item: item.clone(),
+    };
+    let Reply::Item { item } = ask(&request)? else {
+        return Err(ODD.into());
+    };
+    println!("{} ({})", item.title, item.kind.word());
+    println!("Changed {}", when::minute(item.changed, now()));
+    for field in &item.fields {
+        match &field.text {
+            Some(text) if text.is_empty() => {}
+            Some(text) => println!("{}: {text}", field.label),
+            None => println!("{}: secret", field.label),
+        }
+    }
+    Ok(())
+}
+
+/// `NAME` or `NAME.FIELD`. A title can have a dot in it, a name cannot.
+fn place(words: &Words, example: &str) -> Done<(String, Option<String>)> {
+    let text = words.plain.get(1).ok_or(format!("Say what: gc-vault {example}"))?;
+    Ok(match Wanted::parse(text) {
+        Some(wanted) if wanted.user.is_none() => (wanted.item, wanted.field),
+        _ => (text.clone(), None),
+    })
+}
+
+fn get(words: &Words) -> Done<()> {
+    let (item, field) = place(words, "get NAME.FIELD")?;
+    let mut link = link()?;
+    let request = Request::See {
+        user: words.user(),
+        item,
+        field,
+        phrase: words.person().secret("Passphrase, to see it")?,
+    };
+    match link.ask(&request)? {
+        Reply::Secret { text } => println!("{}", *text),
+        _ => return Err(ODD.into()),
+    }
+    Ok(())
+}
+
+fn given(label: &str, text: &str) -> NewField {
+    NewField {
+        label: label.into(),
+        value: Value::Given(Secret::new(text.into())),
+        secret: false,
+    }
+}
+
+fn add(words: &Words) -> Done<()> {
+    let [_, kind, name] = &words.plain[..] else {
+        return Err("Say what: gc-vault add password NAME".into());
+    };
+    let kind = match &**kind {
+        "password" => Kind::Password,
+        "token" => Kind::Token,
+        "ssh-key" => Kind::SshKey,
+        "note" => Kind::Note,
+        "other" => Kind::Other,
+        _ => return Err("Vault can add a password, token, ssh-key, note or other.".into()),
+    };
+    let person = words.person();
+    // Before anything is typed for nothing.
+    let mut link = link()?;
+    let mut fields = Vec::new();
+    for label in ["login", "site", "comment"] {
+        fields.extend(words.one(label).map(|text| given(label, text)));
+    }
+    let own = |what: &str| -> Done<Value> {
+        eprintln!("Preview: only a made-up one.");
+        person.secret(what).map(Value::Given)
+    };
+    let secret = match (kind, words.has("type")) {
+        (Kind::Password, true) => Some(("password", own("Password")?)),
+        (Kind::Token, true) => Some(("token", own("Token")?)),
+        (Kind::Password, false) => {
+            let length = usize::try_from(words.number("length", 20)?).unwrap_or(usize::MAX);
+            let symbols = !words.has("no-symbols");
+            Some(("password", Value::Password { length, symbols }))
+        }
+        (Kind::Token, false) => Some(("token", Value::Token)),
+        (Kind::Note, _) => {
+            use std::io::{IsTerminal, Read};
+            if std::io::stdin().is_terminal() {
+                eprintln!("Preview: made-up data only. Write the note, then press Ctrl-D.");
+            }
+            let mut text = Secret::new(String::with_capacity(64 * 1024));
+            let read = std::io::stdin().lock().read_to_string(&mut text);
+            read.map_err(|_| "The note is not text.")?;
+            let text = Secret::new(text.trim_end_matches('\n').into());
+            Some(("text", Value::Given(text)))
+        }
+        (Kind::SshKey | Kind::Other, _) => None,
+    };
+    fields.extend(secret.map(|(label, value)| NewField {
+        label: label.into(),
+        value,
+        secret: true,
+    }));
+    let request = Request::Add {
+        user: words.user(),
+        kind,
+        name: name.clone(),
+        title: words.one("title").unwrap_or_default().into(),
+        fields,
+    };
+    match link.ask(&request)? {
+        Reply::Done { text } => println!("{text}"),
+        _ => return Err(ODD.into()),
+    }
+    Ok(())
+}
+
+fn set(words: &Words) -> Done<()> {
+    let (item, field) = place(words, "set NAME.FIELD")?;
+    let user = words.user();
+    if let Some(title) = words.one("title") {
+        let title = title.to_owned();
+        return order(&Request::Rename { user, item, title });
+    }
+    let label = field.ok_or("Say which field: gc-vault set NAME.FIELD")?;
+    let mut link = link()?;
+    let value = match words.has("make") {
+        true => Value::Token,
+        false => {
+            eprintln!("Preview: only made-up data.");
+            Value::Given(words.person().secret(&format!("New text for {item}.{label}"))?)
+        }
+    };
+    let new = NewField {
+        label,
+        value,
+        secret: !words.has("open"),
+    };
+    match link.ask(&Request::Set { user, item, new })? {
+        Reply::Done { text } => println!("{text}"),
+        _ => return Err(ODD.into()),
+    }
+    Ok(())
+}
+
+fn remove(words: &Words) -> Done<()> {
+    let (item, field) = place(words, "remove NAME")?;
+    let (user, person) = (words.user(), words.person());
+    let look = Request::Look {
+        user: user.clone(),
+        item: item.clone(),
+    };
+    let Reply::Item { item: found } = ask(&look)? else {
+        return Err(ODD.into());
+    };
+    if let Some(field) = field {
+        person.agrees(&format!("Remove {field} from {}?", found.title))?;
+        return order(&Request::Unset { user, item, field });
+    }
+    person.agrees(&format!(
+        "Remove the {} {}? It is gone for good, and its name is not given again.",
+        found.kind.word(),
+        found.title
+    ))?;
+    order(&Request::Remove { user, item })
+}
+
+/// What a program gets, from the options and the files of the project.
+fn plan(words: &Words) -> Done<(Plan, Vec<String>)> {
+    let open = |path: &str| {
+        let text = std::fs::read_to_string(path);
+        text.map_err(|error| format!("{path} cannot be read: {error}."))
+    };
+    let mut plan = Plan::default();
+    let mut projects: Vec<String> = words.all("file").map(str::to_owned).collect();
+    let asked = ["file", "set", "fill", "ssh"].iter().any(|name| words.has(name));
+    if !asked {
+        if !std::path::Path::new("vault.env").exists() {
+            return Err(
+                "This folder has no vault.env. Name the secrets with --set VAR=NAME.FIELD, or write a vault.env."
+                    .into(),
+            );
+        }
+        projects.push("vault.env".into());
+    }
+    for path in &projects {
+        let found = read(&open(path)?).map_err(|why| format!("{path}, {why}"))?;
+        plan.env.extend(found);
+    }
+    for text in words.all("set") {
+        let (name, value) = text.split_once('=').ok_or("--set needs VAR=NAME.FIELD")?;
+        variable(name)?;
+        let source = Source::parse(value).ok_or(
+            "After --set VAR= comes the name of a secret, and never the secret itself: others can see the words of a command.",
+        )?;
+        plan.env.push((name.into(), source));
+    }
+    for path in words.all("fill") {
+        plan.files.push((path.into(), open(path)?));
+        projects.push(path.into());
+    }
+    for name in words.all("ssh") {
+        let wanted = Wanted::parse(name).ok_or("--ssh needs the name of an SSH key.")?;
+        plan.ssh.push(wanted);
+    }
+    // The last one counts, as in a shell.
+    let mut seen = std::collections::BTreeSet::new();
+    plan.env.reverse();
+    plan.env.retain(|(name, _)| seen.insert(name.clone()));
+    plan.env.reverse();
+    Ok((plan, projects))
+}
+
+fn run(words: &Words) -> Done<()> {
+    if words.program.is_empty() {
+        return Err("Say which program after --, such as: gc-vault run -- npm start".into());
+    }
+    let (plan, projects) = plan(words)?;
+    let mut link = link()?;
+    // A project can come from anybody, and could name any of your secrets.
+    if !projects.is_empty() {
+        eprintln!("{} would get from {}:", words.program[0], projects.join(" and "));
+        for wanted in plan.wants() {
+            eprintln!("  {wanted}");
+        }
+        words.person().agrees("Give it these?")?;
+    }
+    let request = Request::Run {
+        user: words.user(),
+        plan,
+    };
+    let Reply::Ready { env, files } = link.ask(&request)? else {
+        return Err(ODD.into());
+    };
+    let program = action::words(&words.program, &files);
+    // The program keeps this connection, and with it its files and keys.
+    let stream = link.into_stream();
+    let kept = rustix::io::fcntl_setfd(&stream, rustix::io::FdFlags::empty());
+    kept.map_err(|error| format!("The program cannot be started: {error}."))?;
+    let error = Command::new(&program[0])
+        .args(&program[1..])
+        .envs(env.iter().map(|(name, value)| (name, &**value)))
+        .exec();
+    Err(format!("{} cannot be started: {error}.", program[0]))
+}
+
+fn user(words: &Words, users: &Users) -> Done<()> {
+    let person = words.person();
+    match &words.plain.iter().map(String::as_str).collect::<Vec<_>>()[1..] {
+        [] | ["list"] => {
+            for user in users.list() {
+                println!("{user}{}", if user == ME { "  (you)" } else { "" });
+            }
+            Ok(())
+        }
+        ["add", name] => setup(users, name, person),
+        ["remove", name] => {
+            let name = (*name).to_owned();
+            if !users.list().contains(&name) {
+                return Err(format!("There is no user called {name}."));
+            }
+            person.agrees(&format!(
+                "Remove the user {name}? The vault is moved aside, and not deleted."
+            ))?;
+            let runtime = serve::runtime()?;
+            if let Some(mut link) = Link::to(&serve::socket(&runtime))? {
+                link.ask(&Request::Lock {
+                    user: Some(name.clone()),
+                })?;
+            }
+            let kept = users.remove(&name, now())?;
+            println!("{name} is no longer a user. The vault is kept in {}", kept.display());
+            Ok(())
+        }
+        _ => Err("gc-vault user list, add NAME or remove NAME".into()),
+    }
+}
+
+fn action(words: &Words) -> Done<()> {
+    let (user, person) = (words.user(), words.person());
+    match &words.plain.iter().map(String::as_str).collect::<Vec<_>>()[1..] {
+        [] | ["list"] => {
+            let Reply::Actions { actions } = ask(&Request::Actions { user })? else {
+                return Err(ODD.into());
+            };
+            for action in &actions {
+                println!("{}: {}\n    {}", action.name, action.about, action.text);
+            }
+            if actions.is_empty() {
+                eprintln!("Assistants may use nothing yet.");
+            }
+            Ok(())
+        }
+        ["add", name] => {
+            let about = words.one("about").ok_or(
+                "Say with --about what it does. An assistant reads that.",
+            )?;
+            if words.program.is_empty() {
+                return Err("Say which program after --".into());
+            }
+            let (plan, _) = plan(words)?;
+            let folder = std::env::current_dir();
+            let folder = folder.map_err(|error| format!("This folder has no path: {error}."))?;
+            eprintln!("An assistant could then start, whenever your vault is open and without asking:");
+            eprintln!("  {}\n  in {}", words.program.join(" "), folder.display());
+            for wanted in plan.wants() {
+                eprintln!("  {wanted}");
+            }
+            eprintln!("It gets what the program prints, with the secrets hidden. A program that changes a secret before printing it gives it away.");
+            person.agrees("Allow this?")?;
+            order(&Request::Allow {
+                user,
+                name: (*name).into(),
+                action: Action {
+                    about: about.into(),
+                    plan,
+                    program: words.program.clone(),
+                    folder,
+                },
+            })
+        }
+        ["try", name] => {
+            let name = (*name).into();
+            let Reply::Output { text, code } = ask(&Request::Perform { user, name })? else {
+                return Err(ODD.into());
+            };
+            print!("{text}");
+            match code {
+                Some(0) => Ok(()),
+                Some(code) => Err(format!("It ended with the number {code}.")),
+                None => Err("It was stopped.".into()),
+            }
+        }
+        ["remove", name] => {
+            person.agrees(&format!("Take back the action {name}?"))?;
+            let name = (*name).into();
+            order(&Request::Disallow { user, name })
+        }
+        _ => Err("gc-vault action list, add NAME, try NAME or remove NAME".into()),
+    }
+}
+
+fn requests(words: &Words, users: &Users) -> Done<()> {
+    let mut link = link()?;
+    let Reply::Wishes { wishes } = link.ask(&Request::Wishes {})? else {
+        return Err(ODD.into());
+    };
+    if wishes.is_empty() {
+        println!("Nobody is waiting for you.");
+    }
+    let person = words.person();
+    for wish in wishes {
+        println!("\n{} asks: {}", wish.assistant, wish.text);
+        if wish.user != ME {
+            println!("In the vault of {}", wish.user);
+        }
+        println!("It says why: {}", wish.reason);
+        let yes = person.agrees("Agree?").is_ok();
+        let decided = (|| {
+            let phrase = match yes {
+                true => person.secret("Passphrase, to agree")?,
+                false => Secret::default(),
+            };
+            if let (true, Some(name)) = (yes, &wish.add_user) {
+                println!("The new user chooses a passphrase now.");
+                setup(users, name, person)?;
+            }
+            let id = wish.id;
+            link.ask(&Request::Decide { id, yes, phrase })
+        })();
+        match decided {
+            Ok(Reply::Done { text }) => println!("{text}"),
+            Ok(_) => println!("{ODD}"),
+            Err(why) => println!("{why}"),
+        }
+    }
+    Ok(())
+}
+
+fn start() -> Done<()> {
+    let mut args = Vec::new();
+    for word in std::env::args_os().skip(1) {
+        args.push(word.into_string().map_err(|_| "A word of the command is not text.")?);
+    }
+    let words = Words::split(args.into_iter())?;
+    let users = Users::here()?;
+    let command = words.plain.first().map_or("help", String::as_str);
+    words.only(match command {
+        "unlock" => &["minutes"],
+        "add" => &[
+            "title", "login", "site", "comment", "length", "no-symbols", "type",
+        ],
+        "set" => &["title", "make", "open"],
+        "run" => &["file", "set", "fill", "ssh"],
+        "action" => &["about", "file", "set", "fill", "ssh"],
+        _ => &[],
+    })?;
+    if !words.program.is_empty() && !["run", "action"].contains(&command) {
+        return Err("Only run and action start a program.".into());
+    }
+    let person = words.person();
+    match command {
+        "help" => {
+            print!("{HELP}");
+            Ok(())
+        }
+        "setup" => setup(&users, ME, person),
+        "unlock" => unlock(&words),
+        "lock" => match Link::to(&serve::socket(&serve::runtime()?))? {
+            Some(_) => order(&Request::Lock {
+                user: words.one("user").map(str::to_owned),
+            }),
+            None => {
+                println!("Everything is locked.");
+                Ok(())
+            }
+        },
+        "status" => status(),
+        "history" => match ask(&Request::History {})? {
+            Reply::History { lines } => {
+                lines.iter().for_each(|line| println!("{line}"));
+                Ok(())
+            }
+            _ => Err(ODD.into()),
+        },
+        "list" => list(&words),
+        "show" => show(&words),
+        "get" => get(&words),
+        "add" => add(&words),
+        "set" => set(&words),
+        "name" => match &words.plain[1..] {
+            [title, name] => order(&Request::Name {
+                user: words.user(),
+                title: title.clone(),
+                name: name.clone(),
+            }),
+            _ => Err("gc-vault name TITLE NAME".into()),
+        },
+        "remove" => remove(&words),
+        "run" => run(&words),
+        "user" => user(&words, &users),
+        "action" => action(&words),
+        "requests" => requests(&words, &users),
+        "mcp" => mcp::run(serve::runtime()?),
+        // Only started by `unlock`.
+        "keep" => serve::keep(users),
+        other => Err(format!("There is no command {other}. See: gc-vault help")),
+    }
+}
+
+fn main() -> ExitCode {
+    match start() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("{why}");
+            ExitCode::FAILURE
+        }
+    }
+}
