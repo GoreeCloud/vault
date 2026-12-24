@@ -107,7 +107,11 @@ impl Words {
                 (true, _, Some(text)) => Some(text),
                 (true, _, None) => Some(words.next().ok_or(format!("--{name} needs a text."))?),
                 (_, true, None) => None,
-                _ => return Err(format!("There is no option --{name} like that. See: gc-vault help")),
+                _ => {
+                    return Err(format!(
+                        "There is no option --{name} like that. See: gc-vault help"
+                    ));
+                }
             };
             found.options.push((name.to_owned(), text));
         }
@@ -119,7 +123,10 @@ impl Words {
     }
 
     fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
-        let fits = self.options.iter().filter(move |(option, _)| option == name);
+        let fits = self
+            .options
+            .iter()
+            .filter(move |(option, _)| option == name);
         fits.filter_map(|(_, text)| text.as_deref())
     }
 
@@ -130,13 +137,16 @@ impl Words {
     fn number(&self, name: &str, usual: u64) -> Done<u64> {
         match self.one(name) {
             None => Ok(usual),
-            Some(text) => text.parse().map_err(|_| format!("--{name} needs a number.")),
+            Some(text) => text
+                .parse()
+                .map_err(|_| format!("--{name} needs a number.")),
         }
     }
 
     /// Refuse what the command does not know, instead of ignoring it.
     fn only(&self, options: &[&str]) -> Done<()> {
-        let known = |name: &str| ["user", "stdin", "yes"].contains(&name) || options.contains(&name);
+        let known =
+            |name: &str| ["user", "stdin", "yes"].contains(&name) || options.contains(&name);
         match self.options.iter().find(|(name, _)| !known(name)) {
             Some((name, _)) => Err(format!("--{name} does nothing here. See: gc-vault help")),
             None => Ok(()),
@@ -189,8 +199,12 @@ fn setup(users: &Users, user: &str, person: Person) -> Done<()> {
             user => format!("There is a user called {user}."),
         });
     }
-    eprintln!("Preview: use a made-up passphrase that you use nowhere else, and made-up data only.");
-    eprintln!("Choose a passphrase with at least {MIN_PASSPHRASE_CHARS} characters. Nobody can reset it for you.");
+    eprintln!(
+        "Preview: use a made-up passphrase that you use nowhere else, and made-up data only."
+    );
+    eprintln!(
+        "Choose a passphrase with at least {MIN_PASSPHRASE_CHARS} characters. Nobody can reset it for you."
+    );
     let typed = person.secret("Passphrase")?;
     let phrase = Passphrase::new(&typed).map_err(|_| {
         format!("Use at least {MIN_PASSPHRASE_CHARS} characters that every keyboard can type.")
@@ -198,9 +212,11 @@ fn setup(users: &Users, user: &str, person: Person) -> Done<()> {
     if !person.lines && person.secret("The same once more")? != typed {
         return Err("Those were two different passphrases. Nothing was made.".into());
     }
-    let proposal = Proposal::new(&phrase)
-        .map_err(|_| "There is too little free memory. Nothing was made.")?;
-    eprintln!("\nWrite this recovery key on paper. It opens the vault if you forget the passphrase.");
+    let proposal =
+        Proposal::new(&phrase).map_err(|_| "There is too little free memory. Nothing was made.")?;
+    eprintln!(
+        "\nWrite this recovery key on paper. It opens the vault if you forget the passphrase."
+    );
     println!("\n    {}\n", *proposal.recovery_text());
     let key = loop {
         let typed = person.secret("Type it from the paper (nothing is shown)")?;
@@ -217,10 +233,13 @@ fn setup(users: &Users, user: &str, person: Person) -> Done<()> {
         gc_vault::store::chamber(),
     );
     made.map_err(|error| explain(error).to_owned())?;
-    println!("The vault is ready. Open it with: gc-vault unlock{}", match user {
-        ME => String::new(),
-        user => format!(" --user {user}"),
-    });
+    println!(
+        "The vault is ready. Open it with: gc-vault unlock{}",
+        match user {
+            ME => String::new(),
+            user => format!(" --user {user}"),
+        }
+    );
     Ok(())
 }
 
@@ -254,7 +273,11 @@ fn status() -> Done<()> {
         println!("Everything is locked.");
     }
     for vault in &open {
-        let place = if vault.here { "in this terminal" } else { "in another terminal" };
+        let place = if vault.here {
+            "in this terminal"
+        } else {
+            "in another terminal"
+        };
         println!(
             "{}: open {place}, locks after {} minutes without use",
             vault.user, vault.minutes
@@ -317,7 +340,10 @@ fn show(words: &Words) -> Done<()> {
 
 /// `NAME` or `NAME.FIELD`. A title can have a dot in it, a name cannot.
 fn place(words: &Words, example: &str) -> Done<(String, Option<String>)> {
-    let text = words.plain.get(1).ok_or(format!("Say what: gc-vault {example}"))?;
+    let text = words
+        .plain
+        .get(1)
+        .ok_or(format!("Say what: gc-vault {example}"))?;
     Ok(match Wanted::parse(text) {
         Some(wanted) if wanted.user.is_none() => (wanted.item, wanted.field),
         _ => (text.clone(), None),
@@ -425,7 +451,11 @@ fn set(words: &Words) -> Done<()> {
         true => Value::Token,
         false => {
             eprintln!("Preview: only made-up data.");
-            Value::Given(words.person().secret(&format!("New text for {item}.{label}"))?)
+            Value::Given(
+                words
+                    .person()
+                    .secret(&format!("New text for {item}.{label}"))?,
+            )
         }
     };
     let new = NewField {
@@ -470,7 +500,9 @@ fn plan(words: &Words) -> Done<(Plan, Vec<String>)> {
     };
     let mut plan = Plan::default();
     let mut projects: Vec<String> = words.all("file").map(str::to_owned).collect();
-    let asked = ["file", "set", "fill", "ssh"].iter().any(|name| words.has(name));
+    let asked = ["file", "set", "fill", "ssh"]
+        .iter()
+        .any(|name| words.has(name));
     if !asked {
         if !std::path::Path::new("vault.env").exists() {
             return Err(
@@ -516,7 +548,11 @@ fn run(words: &Words) -> Done<()> {
     let mut link = link()?;
     // A project can come from anybody, and could name any of your secrets.
     if !projects.is_empty() {
-        eprintln!("{} would get from {}:", words.program[0], projects.join(" and "));
+        eprintln!(
+            "{} would get from {}:",
+            words.program[0],
+            projects.join(" and ")
+        );
         for wanted in plan.wants() {
             eprintln!("  {wanted}");
         }
@@ -566,7 +602,10 @@ fn user(words: &Words, users: &Users) -> Done<()> {
                 })?;
             }
             let kept = users.remove(&name, now())?;
-            println!("{name} is no longer a user. The vault is kept in {}", kept.display());
+            println!(
+                "{name} is no longer a user. The vault is kept in {}",
+                kept.display()
+            );
             Ok(())
         }
         _ => Err("gc-vault user list, add NAME or remove NAME".into()),
@@ -589,21 +628,25 @@ fn action(words: &Words) -> Done<()> {
             Ok(())
         }
         ["add", name] => {
-            let about = words.one("about").ok_or(
-                "Say with --about what it does. An assistant reads that.",
-            )?;
+            let about = words
+                .one("about")
+                .ok_or("Say with --about what it does. An assistant reads that.")?;
             if words.program.is_empty() {
                 return Err("Say which program after --".into());
             }
             let (plan, _) = plan(words)?;
             let folder = std::env::current_dir();
             let folder = folder.map_err(|error| format!("This folder has no path: {error}."))?;
-            eprintln!("An assistant could then start, whenever your vault is open and without asking:");
+            eprintln!(
+                "An assistant could then start, whenever your vault is open and without asking:"
+            );
             eprintln!("  {}\n  in {}", words.program.join(" "), folder.display());
             for wanted in plan.wants() {
                 eprintln!("  {wanted}");
             }
-            eprintln!("It gets what the program prints, with the secrets hidden. A program that changes a secret before printing it gives it away.");
+            eprintln!(
+                "It gets what the program prints, with the secrets hidden. A program that changes a secret before printing it gives it away."
+            );
             person.agrees("Allow this?")?;
             order(&Request::Allow {
                 user,
@@ -677,7 +720,10 @@ fn requests(words: &Words, users: &Users) -> Done<()> {
 fn start() -> Done<()> {
     let mut args = Vec::new();
     for word in std::env::args_os().skip(1) {
-        args.push(word.into_string().map_err(|_| "A word of the command is not text.")?);
+        args.push(
+            word.into_string()
+                .map_err(|_| "A word of the command is not text.")?,
+        );
     }
     let words = Words::split(args.into_iter())?;
     let users = Users::here()?;
@@ -685,7 +731,13 @@ fn start() -> Done<()> {
     words.only(match command {
         "unlock" => &["minutes"],
         "add" => &[
-            "title", "login", "site", "comment", "length", "no-symbols", "type",
+            "title",
+            "login",
+            "site",
+            "comment",
+            "length",
+            "no-symbols",
+            "type",
         ],
         "set" => &["title", "make", "open"],
         "run" => &["file", "set", "fill", "ssh"],

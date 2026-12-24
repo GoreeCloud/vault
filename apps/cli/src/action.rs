@@ -417,7 +417,10 @@ mod tests {
             assert!(!hidden.contains("B/c") && !hidden.contains(&hex[4..12]));
         }
         assert_eq!(hide("nothing here", &all), "nothing here");
-        assert_eq!(hide("one\nsecond line\n", &[secret("first line\nsecond line")]), "one\n[hidden]\n");
+        assert_eq!(
+            hide("one\nsecond line\n", &[secret("first line\nsecond line")]),
+            "one\n[hidden]\n"
+        );
         // Too short to be hidden without hiding everything.
         assert_eq!(hide("1 of 10", &[secret("1")]), "1 of 10");
         assert_eq!(base64(b"any carnal pleas", b"+/"), "YW55IGNhcm5hbCBwbGVhcw");
@@ -427,13 +430,19 @@ mod tests {
     fn all_that_is_missing_is_said_at_once() {
         let base = std::env::temp_dir();
         let env = crate::project::read("A = one\nB = two\nC = three").unwrap();
-        let plan = Plan { env, ..Plan::default() };
+        let plan = Plan {
+            env,
+            ..Plan::default()
+        };
         let got = prepare(&base, &plan, |wanted| match &*wanted.item {
             "two" => Ok(secret("made-up")),
             other => Err(format!("There is nothing called {other}.")),
         });
         let why = got.err().unwrap();
-        assert_eq!(why, "There is nothing called one.\nThere is nothing called three.");
+        assert_eq!(
+            why,
+            "There is nothing called one.\nThere is nothing called three."
+        );
     }
 
     #[test]
@@ -441,7 +450,11 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let env = crate::project::read("KEY = @shop").unwrap();
         let files = vec![("dir/c.yaml".into(), "a: vault://me/shop".into())];
-        let plan = Plan { env, files, ..Plan::default() };
+        let plan = Plan {
+            env,
+            files,
+            ..Plan::default()
+        };
         let ready = prepare(&std::env::temp_dir(), &plan, |_| Ok(secret("made-up")));
         let ready = ready.ok().unwrap();
         let (key, filled) = (&*ready.env[0].1, &ready.files[0].1);
@@ -452,7 +465,10 @@ mod tests {
         for (path, mode) in [(Path::new(filled), 0o600), (folder, 0o700)] {
             assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, mode);
         }
-        assert_eq!(words(&["x".into(), "dir/c.yaml".into()], &ready.files), ["x", filled]);
+        assert_eq!(
+            words(&["x".into(), "dir/c.yaml".into()], &ready.files),
+            ["x", filled]
+        );
         let folder = folder.to_owned();
         ready.running.end();
         assert!(!folder.exists());

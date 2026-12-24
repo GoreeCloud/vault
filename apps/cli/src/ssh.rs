@@ -6,9 +6,10 @@
 use crate::Done;
 use goreecloud_vault_app::vault::Secret;
 use ssh_key::private::{Ed25519Keypair, KeypairData, PrivateKey};
-use ssh_key::{LineEnding, PublicKey};
 use ssh_key::public::KeyData;
+use ssh_key::{LineEnding, PublicKey, Signature, SigningKey};
 
+const KIND: &[u8] = b"ssh-ed25519";
 const FAILURE: u8 = 5;
 const NAME_THEM: u8 = 11;
 const NAMES: u8 = 12;
@@ -52,35 +53,25 @@ fn blob(key: &PublicKey) -> Option<Vec<u8>> {
         return None;
     };
     let mut out = Vec::new();
-    put(&mut out, b"ssh-ed25519");
+    put(&mut out, KIND);
     put(&mut out, public.as_ref());
     Some(out)
 }
 
+fn sign_with(key: &impl SigningKey, data: &[u8]) -> Option<Signature> {
+    key.try_sign(data).ok()
+}
+
 fn signed(keys: &[PrivateKey], mut rest: &[u8]) -> Option<Vec<u8>> {
     let (wanted, data) = (take(&mut rest)?, take(&mut rest)?);
-    let mut fits = keys.iter().filter(|key| blob(key.public_key()).as_deref() == Some(wanted));
-    let KeypairData::Ed25519(pair) = fits.next()?.key_data() else {
-        return None;
-    };
-    let signature: ssh_key::Signature = ssh_key::private::KeypairData::Ed25519(pair.clone())
-        .try_signed(data)?;
+    let fits = |key: &&PrivateKey| blob(key.public_key()).as_deref() == Some(wanted);
+    let signature = sign_with(keys.iter().find(fits)?, data)?;
     let mut inner = Vec::new();
-    put(&mut inner, b"ssh-ed25519");
+    put(&mut inner, KIND);
     put(&mut inner, signature.as_bytes());
     let mut out = vec![SIGNED];
     put(&mut out, &inner);
     Some(out)
-}
-
-trait TrySigned {
-    fn try_signed(&self, data: &[u8]) -> Option<ssh_key::Signature>;
-}
-
-impl TrySigned for KeypairData {
-    fn try_signed(&self, data: &[u8]) -> Option<ssh_key::Signature> {
-        ssh_key::signature::Signer::try_sign(self, data).ok()
-    }
 }
 
 /// The answer to one message of the agent protocol, both without their length.

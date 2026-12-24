@@ -174,20 +174,47 @@ pub struct Allowed {
 #[serde(tag = "is", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Reply {
     /// It did not work, and why.
-    No { why: String },
-    Done { text: String },
-    Status { open: Vec<OpenVault>, waiting: usize },
-    Items { items: Vec<Item> },
-    Item { item: Item },
-    Secret { text: Secret },
+    No {
+        why: String,
+    },
+    Done {
+        text: String,
+    },
+    Status {
+        open: Vec<OpenVault>,
+        waiting: usize,
+    },
+    Items {
+        items: Vec<Item>,
+    },
+    Item {
+        item: Item,
+    },
+    Secret {
+        text: Secret,
+    },
     /// Variables with their values, and the paths of files by their name.
-    Ready { env: Vec<(String, Secret)>, files: Vec<(String, String)> },
-    Actions { actions: Vec<Allowed> },
-    Output { text: String, code: Option<i32> },
-    Asked { id: u32 },
+    Ready {
+        env: Vec<(String, Secret)>,
+        files: Vec<(String, String)>,
+    },
+    Actions {
+        actions: Vec<Allowed>,
+    },
+    Output {
+        text: String,
+        code: Option<i32>,
+    },
+    Asked {
+        id: u32,
+    },
     Undecided {},
-    Wishes { wishes: Vec<Waiting> },
-    History { lines: Vec<String> },
+    Wishes {
+        wishes: Vec<Waiting>,
+    },
+    History {
+        lines: Vec<String>,
+    },
 }
 
 struct Length(usize);
@@ -232,7 +259,9 @@ pub fn receive<T: DeserializeOwned>(from: &mut impl Read) -> io::Result<Option<T
     from.read_exact(&mut bytes)?;
     // The reason could repeat a secret, so it is left out.
     let message = serde_json::from_slice(&bytes);
-    message.map(Some).map_err(|_| io::ErrorKind::InvalidData.into())
+    message
+        .map(Some)
+        .map_err(|_| io::ErrorKind::InvalidData.into())
 }
 
 /// The side that asks.

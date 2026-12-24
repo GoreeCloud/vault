@@ -106,14 +106,20 @@ impl Desk {
 
     /// The same, from another terminal.
     fn elsewhere(&self, words: &str, typed: &str) -> Said {
-        let words: Vec<_> = ["-w", PROGRAM].into_iter().chain(words.split(' ')).collect();
+        let words: Vec<_> = ["-w", PROGRAM]
+            .into_iter()
+            .chain(words.split(' '))
+            .collect();
         self.all(self.command("setsid", &words), typed)
     }
 
     /// Type the recovery key back from what the program showed.
     fn set_up(&self, words: &[&str], phrase: &str) -> String {
         let mut command = self.command(PROGRAM, words);
-        command.arg("--stdin").stdin(Stdio::piped()).stdout(Stdio::piped());
+        command
+            .arg("--stdin")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
         let mut child = command.stderr(Stdio::null()).spawn().unwrap();
         let mut typed = child.stdin.take().unwrap();
         writeln!(typed, "{phrase}").unwrap();
@@ -169,67 +175,135 @@ fn soon(what: &str, mut is: impl FnMut() -> bool) {
 fn a_whole_day() {
     let desk = Desk::new();
     assert!(desk.say("list", "").bad().contains("gc-vault unlock"));
-    assert!(desk.say("unlock --stdin", PHRASE).bad().contains("gc-vault setup"));
+    assert!(
+        desk.say("unlock --stdin", PHRASE)
+            .bad()
+            .contains("gc-vault setup")
+    );
     assert!(!desk.0.join("data/goreecloud-vault-preview").exists());
-    assert!(desk.say("setup --stdin", "short").bad().contains("at least 15"));
+    assert!(
+        desk.say("setup --stdin", "short")
+            .bad()
+            .contains("at least 15")
+    );
     desk.set_up(&["setup"], PHRASE);
     assert!(desk.say("setup --stdin", PHRASE).bad().contains("already"));
     let why = desk.say("unlock --stdin", "quite different words").bad();
     assert_eq!(why, "That passphrase does not open the vault.\n");
-    assert!(desk.say("unlock --stdin", PHRASE).good().contains("15 minutes"));
-    assert!(desk.say("status", "").good().contains("me: open in this terminal"));
+    assert!(
+        desk.say("unlock --stdin", PHRASE)
+            .good()
+            .contains("15 minutes")
+    );
+    assert!(
+        desk.say("status", "")
+            .good()
+            .contains("me: open in this terminal")
+    );
 
-    let words = ["add", "password", "home-router", "--title", "Home router", "--login", "admin"];
+    let words = [
+        "add",
+        "password",
+        "home-router",
+        "--title",
+        "Home router",
+        "--login",
+        "admin",
+    ];
     desk.words(&words, "").good();
     let made = desk.get("home-router");
     assert_eq!(made.len(), 20);
     assert_eq!(desk.get("home-router.login"), "admin");
-    desk.say("add password plain --length 30 --no-symbols", "").good();
+    desk.say("add password plain --length 30 --no-symbols", "")
+        .good();
     let plain = desk.get("plain.password");
     assert!(plain.len() == 30 && plain.bytes().all(|b| b.is_ascii_alphanumeric()));
     desk.say("add token payment --site pay.example", "").good();
     assert_eq!(desk.get("payment").len(), 44);
-    desk.say("add token own --type --stdin", "made-up-token").good();
+    desk.say("add token own --type --stdin", "made-up-token")
+        .good();
     assert_eq!(desk.get("own"), "made-up-token");
     desk.say("add note plan", "One.\n\nTwo.\n").good();
     assert_eq!(desk.get("plan"), "One.\n\nTwo.");
     let public = desk.say("add ssh-key deploy --comment shop", "").good();
     assert!(public.contains("\nssh-ed25519 AAAA") && public.trim_end().ends_with(" shop"));
-    assert!(desk.get("deploy").starts_with("-----BEGIN OPENSSH PRIVATE KEY-----"));
+    assert!(
+        desk.get("deploy")
+            .starts_with("-----BEGIN OPENSSH PRIVATE KEY-----")
+    );
     desk.say("add other shop-database", "").good();
-    desk.say("set shop-database.user --open --stdin", "shop").good();
+    desk.say("set shop-database.user --open --stdin", "shop")
+        .good();
     desk.say("set shop-database.password --make", "").good();
     assert_eq!(desk.get("shop-database.user"), "shop");
     // With one secret in it, that one is meant.
-    assert_eq!(desk.get("shop-database"), desk.get("shop-database.password"));
+    assert_eq!(
+        desk.get("shop-database"),
+        desk.get("shop-database.password")
+    );
 
     let list = desk.say("list", "").good();
     assert_eq!(list.lines().count(), 7, "{list}");
-    assert!(list.contains("home-router    password  Home router"), "{list}");
+    assert!(
+        list.contains("home-router    password  Home router"),
+        "{list}"
+    );
     assert_eq!(desk.say("list ROUTER", "").good().lines().count(), 1);
     let show = desk.say("show home-router", "").good();
     assert!(show.contains("login: admin") && show.contains("password: secret"));
     let private = [&made, &plain, "made-up-token", "Two."];
-    let all = [list, show, desk.say("show own", "").good(), desk.say("show plan", "").good()];
+    let all = [
+        list,
+        show,
+        desk.say("show own", "").good(),
+        desk.say("show plan", "").good(),
+    ];
     let all = all.concat() + &desk.say("history", "").good();
     assert!(private.iter().all(|secret| !all.contains(*secret)), "{all}");
 
-    desk.words(&["set", "home-router", "--title", "Router"], "").good();
-    desk.say("set home-router.password --stdin", "made-up-2").good();
+    desk.words(&["set", "home-router", "--title", "Router"], "")
+        .good();
+    desk.say("set home-router.password --stdin", "made-up-2")
+        .good();
     assert_eq!(desk.get("home-router"), "made-up-2");
     // A secret cannot be made open afterwards.
-    desk.say("set home-router.password --open --stdin", "made-up-3").good();
-    assert!(desk.say("show home-router", "").good().contains("password: secret"));
-    assert!(desk.say("set home-router.pin --stdin", "1").bad().contains("add other"));
-    assert!(desk.say("remove home-router --stdin", "n").bad().contains("Nothing was done"));
+    desk.say("set home-router.password --open --stdin", "made-up-3")
+        .good();
+    assert!(
+        desk.say("show home-router", "")
+            .good()
+            .contains("password: secret")
+    );
+    assert!(
+        desk.say("set home-router.pin --stdin", "1")
+            .bad()
+            .contains("add other")
+    );
+    assert!(
+        desk.say("remove home-router --stdin", "n")
+            .bad()
+            .contains("Nothing was done")
+    );
     desk.say("remove home-router --stdin", "y").good();
-    assert!(desk.say("show home-router", "").bad().contains("was removed"));
+    assert!(
+        desk.say("show home-router", "")
+            .bad()
+            .contains("was removed")
+    );
     let why = desk.say("add password home-router", "").bad();
     assert!(why.contains("never given twice"), "{why}");
     desk.say("remove shop-database.user --yes", "").good();
     assert!(!desk.say("show shop-database", "").good().contains("user"));
 
-    for words in ["get plain --stdin", "see", "list --open", "add password", "add password A", "add password a --nothing", "unlock --minutes soon"] {
+    for words in [
+        "get plain --stdin",
+        "see",
+        "list --open",
+        "add password",
+        "add password A",
+        "add password a --nothing",
+        "unlock --minutes soon",
+    ] {
         desk.say(words, "wrong words, quite wrong").bad();
     }
     desk.say("lock", "").good();
@@ -242,12 +316,27 @@ fn a_whole_day() {
 fn another_terminal_has_to_prove_itself() {
     let desk = Desk::ready();
     desk.say("add password shop", "").good();
-    for words in ["list", "show shop", "add note x", "remove shop --yes", "run --set A=shop -- env", "get shop --stdin"] {
+    for words in [
+        "list",
+        "show shop",
+        "add note x",
+        "remove shop --yes",
+        "run --set A=shop -- env",
+        "get shop --stdin",
+    ] {
         let why = desk.elsewhere(words, PHRASE).bad();
         assert!(why.contains("another terminal"), "{words}: {why}");
     }
-    assert!(desk.elsewhere("unlock --stdin", "wrong words, quite wrong").bad().contains("does not open"));
-    assert!(desk.elsewhere("status", "").good().contains("in another terminal"));
+    assert!(
+        desk.elsewhere("unlock --stdin", "wrong words, quite wrong")
+            .bad()
+            .contains("does not open")
+    );
+    assert!(
+        desk.elsewhere("status", "")
+            .good()
+            .contains("in another terminal")
+    );
     // Locking takes nothing from anybody.
     desk.elsewhere("lock", "").good();
     assert!(desk.say("list", "").bad().contains("locked"));
@@ -265,9 +354,17 @@ fn the_keeper_keeps_to_itself() {
         assert!(read.is_err(), "{file} can be read");
     }
     // Whoever opens the folder for others gets nothing from it.
-    std::fs::set_permissions(desk.0.join("run/gc-vault"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(
+        desk.0.join("run/gc-vault"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
     assert!(desk.say("list", "").bad().contains("not private"));
-    std::fs::set_permissions(desk.0.join("run/gc-vault"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(
+        desk.0.join("run/gc-vault"),
+        std::fs::Permissions::from_mode(0o700),
+    )
+    .unwrap();
     desk.say("lock", "").good();
     let keeper = format!("/proc/{keeper}");
     soon("the keeper ends", || !Path::new(&keeper).exists());
@@ -276,7 +373,8 @@ fn the_keeper_keeps_to_itself() {
 #[test]
 fn a_program_gets_what_the_project_names() {
     let desk = Desk::ready();
-    desk.say("add token shop --type --stdin", "made-up \"$x\"").good();
+    desk.say("add token shop --type --stdin", "made-up \"$x\"")
+        .good();
     desk.say("add password db --login shopper", "").good();
     desk.say("add ssh-key deploy", "").good();
     let password = desk.get("db");
@@ -286,31 +384,62 @@ fn a_program_gets_what_the_project_names() {
     assert!(desk.words(&run, "n").bad().contains("Nothing was done"));
     let said = desk.words(&run, "y");
     let asked = said.err.clone();
-    for part in ["sh would get from vault.env", "shop as TOKEN", "vault://me/db.login as DB_USER", "deploy as a file, in KEY"] {
+    for part in [
+        "sh would get from vault.env",
+        "shop as TOKEN",
+        "vault://me/db.login as DB_USER",
+        "deploy as a file, in KEY",
+    ] {
         assert!(asked.contains(part), "{asked}");
     }
-    let expected = format!("made-up \"$x\"\nshopper\n{password}\n8080\n-----BEGIN OPENSSH PRIVATE KEY-----\n600\n");
+    let expected = format!(
+        "made-up \"$x\"\nshopper\n{password}\n8080\n-----BEGIN OPENSSH PRIVATE KEY-----\n600\n"
+    );
     assert_eq!(said.good(), expected);
     soon("the file is gone", || desk.folders_for_programs() == 0);
 
     // Nothing starts if anything is missing, and everything missing is named.
     desk.write("other.env", "A = nothing\nB = db.pin\nC = db");
-    let why = desk.say("run --yes --file other.env -- touch started", "").bad();
-    assert!(why.contains("nothing called nothing") && why.contains("no field called pin"), "{why}");
+    let why = desk
+        .say("run --yes --file other.env -- touch started", "")
+        .bad();
+    assert!(
+        why.contains("nothing called nothing") && why.contains("no field called pin"),
+        "{why}"
+    );
     assert!(!desk.0.join("shop/started").exists());
     desk.write("bad.env", "PATH = \"/tmp\"");
-    assert!(desk.say("run --yes --file bad.env -- true", "").bad().contains("bad.env, Line 1"));
+    assert!(
+        desk.say("run --yes --file bad.env -- true", "")
+            .bad()
+            .contains("bad.env, Line 1")
+    );
 
     // Without a file of a project there is nothing to agree to.
     let said = desk.say("run --set T=shop -- printenv T", "").good();
     assert_eq!(said, "made-up \"$x\"\n");
-    assert!(desk.say("run --set T=made-up$ -- true", "").bad().contains("never the secret"));
+    assert!(
+        desk.say("run --set T=made-up$ -- true", "")
+            .bad()
+            .contains("never the secret")
+    );
 
-    desk.write("compose.yaml", "db:\n  password: vault://me/shop\n  user: \"vault://me/db.login\"\n");
-    let said = desk.say("run --yes --fill compose.yaml -- cat compose.yaml", "").good();
-    assert_eq!(said, "db:\n  password: \"made-up \\\"$x\\\"\"\n  user: \"shopper\"\n");
+    desk.write(
+        "compose.yaml",
+        "db:\n  password: vault://me/shop\n  user: \"vault://me/db.login\"\n",
+    );
+    let said = desk
+        .say("run --yes --fill compose.yaml -- cat compose.yaml", "")
+        .good();
+    assert_eq!(
+        said,
+        "db:\n  password: \"made-up \\\"$x\\\"\"\n  user: \"shopper\"\n"
+    );
     // How the program ends is how the command ends.
-    let mut ended = desk.command(PROGRAM, &["run", "--set", "T=shop", "--", "sh", "-c", "exit 7"]);
+    let mut ended = desk.command(
+        PROGRAM,
+        &["run", "--set", "T=shop", "--", "sh", "-c", "exit 7"],
+    );
     assert_eq!(ended.status().unwrap().code(), Some(7));
 
     desk.say("lock", "").good();
@@ -322,20 +451,49 @@ fn ssh_signs_without_getting_the_key() {
     let desk = Desk::ready();
     let public = desk.say("add ssh-key deploy --comment shop", "").good();
     desk.say("add ssh-key other", "").good();
-    let public = public.lines().find(|line| line.starts_with("ssh-")).unwrap();
+    let public = public
+        .lines()
+        .find(|line| line.starts_with("ssh-"))
+        .unwrap();
     desk.write("key.pub", public);
     desk.write("letter", "made up");
     desk.write("signers", &format!("me@example {public}"));
     let sign = "ssh-add -L && ssh-keygen -q -Y sign -f key.pub -n test letter && ssh-keygen -Y verify -f signers -I me@example -n test -s letter.sig < letter; ssh-add -D";
     let said = desk.words(&["run", "--ssh", "deploy", "--", "sh", "-c", sign], "");
     assert!(!said.good, "a program cannot take the keys away");
-    assert!(said.out.starts_with(&format!("{public}\nGood \"test\" signature")), "{}{}", said.out, said.err);
+    assert!(
+        said.out
+            .starts_with(&format!("{public}\nGood \"test\" signature")),
+        "{}{}",
+        said.out,
+        said.err
+    );
     soon("the socket is gone", || desk.folders_for_programs() == 0);
-    assert!(desk.say("run --ssh nothing -- true", "").bad().contains("nothing called"));
+    assert!(
+        desk.say("run --ssh nothing -- true", "")
+            .bad()
+            .contains("nothing called")
+    );
 
     // Locking takes the key away from a program that still runs.
-    let mut program = desk.command(PROGRAM, &["run", "--ssh", "deploy", "--", "sh", "-c", "read x; ssh-add -L"]);
-    let mut program = program.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut program = desk.command(
+        PROGRAM,
+        &[
+            "run",
+            "--ssh",
+            "deploy",
+            "--",
+            "sh",
+            "-c",
+            "read x; ssh-add -L",
+        ],
+    );
+    let mut program = program
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
     soon("the socket is there", || desk.folders_for_programs() == 1);
     desk.say("lock", "").good();
     writeln!(program.stdin.take().unwrap()).unwrap();
@@ -353,17 +511,30 @@ fn users_have_vaults_of_their_own() {
     }
     desk.set_up(&["user", "add", "anna"], other);
     assert_eq!(desk.say("user list", "").good(), "me  (you)\nanna\n");
-    assert!(desk.say("unlock --user anna --stdin", PHRASE).bad().contains("does not open"));
+    assert!(
+        desk.say("unlock --user anna --stdin", PHRASE)
+            .bad()
+            .contains("does not open")
+    );
     desk.say("unlock --user anna --stdin", other).good();
-    desk.say("add token shop --user anna --type --stdin", "from anna").good();
+    desk.say("add token shop --user anna --type --stdin", "from anna")
+        .good();
     desk.say("add token shop --type --stdin", "from me").good();
     let two = "A=shop B=vault://anna/shop";
     let sets: Vec<_> = two.split(' ').flat_map(|set| ["--set", set]).collect();
     let words = [&["run"], &sets[..], &["--", "sh", "-c", "echo $A, $B"]].concat();
     assert_eq!(desk.words(&words, "").good(), "from me, from anna\n");
 
-    assert!(desk.say("user remove me --yes", "").bad().contains("your own"));
-    assert!(desk.say("user remove bert --yes", "").bad().contains("no user"));
+    assert!(
+        desk.say("user remove me --yes", "")
+            .bad()
+            .contains("your own")
+    );
+    assert!(
+        desk.say("user remove bert --yes", "")
+            .bad()
+            .contains("no user")
+    );
     desk.say("user remove anna --stdin", "n").bad();
     let said = desk.say("user remove anna --stdin", "y").good();
     assert_eq!(desk.say("user list", "").good(), "me  (you)\n");
@@ -405,13 +576,19 @@ impl Assistant {
         self.send(&json!({"jsonrpc": "2.0", "id": self.id, "method": method, "params": params}));
         let line = self.out.next().unwrap().unwrap();
         let said: Value = serde_json::from_str(&line).unwrap();
-        assert_eq!((&said["jsonrpc"], &said["id"]), (&json!("2.0"), &json!(self.id)));
+        assert_eq!(
+            (&said["jsonrpc"], &said["id"]),
+            (&json!("2.0"), &json!(self.id))
+        );
         said
     }
 
     fn tool(&mut self, name: &str, words: Value) -> Result<String, String> {
         let said = self.ask("tools/call", json!({"name": name, "arguments": words}));
-        let text = said["result"]["content"][0]["text"].as_str().unwrap().to_owned();
+        let text = said["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned();
         match said["result"]["isError"].as_bool().unwrap() {
             true => Err(text),
             false => Ok(text),
@@ -439,29 +616,77 @@ impl Drop for Assistant {
 #[test]
 fn an_assistant_uses_secrets_and_sees_them_only_if_agreed() {
     let desk = Desk::ready();
-    desk.say("add token payment --type --stdin", "made-up+token/1").good();
-    desk.words(&["add", "password", "router", "--title", "Home router", "--login", "admin"], "").good();
+    desk.say("add token payment --type --stdin", "made-up+token/1")
+        .good();
+    desk.words(
+        &[
+            "add",
+            "password",
+            "router",
+            "--title",
+            "Home router",
+            "--login",
+            "admin",
+        ],
+        "",
+    )
+    .good();
     let password = desk.get("router");
     let mut helper = Assistant::start(&desk);
     let tools = helper.ask("tools/list", json!({}));
-    let names: Vec<_> = tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["vault_list", "vault_make", "vault_use", "vault_ask", "vault_answer"]);
-    assert_eq!(helper.ask("nothing/like/that", json!({}))["error"]["code"], -32601);
+    let names: Vec<_> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "vault_list",
+            "vault_make",
+            "vault_use",
+            "vault_ask",
+            "vault_answer"
+        ]
+    );
+    assert_eq!(
+        helper.ask("nothing/like/that", json!({}))["error"]["code"],
+        -32601
+    );
 
     // It sees what there is, and no secret.
     let list = helper.tool("vault_list", json!({})).unwrap();
     let seen: Value = serde_json::from_str(&list).unwrap();
     assert_eq!(seen["items"][0]["title"], "Home router");
     assert_eq!(seen["items"][0]["fields"], json!({"login": "admin"}));
-    assert_eq!(seen["items"][0]["secret_fields"], json!(["note", "password"]));
+    assert_eq!(
+        seen["items"][0]["secret_fields"],
+        json!(["note", "password"])
+    );
     assert!(!list.contains(&password) && !list.contains("made-up+token"));
 
     // It makes new things without seeing them.
-    let made = helper.tool("vault_make", json!({"kind": "password", "name": "from-helper", "title": "Made by a helper"})).unwrap();
+    let made = helper
+        .tool(
+            "vault_make",
+            json!({"kind": "password", "name": "from-helper", "title": "Made by a helper"}),
+        )
+        .unwrap();
     assert!(!made.contains(&desk.get("from-helper")));
-    let made = helper.tool("vault_make", json!({"kind": "ssh-key", "name": "helper-key"})).unwrap();
+    let made = helper
+        .tool(
+            "vault_make",
+            json!({"kind": "ssh-key", "name": "helper-key"}),
+        )
+        .unwrap();
     assert!(made.contains("ssh-ed25519 AAAA") && !made.contains("PRIVATE"));
-    helper.tool("vault_make", json!({"kind": "note", "name": "idea", "text": "One\nTwo"})).unwrap();
+    helper
+        .tool(
+            "vault_make",
+            json!({"kind": "note", "name": "idea", "text": "One\nTwo"}),
+        )
+        .unwrap();
     assert_eq!(desk.get("idea"), "One\nTwo");
     for words in [
         json!({"kind": "password", "name": "router"}),
@@ -473,23 +698,58 @@ fn an_assistant_uses_secrets_and_sees_them_only_if_agreed() {
     }
 
     // It may not see, and nobody can make it wait for nothing.
-    let question = helper.question(json!({"want": "see", "item": "payment", "reason": "To test\nMade-up line"}));
-    assert!(helper.answer(question).unwrap().contains("not answered yet"));
-    helper.tool("vault_ask", json!({"want": "see", "item": "nothing", "reason": "x"})).unwrap_err();
+    let question = helper
+        .question(json!({"want": "see", "item": "payment", "reason": "To test\nMade-up line"}));
+    assert!(
+        helper
+            .answer(question)
+            .unwrap()
+            .contains("not answered yet")
+    );
+    helper
+        .tool(
+            "vault_ask",
+            json!({"want": "see", "item": "nothing", "reason": "x"}),
+        )
+        .unwrap_err();
     let mut other = Assistant::start(&desk);
-    assert!(other.answer(question).unwrap_err().contains("no such question"));
+    assert!(
+        other
+            .answer(question)
+            .unwrap_err()
+            .contains("no such question")
+    );
     let shown = desk.say("requests --stdin", "n").good();
-    assert!(shown.contains("\nHelper [2J asks: See the secret of payment\n"), "{shown}");
-    assert!(shown.contains("It says why: To test Made-up line\n"), "{shown}");
+    assert!(
+        shown.contains("\nHelper [2J asks: See the secret of payment\n"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("It says why: To test Made-up line\n"),
+        "{shown}"
+    );
     assert_eq!(helper.answer(question).unwrap_err(), "The person said no.");
-    assert!(helper.answer(question).unwrap_err().contains("no such question"));
+    assert!(
+        helper
+            .answer(question)
+            .unwrap_err()
+            .contains("no such question")
+    );
 
     // A yes needs the passphrase, and counts once.
     let question = helper.question(json!({"want": "see", "item": "payment", "reason": "To test"}));
-    let shown = desk.say("requests --stdin", "y\nquite wrong words, really\n").good();
+    let shown = desk
+        .say("requests --stdin", "y\nquite wrong words, really\n")
+        .good();
     assert!(shown.contains("does not open"), "{shown}");
-    assert!(helper.answer(question).unwrap().contains("not answered yet"));
-    desk.say("requests --stdin", &format!("y\n{PHRASE}\n")).good();
+    assert!(
+        helper
+            .answer(question)
+            .unwrap()
+            .contains("not answered yet")
+    );
+    desk.say("requests --stdin", &format!("y\n{PHRASE}\n"))
+        .good();
     assert_eq!(helper.answer(question).unwrap(), "made-up+token/1");
     helper.answer(question).unwrap_err();
 
@@ -497,7 +757,11 @@ fn an_assistant_uses_secrets_and_sees_them_only_if_agreed() {
     let change = helper.question(json!({"want": "change", "item": "router", "reason": "Old"}));
     let words = helper.question(json!({"want": "change", "item": "router", "field": "login", "text": "root", "reason": "New name"}));
     let remove = helper.question(json!({"want": "remove", "item": "idea", "reason": "Done"}));
-    assert_eq!(desk.get("router"), password, "nothing happens before the answer");
+    assert_eq!(
+        desk.get("router"),
+        password,
+        "nothing happens before the answer"
+    );
     let yes = format!("y\n{PHRASE}\n").repeat(3);
     desk.say("requests --stdin", &yes).good();
     for question in [change, words, remove] {
@@ -511,29 +775,69 @@ fn an_assistant_uses_secrets_and_sees_them_only_if_agreed() {
     let anna = desk.0.join("data/goreecloud-vault-preview-users/anna");
     std::fs::create_dir_all(&anna).unwrap();
     std::fs::write(anna.join("chamber.db"), "made up").unwrap();
-    let question = helper.question(json!({"want": "remove-user", "name": "anna", "reason": "Test"}));
-    helper.tool("vault_ask", json!({"want": "add-user", "name": "anna", "reason": "x"})).unwrap_err();
-    desk.say("requests --stdin", &format!("y\n{PHRASE}\n")).good();
+    let question =
+        helper.question(json!({"want": "remove-user", "name": "anna", "reason": "Test"}));
+    helper
+        .tool(
+            "vault_ask",
+            json!({"want": "add-user", "name": "anna", "reason": "x"}),
+        )
+        .unwrap_err();
+    desk.say("requests --stdin", &format!("y\n{PHRASE}\n"))
+        .good();
     let _ = helper.answer(question);
 
     let history = desk.say("history", "").good();
-    assert!(history.contains("Helper [2J: asked: See the secret of payment"), "{history}");
+    assert!(
+        history.contains("Helper [2J: asked: See the secret of payment"),
+        "{history}"
+    );
     assert!(!history.contains("made-up+token"));
     desk.say("lock", "").good();
-    assert!(helper.tool("vault_list", json!({})).unwrap_err().contains("gc-vault unlock"));
+    assert!(
+        helper
+            .tool("vault_list", json!({}))
+            .unwrap_err()
+            .contains("gc-vault unlock")
+    );
     // The assistant finds the vault again after it was opened again.
     desk.say("unlock --stdin", PHRASE).good();
-    assert!(helper.tool("vault_list", json!({"search": "rout"})).unwrap().contains("Home router"));
+    assert!(
+        helper
+            .tool("vault_list", json!({"search": "rout"}))
+            .unwrap()
+            .contains("Home router")
+    );
 }
 
 #[test]
 fn an_assistant_uses_only_what_was_allowed() {
     let desk = Desk::ready();
-    desk.say("add token payment --type --stdin", "made-up+token/1").good();
-    desk.write("send.sh", "echo \"sent with $T\"; printf 'user:%s' \"$T\" | base64; pwd; exit $1\n");
-    let words = ["action", "add", "send", "--about", "Sends the made-up bill", "--set", "T=payment", "--stdin", "--", "sh", "send.sh"];
+    desk.say("add token payment --type --stdin", "made-up+token/1")
+        .good();
+    desk.write(
+        "send.sh",
+        "echo \"sent with $T\"; printf 'user:%s' \"$T\" | base64; pwd; exit $1\n",
+    );
+    let words = [
+        "action",
+        "add",
+        "send",
+        "--about",
+        "Sends the made-up bill",
+        "--set",
+        "T=payment",
+        "--stdin",
+        "--",
+        "sh",
+        "send.sh",
+    ];
     let said = desk.words(&words, "n");
-    assert!(said.err.contains("sh send.sh") && said.err.contains("payment as T"), "{}", said.err);
+    assert!(
+        said.err.contains("sh send.sh") && said.err.contains("payment as T"),
+        "{}",
+        said.err
+    );
     said.bad();
     desk.words(&words, "y").good();
     let mut bad = words.map(str::to_owned);
@@ -543,24 +847,45 @@ fn an_assistant_uses_only_what_was_allowed() {
 
     let mut helper = Assistant::start(&desk);
     let list: Value = serde_json::from_str(&helper.tool("vault_list", json!({})).unwrap()).unwrap();
-    assert_eq!(list["actions"], json!([{"name": "send", "about": "Sends the made-up bill"}]));
-    assert_eq!(list["items"].as_array().unwrap().len(), 1, "an action is no item");
+    assert_eq!(
+        list["actions"],
+        json!([{"name": "send", "about": "Sends the made-up bill"}])
+    );
+    assert_eq!(
+        list["items"].as_array().unwrap().len(),
+        1,
+        "an action is no item"
+    );
     let said = helper.tool("vault_use", json!({"action": "send"})).unwrap();
     let shop = desk.0.join("shop");
-    assert!(said.starts_with("It worked.\nsent with [hidden]\n"), "{said}");
+    assert!(
+        said.starts_with("It worked.\nsent with [hidden]\n"),
+        "{said}"
+    );
     assert!(said.contains(shop.to_str().unwrap()));
-    assert!(!said.contains("made-up+") && !said.contains("LXVwK3"), "{said}");
-    assert!(helper.tool("vault_use", json!({"action": "payment"})).unwrap_err().contains("no action"));
+    assert!(
+        !said.contains("made-up+") && !said.contains("LXVwK3"),
+        "{said}"
+    );
+    assert!(
+        helper
+            .tool("vault_use", json!({"action": "payment"}))
+            .unwrap_err()
+            .contains("no action")
+    );
     // Not even by asking can it see or change what it may do.
     for want in ["see", "change"] {
         let words = json!({"want": want, "item": "send", "field": "vault-action", "text": "{}", "reason": "x"});
         if let Ok(said) = helper.tool("vault_ask", words) {
-            desk.say("requests --stdin", &format!("y\n{PHRASE}\n")).good();
+            desk.say("requests --stdin", &format!("y\n{PHRASE}\n"))
+                .good();
             panic!("{said}");
         }
     }
     desk.say("action remove send --yes", "").good();
-    helper.tool("vault_use", json!({"action": "send"})).unwrap_err();
+    helper
+        .tool("vault_use", json!({"action": "send"}))
+        .unwrap_err();
 }
 
 /// What the server for assistants does not offer, the keeper refuses as well.
@@ -571,26 +896,68 @@ fn an_assistant_cannot_say_that_it_is_a_person() {
     let phrase = || Secret::new(PHRASE.into());
     let me = || "me".to_owned();
     let mut link = Link::to(&desk.socket()).unwrap().unwrap();
-    link.ask(&Request::Hello { assistant: "x".into() }).unwrap();
+    link.ask(&Request::Hello {
+        assistant: "x".into(),
+    })
+    .unwrap();
     let item = || "payment".to_owned();
     let tries = [
-        Request::Hello { assistant: "y".into() },
-        Request::See { user: me(), item: item(), field: None, phrase: phrase() },
-        Request::Unlock { user: me(), phrase: phrase(), minutes: 9 },
-        Request::Remove { user: me(), item: item() },
-        Request::Rename { user: me(), item: item(), title: "x".into() },
-        Request::Unset { user: me(), item: item(), field: "token".into() },
-        Request::Name { user: me(), title: item(), name: "x".into() },
-        Request::Run { user: me(), plan: Default::default() },
-        Request::Disallow { user: me(), name: item() },
+        Request::Hello {
+            assistant: "y".into(),
+        },
+        Request::See {
+            user: me(),
+            item: item(),
+            field: None,
+            phrase: phrase(),
+        },
+        Request::Unlock {
+            user: me(),
+            phrase: phrase(),
+            minutes: 9,
+        },
+        Request::Remove {
+            user: me(),
+            item: item(),
+        },
+        Request::Rename {
+            user: me(),
+            item: item(),
+            title: "x".into(),
+        },
+        Request::Unset {
+            user: me(),
+            item: item(),
+            field: "token".into(),
+        },
+        Request::Name {
+            user: me(),
+            title: item(),
+            name: "x".into(),
+        },
+        Request::Run {
+            user: me(),
+            plan: Default::default(),
+        },
+        Request::Disallow {
+            user: me(),
+            name: item(),
+        },
         Request::Wishes {},
         Request::History {},
-        Request::Decide { id: 1, yes: true, phrase: phrase() },
+        Request::Decide {
+            id: 1,
+            yes: true,
+            phrase: phrase(),
+        },
     ];
     for (number, request) in tries.iter().enumerate() {
         assert!(link.ask(request).is_err(), "number {number} was possible");
     }
-    assert!(matches!(link.ask(&Request::List { user: me() }), Ok(Reply::Items { .. })));
+    assert!(matches!(
+        link.ask(&Request::List { user: me() }),
+        Ok(Reply::Items { .. })
+    ));
 }
 
 #[test]
@@ -614,24 +981,56 @@ fn the_app_opens_the_same_vault() {
     use goreecloud_vault_app::folder::Folder;
     use goreecloud_vault_app::vault::{Ask, Device, Vault};
     let desk = Desk::ready();
-    desk.words(&["add", "note", "plan", "--title", "A plan"], "x").good();
+    desk.words(&["add", "note", "plan", "--title", "A plan"], "x")
+        .good();
     desk.say("add password shop --login me", "").good();
     let password = desk.get("shop");
     let folder = desk.0.join("data/goreecloud-vault-preview");
-    assert!(Folder::open(&folder).is_err(), "never both at the same time");
+    assert!(
+        Folder::open(&folder).is_err(),
+        "never both at the same time"
+    );
     desk.say("lock", "").good();
-    let mut app = Vault::new(Folder::open(&folder).unwrap(), gc_vault::serve::clock(), Device::Computer);
+    let mut app = Vault::new(
+        Folder::open(&folder).unwrap(),
+        gc_vault::serve::clock(),
+        Device::Computer,
+    );
     app.handle(Ask::Unlock(Secret::new(PHRASE.into()), false));
-    let rows: Vec<_> = app.view().rows.iter().map(|row| (&*row.name, &*row.user)).collect();
-    assert_eq!(rows, [("A plan", "Secure note. The command line shows it"), ("shop", "me")]);
+    let rows: Vec<_> = app
+        .view()
+        .rows
+        .iter()
+        .map(|row| (&*row.name, &*row.user))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("A plan", "Secure note. The command line shows it"),
+            ("shop", "me")
+        ]
+    );
     app.handle(Ask::Pick(app.view().rows[1].id));
     app.handle(Ask::ShowPassword(true));
-    assert_eq!(app.view().password.as_ref().map(|text| &***text), Some(&*password));
+    assert_eq!(
+        app.view().password.as_ref().map(|text| &***text),
+        Some(&*password)
+    );
     app.handle(Ask::Edit(false));
-    app.handle(Ask::Save(["Made in the app".into(), String::new(), String::new(), String::new()]));
+    app.handle(Ask::Save([
+        "Made in the app".into(),
+        String::new(),
+        String::new(),
+        String::new(),
+    ]));
     drop(app);
     desk.say("unlock --stdin", PHRASE).good();
-    assert!(desk.say("list", "").good().contains("-     password  Made in the app"));
-    desk.words(&["name", "Made in the app", "from-app"], "").good();
+    assert!(
+        desk.say("list", "")
+            .good()
+            .contains("-     password  Made in the app")
+    );
+    desk.words(&["name", "Made in the app", "from-app"], "")
+        .good();
     assert_eq!(desk.get("from-app").len(), 20);
 }

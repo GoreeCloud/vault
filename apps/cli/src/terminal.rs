@@ -54,9 +54,9 @@ impl Person {
             return Self::line();
         }
         let typed = rpassword::prompt_password(format!("{question}: "));
-        typed
-            .map(Secret::new)
-            .map_err(|_| "There is no terminal to ask in. With --stdin, answers come from standard input.".into())
+        typed.map(Secret::new).map_err(|_| {
+            "There is no terminal to ask in. With --stdin, answers come from standard input.".into()
+        })
     }
 
     pub fn text(self, question: &str) -> Done<Secret> {
@@ -85,7 +85,13 @@ impl Person {
 /// Text from somebody else, without anything that could change the terminal or
 /// look like something that Vault says.
 pub fn plain(text: &str) -> String {
-    let calm = |c: char| if goreecloud_vault_records::hidden(c) { ' ' } else { c };
+    let calm = |c: char| {
+        if goreecloud_vault_records::hidden(c) {
+            ' '
+        } else {
+            c
+        }
+    };
     let mut text: String = text.chars().map(calm).take(300).collect();
     text.truncate(text.trim_end().len());
     text

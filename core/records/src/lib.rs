@@ -128,7 +128,7 @@ impl Record {
         out.extend_from_slice(MAGIC);
         out.push(VERSION);
         out.extend_from_slice(&self.changed.to_le_bytes());
-        let mut text = |out: &mut Vec<u8>, text: &str| {
+        let text = |out: &mut Vec<u8>, text: &str| {
             let length = u16::try_from(text.len()).expect("checked by `new`");
             out.extend_from_slice(&length.to_le_bytes());
             out.extend_from_slice(text.as_bytes());
@@ -211,7 +211,10 @@ mod tests {
         let record = Record::new("A", vec![field("pin", "42", true)], 258);
         let bytes = record.ok().unwrap().to_bytes();
         let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(hex, "474356520102010000000000000100410101030070696e02003432");
+        assert_eq!(
+            hex,
+            "474356520102010000000000000100410101030070696e02003432"
+        );
         assert!(include_str!("../../../docs/RECORDS.md").contains(&hex));
         assert_eq!(bytes.len(), bytes.capacity());
     }

@@ -103,7 +103,10 @@ impl Wish {
             } => format!("See {item}.{field}"),
             Self::Set { item, new } => match new.value {
                 Value::Given(_) => format!("Put something else into {item}.{}", new.label),
-                _ => format!("Put something new, made by Vault, into {item}.{}", new.label),
+                _ => format!(
+                    "Put something new, made by Vault, into {item}.{}",
+                    new.label
+                ),
             },
             Self::Remove { item } => format!("Remove {item} for good"),
             Self::AddUser { name } => format!("Add the user {name}"),
@@ -159,7 +162,9 @@ impl Keeper {
     fn opened(&mut self, user: &str) -> Done<&mut Opened> {
         self.open.get_mut(user).ok_or(match user {
             ME => "Your vault is locked. Open it with: gc-vault unlock".into(),
-            user => format!("The vault of {user} is locked. Open it with: gc-vault unlock --user {user}"),
+            user => format!(
+                "The vault of {user} is locked. Open it with: gc-vault unlock --user {user}"
+            ),
         })
     }
 
@@ -399,7 +404,10 @@ impl Keeper {
         let runtime = self.runtime.clone();
         let ready = prepare(&runtime, plan, |wanted: &Wanted| {
             let user = wanted.user.as_deref().unwrap_or(user);
-            let reserved = wanted.field.as_deref().is_some_and(|f| f.starts_with(RESERVED));
+            let reserved = wanted
+                .field
+                .as_deref()
+                .is_some_and(|f| f.starts_with(RESERVED));
             if reserved {
                 return Err(format!("{wanted} belongs to Vault."));
             }

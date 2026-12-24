@@ -6,8 +6,8 @@
 //! would give the same to any program that says it is one.
 
 use crate::store::{Item, Kind};
-use crate::wire::{Link, NewField, Reply, Request, Value as Text, Wish};
 use crate::users::ME;
+use crate::wire::{Link, NewField, Reply, Request, Value as Text, Wish};
 use crate::{Done, serve};
 use goreecloud_vault_app::vault::Secret;
 use serde_json::{Map, Value, json};
@@ -15,7 +15,8 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-const LOCKED: &str = "The vault is locked. Only the owner can open it, in a terminal: gc-vault unlock";
+const LOCKED: &str =
+    "The vault is locked. Only the owner can open it, in a terminal: gc-vault unlock";
 
 const ABOUT: &str = "GoreeCloud Vault keeps the owner's passwords, keys, tokens and notes. \
 You can see what there is, make new things, and use the actions that the owner allowed. \
@@ -40,7 +41,8 @@ fn tool(name: &str, about: &str, properties: Value, required: &[&str], hints: Va
 
 fn tools() -> Value {
     let user = json!({"type": "string", "description": "Whose vault. Without it, the owner's."});
-    let item = json!({"type": "string", "description": "The name of the item, such as shop-database."});
+    let item =
+        json!({"type": "string", "description": "The name of the item, such as shop-database."});
     let looks = json!({"readOnlyHint": true, "openWorldHint": false});
     let adds = json!({"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false});
     let uses = json!({"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true});
@@ -50,7 +52,7 @@ fn tools() -> Value {
             "List what is in the vault: names, kinds and everything that is not secret. Also lists the users, and the actions that you may use.",
             json!({"search": {"type": "string", "description": "Only what has this in its name or title."}, "user": user}),
             &[],
-            looks,
+            looks.clone(),
         ),
         tool(
             "vault_make",
@@ -74,7 +76,7 @@ fn tools() -> Value {
             "Start an action that the owner allowed. It can use secrets; you get what it prints without them.",
             json!({"action": {"type": "string", "description": "Its name, from vault_list."}, "user": user}),
             &["action"],
-            uses,
+            uses.clone(),
         ),
         tool(
             "vault_ask",
@@ -155,7 +157,10 @@ impl Assistant {
 
     fn ask(&mut self, request: &Request) -> Done<Reply> {
         // The keeper ends with the last open vault. Then there may be a new one.
-        if !matches!(self.link()?.ask(&Request::Status {}), Ok(Reply::Status { .. })) {
+        if !matches!(
+            self.link()?.ask(&Request::Status {}),
+            Ok(Reply::Status { .. })
+        ) {
             self.link = None;
         }
         self.link()?.ask(request)
@@ -307,7 +312,10 @@ impl Assistant {
                     (None, _) => Text::Token,
                 };
                 // An open field stays open. Something new could be a secret.
-                let open = now.fields.iter().any(|f| f.label == label && f.text.is_some());
+                let open = now
+                    .fields
+                    .iter()
+                    .any(|f| f.label == label && f.text.is_some());
                 Wish::Set {
                     item,
                     new: NewField {
@@ -361,7 +369,10 @@ impl Assistant {
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({"tools": tools()})),
             "tools/call" => {
-                let tool = given.get("name").and_then(Value::as_str).unwrap_or_default();
+                let tool = given
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 let words = given.get("arguments").and_then(Value::as_object);
                 let done = self.call(tool, &Asked(words.unwrap_or(&nothing)));
                 let failed = done.is_err();

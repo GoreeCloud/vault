@@ -4,12 +4,12 @@
 //! It runs only while a vault is open. Its memory cannot be read by other
 //! programs of the same user, and nothing of it is ever written to a disk.
 
+use crate::Done;
 use crate::action::{RUN, Running, perform};
 use crate::keeper::{Keeper, Who};
 use crate::terminal::{Terminal, plain};
 use crate::users::Users;
 use crate::wire::{Link, Reply, Request, receive, send};
-use crate::Done;
 use goreecloud_vault_app::vault::Clock;
 use rustix::process::{DumpableBehavior, getuid, set_dumpable_behavior, setsid};
 use std::fs::{DirBuilder, File, OpenOptions, Permissions};
@@ -114,7 +114,11 @@ pub fn keep(users: Users) -> Done<()> {
     // What an earlier one left behind when it was killed.
     let _ = std::fs::remove_file(socket(&runtime));
     for entry in std::fs::read_dir(&runtime).into_iter().flatten().flatten() {
-        if entry.file_name().as_encoded_bytes().starts_with(RUN.as_bytes()) {
+        if entry
+            .file_name()
+            .as_encoded_bytes()
+            .starts_with(RUN.as_bytes())
+        {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }

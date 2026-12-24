@@ -30,7 +30,9 @@ impl Wanted {
     /// `item`, `item.field`, or either after `vault://user/`.
     pub fn parse(text: &str) -> Option<Self> {
         let (user, rest) = match text.strip_prefix("vault://") {
-            Some(rest) => rest.split_once('/').map(|(user, rest)| (Some(user), rest))?,
+            Some(rest) => rest
+                .split_once('/')
+                .map(|(user, rest)| (Some(user), rest))?,
             None => (None, text),
         };
         let (item, field) = match rest.split_once('.') {
@@ -112,7 +114,9 @@ pub fn variable(name: &str) -> Done<()> {
         .next()
         .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_');
     if !first || !bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-        return Err("The name of a variable has letters, digits and _, such as DB_PASSWORD.".into());
+        return Err(
+            "The name of a variable has letters, digits and _, such as DB_PASSWORD.".into(),
+        );
     }
     match dangerous(name) {
         true => Err(format!(
@@ -143,7 +147,9 @@ pub fn read(text: &str) -> Done<Vec<(String, Source)>> {
         // A comment may follow anything that is not in quotes.
         let value = match value.starts_with('"') {
             true => value,
-            false => value.split_once(" #").map_or(value, |(value, _)| value.trim()),
+            false => value
+                .split_once(" #")
+                .map_or(value, |(value, _)| value.trim()),
         };
         let source = Source::parse(value).ok_or_else(|| {
             wrong("After = comes the name of a secret, such as shop-database.login. Text that is not secret stands in \"quotes\". Never write a secret here.")
@@ -282,12 +288,29 @@ mod tests {
 
     #[test]
     fn names_of_secrets() {
-        for text in ["shop", "shop.login", "vault://anna/shop", "vault://me/a-b.c-d"] {
+        for text in [
+            "shop",
+            "shop.login",
+            "vault://anna/shop",
+            "vault://me/a-b.c-d",
+        ] {
             assert_eq!(wanted(text).to_string(), text);
         }
         for text in [
-            "", ".", "shop.", ".login", "Shop", "shop login", "shop.a.b", "vault://shop",
-            "vault://me/", "vault:///shop", "vault://me/a/b", "https://me/shop", "8080", "a_b",
+            "",
+            ".",
+            "shop.",
+            ".login",
+            "Shop",
+            "shop login",
+            "shop.a.b",
+            "vault://shop",
+            "vault://me/",
+            "vault:///shop",
+            "vault://me/a/b",
+            "https://me/shop",
+            "8080",
+            "a_b",
         ] {
             assert_eq!(Wanted::parse(text), None, "{text}");
         }
@@ -311,13 +334,26 @@ mod tests {
 
     #[test]
     fn a_mistake_is_found_and_never_repeated() {
-        for text in ["A", "A = hunter2-Secret!", "A = \"a\"b\"", "A = ", "A = \"hunter2-Secret", "1A = shop"] {
+        for text in [
+            "A",
+            "A = hunter2-Secret!",
+            "A = \"a\"b\"",
+            "A = ",
+            "A = \"hunter2-Secret",
+            "1A = shop",
+        ] {
             let why = read(&format!("\n{text}\n")).unwrap_err();
             assert!(why.starts_with("Line 2: "), "{why}");
             assert!(!why.contains("hunter2"), "{why}");
         }
         assert!(read("A = shop\nA = shop").unwrap_err().contains("twice"));
-        for name in ["PATH", "LD_PRELOAD", "BASH_ENV", "NODE_OPTIONS", "GIT_SSH_COMMAND"] {
+        for name in [
+            "PATH",
+            "LD_PRELOAD",
+            "BASH_ENV",
+            "NODE_OPTIONS",
+            "GIT_SSH_COMMAND",
+        ] {
             let why = read(&format!("{name} = \"x\"")).unwrap_err();
             assert!(why.contains("which programs run"), "{why}");
         }
@@ -338,7 +374,12 @@ mod tests {
         ] {
             assert_eq!(*fill("c.yaml", before, get).unwrap().0, after);
         }
-        for text in ["a: http://u:vault://me/x@h", "a: \"p vault://me/x\"", "a: vault://me/X", "a: vault://me/x!"] {
+        for text in [
+            "a: http://u:vault://me/x@h",
+            "a: \"p vault://me/x\"",
+            "a: vault://me/X",
+            "a: vault://me/x!",
+        ] {
             let why = fill("c.yaml", text, get).unwrap_err();
             assert!(why.starts_with("c.yaml, line 1: "), "{why}");
             assert!(!why.contains(odd));
@@ -357,6 +398,9 @@ mod tests {
             ssh: vec![wanted("deploy")],
         };
         let wants = plan.wants().join("|");
-        assert_eq!(wants, "shop as A|shop.note as a file, in B|vault://me/token in c.yaml|deploy to sign with");
+        assert_eq!(
+            wants,
+            "shop as A|shop.note as a file, in B|vault://me/token in c.yaml|deploy to sign with"
+        );
     }
 }
