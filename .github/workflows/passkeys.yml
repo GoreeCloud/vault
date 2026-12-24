@@ -1,0 +1,39 @@
+name: Passkeys
+on:
+  push:
+    branches: [main]
+    paths: ["core/passkeys/**", "qualification/passkeys/**", "docs/PASSKEYS.md", ".github/workflows/passkeys.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["core/passkeys/**", "qualification/passkeys/**", "docs/PASSKEYS.md", ".github/workflows/passkeys.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  passkeys:
+    name: passkeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        working-directory: core/passkeys
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo +1.99.1 fmt -- --check
+      - name: Lint
+        run: cargo +1.99.1 clippy --locked --all-targets -- -D warnings
+      - name: Test making passkeys and signing in
+        run: cargo +1.99.1 test --locked
+      - name: Let two foreign programs that websites use judge the answers
+        run: |
+          cargo +1.99.1 build --locked --example made_up_phone
+          python3 -m venv "$RUNNER_TEMP/websites"
+          "$RUNNER_TEMP/websites/bin/pip" install --quiet --no-deps --only-binary :all: --require-hashes -r ../../qualification/passkeys/requirements.txt
+          "$RUNNER_TEMP/websites/bin/python" -B ../../qualification/passkeys/test_websites.py -v target/debug/examples/made_up_phone
