@@ -2,7 +2,7 @@
 //! Uses the real program as a person does, and as an assistant does. Made-up
 //! data only.
 
-use gc_vault::wire::{Link, Reply, Request};
+use gc_vault::wire::{Link, Reply, Request, Wish};
 use goreecloud_vault_app::vault::Secret;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
@@ -267,6 +267,13 @@ fn a_whole_day() {
         .good();
     assert_eq!(desk.get("home-router"), "made-up-2");
     // A secret cannot be made open afterwards.
+    // What was a secret once stays one, whatever is said later.
+    desk.say("add token door", "").good();
+    desk.say("set door.token --open --stdin", "made-up-door")
+        .good();
+    assert!(!desk.say("show door", "").good().contains("made-up-door"));
+    assert_eq!(desk.get("door"), "made-up-door");
+    desk.say("remove door --yes", "").good();
     desk.say("set home-router.password --open --stdin", "made-up-3")
         .good();
     assert!(
@@ -951,6 +958,15 @@ fn an_assistant_cannot_say_that_it_is_a_person() {
     })
     .unwrap();
     let item = || "payment".to_owned();
+    let wish = Wish::See {
+        item: item(),
+        field: None,
+    };
+    let reason = "x".into();
+    let user = me();
+    let Reply::Asked { id } = link.ask(&Request::Ask { user, wish, reason }).unwrap() else {
+        panic!("it was no question");
+    };
     let tries = [
         Request::Hello {
             assistant: "y".into(),
@@ -996,7 +1012,7 @@ fn an_assistant_cannot_say_that_it_is_a_person() {
         Request::Wishes {},
         Request::History {},
         Request::Decide {
-            id: 1,
+            id,
             yes: true,
             phrase: phrase(),
         },
@@ -1004,6 +1020,10 @@ fn an_assistant_cannot_say_that_it_is_a_person() {
     for (number, request) in tries.iter().enumerate() {
         assert!(link.ask(request).is_err(), "number {number} was possible");
     }
+    assert!(matches!(
+        link.ask(&Request::Outcome { id }),
+        Ok(Reply::Undecided {})
+    ));
     assert!(matches!(
         link.ask(&Request::List { user: me() }),
         Ok(Reply::Items { .. })
