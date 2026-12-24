@@ -7,6 +7,7 @@ use crate::when;
 use goreecloud_vault_catalog::RecordKind;
 use goreecloud_vault_chamber::contents::ItemId;
 use goreecloud_vault_passwords::{Entry, Field, Kinds, Unreadable, generate};
+use goreecloud_vault_records::Record;
 
 impl Vault {
     pub(super) fn leave_page(&mut self) {
@@ -35,6 +36,23 @@ impl Vault {
         Entry::from_bytes(&value.ok_or(Unreadable::Damaged)?.payload)
     }
 
+    /// The title of something that is not a password, and what it is. The apps
+    /// cannot show more of it yet. The command line can.
+    fn other(&self, item: ItemId) -> Option<(String, &'static str)> {
+        let live = self.live.iter();
+        let values = live.flat_map(|live| live.contents().values(item));
+        let value = values.min_by(|a, b| a.payload.cmp(&b.payload))?;
+        let kind = match value.kind {
+            RecordKind::SecureNote => "Secure note. The command line shows it",
+            RecordKind::SshKey => "SSH key. The command line shows it",
+            RecordKind::AccessToken => "Token. The command line shows it",
+            RecordKind::CustomRecord => "Made on the command line",
+            _ => return None,
+        };
+        let record = Record::from_bytes(&value.payload).ok()?;
+        Some((record.name().into(), kind))
+    }
+
     fn picked_item(&self) -> Option<ItemId> {
         let (id, _) = self.view.picked.as_ref()?;
         self.numbers.get(*id as usize).copied()
@@ -52,8 +70,8 @@ impl Vault {
         self.view.rows = Vec::new();
         for item in items {
             let id = self.number(item);
-            let row = match self.read(item) {
-                Ok(entry) => {
+            let row = match (self.read(item), self.other(item)) {
+                (Ok(entry), _) => {
                     let parts = [Field::Name, Field::User, Field::Site].map(|f| entry.get(f));
                     if !parts
                         .iter()
@@ -68,8 +86,19 @@ impl Vault {
                         changed: when::day(entry.changed, now),
                     }
                 }
-                Err(_) if !query.is_empty() => continue,
-                Err(why) => Row {
+                (Err(_), Some((name, kind))) => {
+                    if !name.to_lowercase().contains(&query) {
+                        continue;
+                    }
+                    Row {
+                        id,
+                        name,
+                        user: kind.into(),
+                        changed: String::new(),
+                    }
+                }
+                (Err(_), None) if !query.is_empty() => continue,
+                (Err(why), None) => Row {
                     id,
                     name: "Cannot be shown".into(),
                     user: match why {

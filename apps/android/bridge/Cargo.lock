@@ -194,6 +194,7 @@ dependencies = [
  "goreecloud-vault-catalog",
  "goreecloud-vault-chamber",
  "goreecloud-vault-passwords",
+ "goreecloud-vault-records",
  "goreecloud-vault-trial",
  "jiff",
  "zeroize",
@@ -234,6 +235,13 @@ name = "goreecloud-vault-passwords"
 version = "0.1.0"
 dependencies = [
  "getrandom",
+ "zeroize",
+]
+
+[[package]]
+name = "goreecloud-vault-records"
+version = "0.1.0"
+dependencies = [
  "zeroize",
 ]
 

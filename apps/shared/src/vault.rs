@@ -20,7 +20,8 @@ use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_trial::counter::FileCounter;
 use std::path::PathBuf;
 use std::sync::Arc;
-use words::{bad, explain, plain, uncertain};
+pub use words::explain;
+use words::{bad, plain, uncertain};
 use zeroize::Zeroizing;
 
 pub type Secret = Zeroizing<String>;

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-24T06:52:54-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -90,4 +90,5 @@ This opens the window in a GNOME session on Wayland, without a monitor, types so
 - No person has used it on a real computer yet, or with a real screen reader. The checks ran on X11 without a window manager, and in a GNOME 46 session on Wayland without a monitor. No other desktop and no second screen was tried.
 - Notes have one line. Backups stay in the folder of the vault. Entries that came from another device in two versions are not handled, because this preview has only one device.
 - Restoring a copy also ends the vault from before, so that its last file does not open again. Vault cannot do that for a vault of which it sees no copy. See [ending the old vault](../../docs/ENDING-OLD-VAULTS.md).
+- Notes, tokens, SSH keys and records from [the command line](../cli/README.md) are shown by title only. Vault cannot be open in both at the same time.
 - There is no package, and nothing is installed or released.

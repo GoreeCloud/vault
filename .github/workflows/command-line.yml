@@ -1,0 +1,39 @@
+name: Command line
+on:
+  push:
+    branches: [main]
+    paths: ["apps/cli/**", "apps/shared/**", "core/**", "qualification/trial/**", ".github/workflows/command-line.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["apps/cli/**", "apps/shared/**", "core/**", "qualification/trial/**", ".github/workflows/command-line.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  command-line:
+    name: command-line
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        working-directory: apps/cli
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: |
+          cargo +1.99.1 fmt -- --check
+          cargo +1.99.1 fmt --manifest-path ../../core/records/Cargo.toml -- --check
+      - name: Lint
+        run: |
+          cargo +1.99.1 clippy --locked --all-targets -- -D warnings
+          cargo +1.99.1 clippy --locked --all-targets --manifest-path ../../core/records/Cargo.toml -- -D warnings
+      - name: Test what a record holds
+        run: cargo +1.99.1 test --locked --manifest-path ../../core/records/Cargo.toml
+      - name: Use the program as a person and as an assistant
+        run: cargo +1.99.1 test --locked

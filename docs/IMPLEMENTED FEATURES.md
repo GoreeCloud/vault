@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.29 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.30 |
+| Last edited | 2026-12-24T06:52:54-06:00 |
 | External edition | Not assigned |
 
-Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
+Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
 
 | Capability | Where | State |
 | --- | --- | --- |
@@ -15,6 +15,8 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | Restoring a copy after a lost counter | [`core/chamber`](LOST-COUNTER.md) | Tested component. The trial program and both previews have a screen for it |
 | What a password entry holds, and making passwords | [`core/passwords`](PASSWORD-ENTRY.md) | Tested component, made-up data |
 | A first app for Linux | [`apps/linux`](../apps/linux/README.md) | Preview. Makes every password itself and accepts no real one |
+| What a note, an SSH key, a token and a record of your own hold | [`core/records`](RECORDS.md) | Tested component, made-up data |
+| A command line, secrets for programs, and a server for AI assistants | [`apps/cli`](../apps/cli/README.md) | Preview for Linux, made-up data |
 | A first app for Android | [`apps/android`](../apps/android/README.md) | Preview, as for Linux. Can also store a backup elsewhere and bring it back |
 | Adding a device | [`core/chamber`](ADDING-DEVICES.md) | Tested proposal |
 | Catalog of 24 kinds of credentials, references to them, review of permissions | `core/catalog` | In memory, without any secrets |
@@ -22,7 +24,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | Trying a chamber by hand | [`qualification/trial`](../qualification/trial/README.md) | Test only. Accepts no real items |
 | Carrying copies through Open Sync | [`qualification/open-sync`](OPEN-SYNC-EXCHANGE.md) | Tested proposal, private instance only |
 | Using Keyring's counter service | [`qualification/keyring-counter`](../qualification/keyring-counter/README.md) | Tested with a simulated TPM only |
-| Passwords, PINs, random secrets and passphrases | [`qualification/generation`](GENERATORS.md) | Reference in Python. Only passwords are part of Vault so far, in [`core/passwords`](PASSWORD-ENTRY.md) |
+| Passwords, PINs, random secrets and passphrases | [`qualification/generation`](GENERATORS.md) | Reference in Python. Only passwords, tokens and SSH keys are part of Vault so far, in [`core/passwords`](PASSWORD-ENTRY.md) and [`apps/cli`](../apps/cli/README.md) |
 | Overview for an administrator | [`qualification/admin`](../qualification/admin/README.md) | Preview with made-up services |
 
 ## Platforms
@@ -150,6 +152,14 @@ Copies of one chamber from several devices can be combined, and a lost device ca
 It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 27 tests use the part that both apps share, without a window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
 
 A third check opens it in a GNOME session on Wayland, without a monitor. Not tried: a person at a real computer, a real screen reader, other desktops, and a computer with a security chip.
+
+## Command line and assistants
+
+[`gc-vault`](../apps/cli/README.md) does by command what the apps do by hand, and more: tokens, SSH keys, secure notes, records of your own, and users with vaults of their own. `gc-vault run` starts a program with the secrets that a project names. `gc-vault mcp` serves AI assistants.
+
+12 tests use the real program, as a person and as an assistant, each with a home of its own. They check what works, and what is refused: another terminal, a wrong passphrase, a missing name, a project that sets `PATH`, an assistant that says it is a person, and one that wants to see an action's secrets. `ssh-keygen` signs with a key that it never gets, and checks the signature. The official client for Python (`mcp` 2.3.0) connected in both ways of the protocol, listed the tools and made a token.
+
+Not tried: a person at a real terminal, an AI product, and a real service.
 
 ## First app for Android
 

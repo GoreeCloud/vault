@@ -1,0 +1,43 @@
+# What a record holds
+
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-24T06:52:54-06:00 |
+| External edition | Not assigned |
+
+A chamber stores bytes for each item and does not look into them. This is what the bytes mean for a secure note, an SSH key, a token and a record of your own. [Passwords have a format of their own](PASSWORD-ENTRY.md). The code is in [`core/records`](../core/records/src/lib.rs). Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.
+
+## Bytes
+
+| Bytes | Content |
+| --- | --- |
+| 4 | `GCVR` |
+| 1 | The version, 1 |
+| 8 | When the record was last changed: seconds since 1970, lowest byte first |
+| 2 and the text | Name |
+| 1 | How many fields follow, at most 32 |
+
+Each field is one byte that is 1 for a secret and 0 for anything that may be shown, then its label and its text, both with their length in front. A length has 2 bytes, lowest first, and counts bytes of UTF-8. Nothing follows the last field.
+
+Example, a record named `A` with the secret field `pin` that holds `42`:
+
+`474356520102010000000000000100410101030070696e02003432`
+
+## Rules
+
+- A name has 1 to 200 bytes. A record has at most 60,000 bytes in all.
+- A label has 1 to 48 small letters, digits and single dashes. It begins with a letter and ends with a letter or digit. No label comes twice.
+- A text may have new lines and tabs, but no other character that nobody can see. Such a character could make one thing look like another.
+- Nothing is trimmed, shortened or repaired. Whatever breaks a rule is refused.
+
+## Kinds
+
+| Kind | Fields that the command line makes |
+| --- | --- |
+| Secure note | `text`, secret |
+| SSH key | `private`, secret, in the form of OpenSSH, and `public` |
+| Access token | `token`, secret, and if wanted `site` |
+| Record of your own | Whatever you add |
+
+Labels that begin with `vault-` belong to Vault itself. The field `vault-action` holds [an action that an assistant may use](../apps/cli/README.md#for-assistants).

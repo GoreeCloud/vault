@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-24T06:52:54-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -13,7 +13,7 @@ No integration is live. No secrets, addresses or accounts belong in this file.
 | Platform | Planned boundary | State |
 | --- | --- | --- |
 | GoreeCloud UI | Shared components and accessibility for every screen | The Linux preview uses its corner sizes and status colors. GoreeCloud UI has no shared parts for Slint yet, except one for unavailable actions, so the preview has its own. The window controls of GoreeCloud UI are not used |
-| GoreeCloud Mesh | Narrow access for other services; never secrets in events | Not started |
+| GoreeCloud Mesh | Narrow access for other services; never secrets in events | Not started. [The server for assistants](../apps/cli/README.md#for-assistants) works on one computer only, and is what Mesh could offer later |
 | GoreeCloud Identity | Who a person and a device are. Signing in never opens a vault | Not started |
 | Open Sync | Carries sealed copies between devices and cannot read them | [Proposal](OPEN-SYNC-EXCHANGE.md), tested against a private instance |
 | Wardveil | Security events without secrets | Not started |
@@ -49,18 +49,20 @@ Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings 
 | `argon2` 0.6.0, `blake2` 0.11.0 | Making keys from a passphrase; finding typing mistakes and device codes | `core/chamber` |
 | `rusqlite` 0.44.0 with SQLite | Writing the chamber file safely | `core/chamber` |
 | `getrandom` 0.4.4, `zeroize` 1.9.2, `unicode-normalization` 0.1.26 | Random numbers, clearing memory, equal passphrases on every keyboard | `core/chamber` |
-| `rpassword` 7.5.5 | Typing a passphrase without showing it | The trial program only |
+| `rpassword` 7.5.5 | Typing a passphrase without showing it | `apps/cli` and the trial program |
 | Slint 1.19.0, used under GPL-3.0-only | The window, and describing it to screen readers | `apps/linux` |
 | `fontique` 0.12.0 | Finding the fixed-width typeface of the computer. Slint uses it too | `apps/linux` |
 | `arboard` 3.6.1 | The clipboard | `apps/linux` |
 | `jiff` 1.1.1 | Dates in the time zone of the device | `apps/shared` |
 | Jetpack Compose 1.13.1 and AndroidX Activity 1.13.1, under Apache-2.0 | The screens on Android, and describing them to screen readers | `apps/android` |
-| `jni` 0.22.5, `serde` 1.0.230, `serde_json` 1.0.157 | Messages between Kotlin and Rust | `apps/android/bridge` |
+| `ssh-key` 0.7.0 | Making SSH keys and signing with them | `apps/cli` |
+| `rustix` 1.1.7 | Who is at the other end of a socket, and protecting the memory of the keeper | `apps/cli` |
+| `jni` 0.22.5, `serde` 1.0.230, `serde_json` 1.0.157 | Messages between Kotlin and Rust, and between the programs of the command line | `apps/android/bridge`, `apps/cli` |
 | `swtpm` and the TSS 2 libraries | A simulated TPM | One hosted test only |
 
 ## Interfaces
 
-Planned: a local interface with narrow permissions, a command line, the system's own passkey and fill-in interfaces, encrypted export and import. Access for automation or AI needs its own qualification. Today no AI receives a secret from Vault. The owner asked for [access through MCP](PLANNED%20FEATURES.md#on-the-command-line-and-for-assistants).
+[A command line and a server for the Model Context Protocol](../apps/cli/README.md) exist as a preview. Planned: a local interface with narrow permissions, the system's own passkey and fill-in interfaces, encrypted export and import. Access for automation or AI needs its own qualification. An AI may use a secret through an action that a person allowed. It sees one only after a person agreed to exactly that with the passphrase.
 
 ## Your own installation
 

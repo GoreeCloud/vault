@@ -313,6 +313,13 @@ impl<A: Anchor> LiveChamber<A> {
         self.commit(self.signed(self.saved.report_loss(key, backup)?))
     }
 
+    /// Whether this is the passphrase of the open chamber, to ask a person once
+    /// more who they are. As slow as opening it.
+    pub fn opens_with(&self, passphrase: &Passphrase) -> Result<bool, LiveError> {
+        let lock = self.store.key().locks.passphrase();
+        Ok(lock.opens_with(passphrase).map_err(Refusal::from)?)
+    }
+
     /// Keep a copy to reopen the chamber without asking for the passphrase.
     pub fn key(&self) -> &ChamberKey {
         self.store.key()

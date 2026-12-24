@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.21 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.22 |
+| Last edited | 2026-12-24T06:52:54-06:00 |
 | External edition | Not assigned |
 
 The imported MFA engine, the original in-memory metadata catalog and the [sealed chamber store](#sealed-chamber-store) are implemented development components; a separate local-generation qualification component exercises four generator families. The rest of the product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. The first exists as a tested component for made-up data, the second as [a proposal](docs/OPEN-SYNC-EXCHANGE.md). No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -80,4 +80,10 @@ Since format version 3, items have random names instead of numbers, so that two 
 
 An open chamber lives only in the shared part. Locking drops it together with the whole view, so nothing has to be remembered one by one. It never makes a decision from a time, except when to lock: if the clock went backwards, it locks.
 
-[`core/passwords`](docs/PASSWORD-ENTRY.md) defines what the bytes of a password item mean, for this and later apps. The chamber still does not look into them.
+### Command line and assistants
+
+[`apps/cli`](apps/cli/README.md) uses the chamber without the shared part of the apps, because it has no screen. One program, the keeper, holds the open vaults in its memory. All other commands, and the server for assistants, ask it over a socket that only this user can reach. The keeper decides who asks from what the system says about the connection: a person in the terminal in which they opened the vault, or anybody else. An assistant says that it is one, and has fewer rights from then on. The server for the Model Context Protocol only translates.
+
+A program that needs secrets takes the place of the command that asked for them, and keeps its end of the connection. The keeper sees when that ends, and then removes the program's files and keys, however it ended.
+
+[`core/passwords`](docs/PASSWORD-ENTRY.md) defines what the bytes of a password item mean, and [`core/records`](docs/RECORDS.md) those of notes, SSH keys, tokens and records of your own. The chamber still does not look into them.

@@ -2,11 +2,16 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.28 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.29 |
+| Last edited | 2026-12-24T06:52:54-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
+
+## 2026-12-24
+
+- Plan four apps: Vault, Vault Passkey, Vault Auth and Vault Admin. Vault Passkey is new.
+- Add a preview of a command line, `gc-vault`. It finds, reads, adds, changes and removes entries, makes passwords, tokens and SSH keys, writes secure notes, and adds and removes users with vaults of their own. A project names the secrets that it needs in a file without any secret, and Vault gives them to the one program that a person starts, as variables, in files or as an SSH key to sign with. AI assistants connect through the Model Context Protocol, versions 2024-11-05 to 2026-07-28: they may list, make new things and use actions that a person allowed, and have to ask for anything else. Add `core/records`, the format of notes, SSH keys, tokens and records of your own. The apps show those by title. Made-up data only; nothing is released or installed. [How to use it](../apps/cli/README.md).
 
 ## 2026-12-23
 

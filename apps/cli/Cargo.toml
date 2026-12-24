@@ -1,0 +1,43 @@
+[package]
+name = "goreecloud-vault-cli"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-only"
+publish = false
+description = "GoreeCloud Vault on the command line and for assistants. Made-up data only."
+
+[[bin]]
+name = "gc-vault"
+path = "src/main.rs"
+
+[lib]
+name = "gc_vault"
+
+[workspace]
+
+[dependencies]
+goreecloud-vault-app = { path = "../shared" }
+goreecloud-vault-catalog = { path = "../../core/catalog" }
+goreecloud-vault-chamber = { path = "../../core/chamber" }
+goreecloud-vault-passwords = { path = "../../core/passwords" }
+goreecloud-vault-records = { path = "../../core/records" }
+# Only for its counter in an ordinary file, which protects nothing.
+goreecloud-vault-trial = { path = "../../qualification/trial" }
+getrandom = { version = "=0.4.4", features = ["sys_rng"] }
+rpassword = "=7.5.5"
+rustix = { version = "=1.1.7", features = ["fs", "net", "process", "stdio", "termios"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+ssh-key = { version = "=0.7.0", default-features = false, features = ["ed25519", "std"] }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc", "serde"] }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+# Checking a passphrase is slow on purpose. Unoptimized, tests would take minutes.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

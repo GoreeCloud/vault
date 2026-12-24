@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-24T00:30:17-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-24T06:52:54-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.
@@ -13,7 +13,7 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 | 1 | One-time code engine | Exact source, notices and lockfile reviewed; protected checks pass | Imported and tested; not admitted for distribution |
 | 2 | Passkey library | A small, maintained selection; protocol and refusal tests pass | Not in this repository |
 | 3 | Threat model, encrypted local storage, separate chambers, recovery | Recovery, refusals, a counter for real use and protected keys are tested | Encryption, passphrase, recovery key, sharing and restore are tested with made-up data. A counter works in a simulated TPM. Protected keys and authorization are missing |
-| 4 | Records of each kind, [generators](GENERATORS.md), [credential broker](CREDENTIAL-BROKER.md), local interface, apps and browser | Made-up data first; local generation kept apart from what a provider issues; identity, storage and use-only operations reviewed before anything is delivered | Password entries, their generator and preview apps [for Android](../apps/android/README.md) and [for Linux](../apps/linux/README.md) are tested with made-up data. The other kinds are models only |
+| 4 | Records of each kind, [generators](GENERATORS.md), [credential broker](CREDENTIAL-BROKER.md), local interface, apps and browser | Made-up data first; local generation kept apart from what a provider issues; identity, storage and use-only operations reviewed before anything is delivered | Password entries, their generator and preview apps [for Android](../apps/android/README.md) and [for Linux](../apps/linux/README.md) and [a command line](../apps/cli/README.md) with notes, tokens and SSH keys, are tested with made-up data. The other kinds are models only |
 | 5 | The six GoreeCloud platforms, privacy, your own installation | Every contract verified | Proposals for Open Sync and Keyring are tested. See [integrations](INTEGRATIONS.md) |
 | 6 | Accessibility, security, recovery, repeatable builds, supported platforms | All verified before any release or deployment | Not started |
 
@@ -23,4 +23,5 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 2. Where an app finds the counter service, and which user that runs as. This has to come from the set-up of the computer.
 3. Protected keys and authorization, before any real credential.
 4. A counter for phones and other devices without a TPM.
-5. Real blocking of screenshots, on each desktop that starts to offer it to apps.
+5. An icon and drawings for [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using passkeys quickly, and the passkey library that it needs.
+6. Real blocking of screenshots, on each desktop that starts to offer it to apps.

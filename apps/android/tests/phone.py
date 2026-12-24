@@ -120,13 +120,15 @@ class Phone:
     def find(self, text):
         """Scroll until it is there, and not under the bar if that is possible."""
         for down in (True, False):
-            before = None
-            for _ in range(12):
+            before, still = None, 0
+            for _ in range(14):
                 nodes = self.nodes()
                 hit, now = self.look(text, nodes=nodes), self.said(nodes)
                 if hit and (self.high * 0.05 < hit[1] < self.high * 0.86 or now == before and hit[1] < self.high * 0.97):
                     return hit
-                if now == before:
+                # A busy phone can miss a swipe, so one that did nothing is not the end yet.
+                still = still + 1 if now == before else 0
+                if still == 2:
                     break
                 before = now
                 self.scroll(down)
