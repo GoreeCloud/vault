@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-24T12:36:00-06:00 |
 | External edition | Not assigned |
 
 Scope: this repository, unless a narrower tracked instruction applies. GoreeCloud owns the original code; imported components retain their upstream licenses and provenance. Follow CONTRIBUTING.md, SECURITY.md, ARCHITECTURE.md, IMPORTS.md and the six project documents under docs/: changelogs, implemented and planned features, roadmap, competitive objectives and integrations.
@@ -26,6 +26,7 @@ cargo +1.99.1 test --manifest-path core/catalog/Cargo.toml --locked --offline -j
 cargo +1.99.1 clippy --manifest-path core/catalog/Cargo.toml --locked --offline --all-targets -- -D warnings
 cargo +1.99.1 test --manifest-path core/passwords/Cargo.toml --locked -j 2
 cargo +1.99.1 test --manifest-path core/records/Cargo.toml --locked -j 2
+cargo +1.99.1 test --manifest-path core/passkeys/Cargo.toml --locked -j 2
 cargo +1.99.1 test --manifest-path apps/shared/Cargo.toml --locked -j 2
 cargo +1.99.1 test --manifest-path apps/cli/Cargo.toml --locked -j 2
 cargo +1.99.1 test --manifest-path apps/android/bridge/Cargo.toml --locked -j 2

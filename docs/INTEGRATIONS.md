@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-24T12:36:00-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -55,9 +55,11 @@ Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings 
 | `arboard` 3.6.1 | The clipboard | `apps/linux` |
 | `jiff` 1.1.1 | Dates in the time zone of the device | `apps/shared` |
 | Jetpack Compose 1.13.1 and AndroidX Activity 1.13.1, under Apache-2.0 | The screens on Android, and describing them to screen readers | `apps/android` |
+| `p256` 0.14.0, `sha2` 0.11.3, `base64ct` 1.8.3 | [Passkeys](PASSKEYS.md#libraries) | `core/passkeys` |
+| py_webauthn 3.1.0 from Duo Labs, python-fido2 2.3.0 from Yubico | Judging the passkeys as a website does | One hosted test only |
 | `ssh-key` 0.7.0 | Making SSH keys and signing with them | `apps/cli` |
 | `rustix` 1.1.7 | Who is at the other end of a socket, and protecting the memory of the keeper | `apps/cli` |
-| `jni` 0.22.5, `serde` 1.0.230, `serde_json` 1.0.157 | Messages between Kotlin and Rust, and between the programs of the command line | `apps/android/bridge`, `apps/cli` |
+| `jni` 0.22.5, `serde` 1.0.230, `serde_json` 1.0.157 | Messages between Kotlin and Rust, between the programs of the command line, and from websites | `apps/android/bridge`, `apps/cli`, `core/passkeys` |
 | `swtpm` and the TSS 2 libraries | A simulated TPM | One hosted test only |
 
 ## Interfaces

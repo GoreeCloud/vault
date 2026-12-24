@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T12:14:37-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-24T12:36:00-06:00 |
 | External edition | Not assigned |
 
-Status: December 24, 2026, a proposal. Nothing of it is built. It is about Android first; [Linux](#linux) is at the end.
+Status: December 24, 2026, a proposal. Only [the passkey library](PASSKEYS.md) exists. It is about Android first; [Linux](#linux) is at the end.
 
 ## The problem
 
@@ -86,7 +86,7 @@ A passkey is only worth something if the address is right. Android tells Vault P
 
 ## What a passkey holds
 
-The address of the website, the number of the passkey, the user's number at the website, the account name and the shown name, the private key and its kind, when it was made, and the name that the person gave it. The exact bytes come with the passkey library, which is [the stage before](ROADMAP.md). The first kind of key is ES256, which websites accept most widely. [Passkey-rs](https://github.com/1Password/passkey-rs), under MIT or Apache 2.0, is the first candidate for the library. It has not been reviewed yet.
+The address of the website, the number of the passkey, the user's number at the website, the account name and the shown name, the private key and its kind, when it was made, and the name that the person gave it. The first kind of key is ES256, which websites accept most widely. [The passkey library](PASSKEYS.md) has the exact bytes, and says why Passkey-rs was not taken.
 
 ## What this means for the drawn screens
 
@@ -123,7 +123,7 @@ With made-up accounts, on Android 14, the newest Android and a real phone:
 
 ## Before this is built
 
-1. The passkey library and the bytes of a passkey.
+1. [The passkey library](PASSKEYS.md) and the bytes of a passkey. A draft exists.
 2. Protected keys on Android. Opening Vault with a finger needs them too.
 3. A chamber of its own for passkeys, with its counter, backups and several devices.
 
