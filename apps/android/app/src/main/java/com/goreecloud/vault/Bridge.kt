@@ -10,7 +10,9 @@ internal object Bridge {
         System.loadLibrary("vault_bridge")
     }
 
-    external fun open(folder: ByteArray)
+    /** `starts`: how many times this phone was started, or -1 if it does not say. */
+    external fun open(folder: ByteArray, starts: Long)
 
-    external fun ask(message: ByteArray): ByteArray
+    /** `up`: seconds since it was started last, also while it slept. */
+    external fun ask(message: ByteArray, up: Long): ByteArray
 }

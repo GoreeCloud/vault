@@ -11,6 +11,7 @@
 //! with XChaCha20-Poly1305. The cost belongs to the format's suite number, so a
 //! file cannot ask for a weaker or an exhausting one.
 
+use crate::quick::{DeviceSecret, QuickLock};
 use crate::written;
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -181,6 +182,8 @@ impl ChamberKey {
 pub enum Unlock<'a> {
     Passphrase(&'a Passphrase),
     Recovery(&'a RecoveryKey),
+    /// What this device keeps, with its lock. Neither is part of a chamber.
+    Device(&'a QuickLock, &'a DeviceSecret),
     /// Already unlocked, for reopening after an uncertain save.
     Key(&'a ChamberKey),
 }
@@ -191,6 +194,7 @@ impl Unlock<'_> {
         match self {
             Self::Passphrase(passphrase) => open_lock(PASSPHRASE, passphrase.0.as_bytes(), first),
             Self::Recovery(recovery) => open_lock(RECOVERY, &*recovery.0, second),
+            Self::Device(lock, secret) => lock.open(secret, locks),
             Self::Key(key) => Ok(key.secret.clone()),
         }
     }
@@ -240,7 +244,7 @@ impl Proposal {
 const PASSPHRASE: &[u8; 8] = b"GCVLOCK1";
 const RECOVERY: &[u8; 8] = b"GCVLOCK2";
 
-fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, UnlockError> {
+pub(crate) fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, UnlockError> {
     let mut bytes = Zeroizing::new([0; N]);
     getrandom::fill(&mut *bytes).map_err(|_| UnlockError::NoRandomness)?;
     Ok(bytes)

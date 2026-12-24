@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,10 +25,12 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,7 +49,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -208,8 +215,47 @@ private fun CheckPaper(keeper: Keeper, shown: Shown) {
     Link("Start again with another key", Modifier.fillMaxWidth()) { keeper.ask("back-a-step") }
 }
 
+private const val PRINT =
+    "M5.2 8.2A8 8 0 0 1 18.8 8.2M4 12.5A8 8 0 0 1 4.3 10.4M20 13V11.5M7.2 18.6C7.8 16.6 8 14.6 8 12A4 4 0 0 1 16 12" +
+        "C16 13.4 15.9 14.7 15.7 16M12 12C12 15.2 11.6 18 10.6 20.6M14.9 19C14.7 19.8 14.5 20.4 14.2 21M4.6 16.4C4.9 15.2 5 13.8 5 12.6"
+
+@Composable
+private fun TouchToOpen(keeper: Keeper, shown: Shown, usePassphrase: () -> Unit) {
+    val colors = LocalColors.current
+    AtTheDoor(3, keeper.busy) {
+        Title("Your vault is locked", Modifier.align(Alignment.CenterHorizontally))
+        Say(
+            "Vault asks for the passphrase again after a restart, and at least every three days, so that you do not forget it.",
+            color = colors.soft, align = TextAlign.Center,
+        )
+        Box(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 26.dp)
+                .size(116.dp)
+                .clip(CircleShape)
+                .background(colors.tonal)
+                .clickable(role = Role.Button, onClick = keeper::openWithFinger)
+                .semantics { contentDescription = "Open with your fingerprint" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(PRINT, colors.wheel, 60.dp, 1.6f) }
+        if (shown.note.isEmpty()) {
+            Say(if (keeper.busy) "Opening" else "Tap to open", Modifier.fillMaxWidth(), 17, 650, align = TextAlign.Center)
+        } else {
+            Said(shown, Modifier.fillMaxWidth(), TextAlign.Center)
+        }
+        Link("Use the passphrase", Modifier.fillMaxWidth(), onClick = usePassphrase)
+    }
+}
+
 @Composable
 internal fun Locked(keeper: Keeper, shown: Shown) {
+    var typing by remember { mutableStateOf(false) }
+    val finger = shown.finger == "ready" && !shown.brought
+    if (finger && !typing) {
+        TouchToOpen(keeper, shown) { typing = true }
+        return
+    }
     val field = rememberText()
     var paper by remember { mutableStateOf(false) }
     val open = { keeper.ask("unlock", "secret" to field.text.toString(), "recovery" to paper, slow = true) }
@@ -229,6 +275,7 @@ internal fun Locked(keeper: Keeper, shown: Shown) {
             paper = !paper
             field.clearText()
         }
+        if (finger) Link("Use the fingerprint", Modifier.fillMaxWidth()) { typing = false }
         if (shown.brought) Link("Do not use this file", Modifier.fillMaxWidth()) { keeper.ask("back-a-step") }
     }
 }

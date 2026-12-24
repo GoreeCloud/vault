@@ -97,6 +97,22 @@ impl Folder {
         self.path.join("settings.txt")
     }
 
+    /// What opening with a fingerprint needs. It never goes into a backup.
+    pub fn finger(&self) -> PathBuf {
+        self.path.join("finger")
+    }
+
+    /// Replace a whole file. If this is interrupted, the earlier one is still there.
+    pub fn store(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        let new = path.with_extension("new");
+        let _ = std::fs::remove_file(&new); // left by an interruption
+        let mut out = new_file(&new)?;
+        out.write_all(bytes)?;
+        out.sync_all()?;
+        std::fs::rename(new, path)?;
+        sync(&self.path)
+    }
+
     /// Whether there was ever a chamber here. If so, a missing file is a problem
     /// to tell a person about, and not a reason to start over.
     pub fn used(&self) -> bool {

@@ -2,7 +2,7 @@
 //! Uses a vault with the messages that the Android app sends. Made-up data only.
 
 use goreecloud_vault_app::folder::Folder;
-use goreecloud_vault_app::vault::{Device, Vault};
+use goreecloud_vault_app::vault::{Boot, Device, Vault};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,7 +30,13 @@ impl Phone {
         let time = Arc::new(AtomicU64::new(1_798_027_200));
         let clock = time.clone();
         let clock = Arc::new(move || clock.load(Ordering::Relaxed));
+        let up = time.clone();
+        let boot = Boot {
+            count: 1,
+            up: Arc::new(move || up.load(Ordering::Relaxed)),
+        };
         let vault = Vault::new(Folder::open(&path).unwrap(), clock, Device::Phone);
+        let vault = vault.with_finger(boot);
         Self { path, time, vault }
     }
 
@@ -198,4 +204,33 @@ fn a_backup_is_brought_back() {
         (&shown["note"], &shown["total"]),
         (&json!("Your vault is back."), &json!(1))
     );
+}
+
+#[test]
+fn a_finger_is_turned_on_and_opens_it() {
+    let mut phone = Phone::ready("finger");
+    let none = |shown: &Value| (shown["sealed"].clone(), shown["seal"].clone());
+    let shown = phone.ask(json!({"ask": "go", "page": "settings"}));
+    assert_eq!(shown["finger"], "off");
+    assert_eq!(none(&shown), (Value::Null, Value::Null));
+    let given = phone.ask(json!({"ask": "finger-on", "secret": PHRASE}));
+    let kept = given["seal"].clone();
+    assert_eq!(kept.as_array().unwrap().len(), 32);
+    let shown = phone.ask(json!({"ask": "finger-sealed", "sealed": [1, 2, 255]}));
+    assert_eq!(
+        (&shown["finger"], &shown["tone"]),
+        (&json!("ready"), &json!("good"))
+    );
+    assert_eq!(none(&shown), (json!([1, 2, 255]), Value::Null));
+    phone.ask(json!({"ask": "lock"}));
+    let shown = phone.ask(json!({"ask": "finger-open", "secret": kept}));
+    assert_eq!(shown["place"], "open");
+    phone.ask(json!({"ask": "lock"}));
+    phone.time.fetch_add(3 * 24 * 60 * 60, Ordering::Relaxed);
+    let shown = phone.ask(json!({"ask": "tick"}));
+    assert_eq!(shown["finger"], "passphrase-first");
+    // What Android sealed is not even told then.
+    assert_eq!(none(&shown), (Value::Null, Value::Null));
+    let shown = phone.ask(json!({"ask": "finger-off", "changed": true}));
+    assert_eq!(shown["finger"], "off");
 }

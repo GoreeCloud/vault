@@ -18,6 +18,9 @@ internal data class Entry(
 
 internal data class Line(val title: String, val text: String)
 
+/** Bytes in a message. Here and in Rust they are a list of numbers. */
+internal fun numbers(bytes: ByteArray) = JSONArray(bytes.map { it.toInt() and 0xff })
+
 /** Everything that Vault wants to be seen. `bridge/src/message.rs` writes it. */
 internal data class Shown(
     val place: String,
@@ -46,6 +49,9 @@ internal data class Shown(
     val hiddenInRecents: Boolean,
     val private: Boolean,
     val copy: String?,
+    val finger: String,
+    val sealed: ByteArray?,
+    val seal: ByteArray?,
 ) {
     val open get() = place == "open"
 
@@ -53,6 +59,9 @@ internal data class Shown(
         private fun <T> JSONArray.each(read: JSONArray.(Int) -> T) = List(length()) { read(it) }
 
         private fun JSONObject.text(name: String) = if (isNull(name)) null else getString(name)
+
+        private fun JSONObject.bytes(name: String) =
+            optJSONArray(name)?.run { ByteArray(length()) { getInt(it).toByte() } }
 
         private fun JSONObject.lines(name: String) = getJSONArray(name).each {
             getJSONObject(it).run { Line(getString("title"), getString("text")) }
@@ -93,6 +102,9 @@ internal data class Shown(
                 hiddenInRecents = getBoolean("hiddenInRecents"),
                 private = getBoolean("private"),
                 copy = optJSONObject("copy")?.getString("text"),
+                finger = getString("finger"),
+                sealed = bytes("sealed"),
+                seal = bytes("seal"),
             )
         }
     }

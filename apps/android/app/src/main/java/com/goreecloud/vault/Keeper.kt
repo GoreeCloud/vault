@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ internal class Keeper(private val app: Application) {
     private val folder = File(app.filesDir.canonicalFile, "vault")
     private val seen = app.getSharedPreferences("tips", Context.MODE_PRIVATE)
     private var touched = 0L
+    val finger = Finger(app)
 
     /** The window, if there is one. It is told first what may be photographed. */
     var front: MainActivity? = null
@@ -95,7 +97,8 @@ internal class Keeper(private val app: Application) {
 
     init {
         worker.execute {
-            val why = runCatching { Bridge.open(folder.path.toByteArray()) }.exceptionOrNull()
+            val starts = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
+            val why = runCatching { Bridge.open(folder.path.toByteArray(), starts.toLong()) }.exceptionOrNull()
             main.post { if (why == null) ask("touch") else trouble = why.message ?: why.toString() }
         }
     }
@@ -118,7 +121,7 @@ internal class Keeper(private val app: Application) {
         worker.execute {
             val bytes = message.toString().toByteArray()
             // If this fails, the app ends and the vault is closed.
-            val answer = Bridge.ask(bytes)
+            val answer = Bridge.ask(bytes, SystemClock.elapsedRealtime() / 1_000)
             bytes.fill(0)
             val new = Shown.from(answer)
             answer.fill(0)
@@ -141,7 +144,9 @@ internal class Keeper(private val app: Application) {
             if (BuildConfig.DEBUG && shown?.open == true) Log.i("Vault", "Locked.")
         }
         new.copy?.let { copy(it, new.clearAfter) }
-        shown = new.copy(copy = null)
+        // Vault forgot its part, so this one is good for nothing any more.
+        if (new.finger == "off" && shown?.finger != "off") finger.forget()
+        shown = new.copy(copy = null, seal = null)
     }
 
     private fun say(tone: String, note: String) {
@@ -206,7 +211,38 @@ internal class Keeper(private val app: Application) {
 
     fun cameBack() {
         jobs.cancel(LOCK)
-        if (covered) ask("tick", quiet = true) { covered = false }
+        // Meanwhile it can be time for the passphrase again.
+        if (covered || shown?.finger == "ready") ask("tick") { covered = false }
+    }
+
+    // The finger.
+
+    fun turnFingerOn(phrase: String) = ask("finger-on", "secret" to phrase, slow = true) { answer ->
+        val (secret, window) = (answer.seal ?: return@ask) to (front ?: return@ask)
+        finger.seal(window, secret) { sealed ->
+            secret.fill(0)
+            if (sealed == null) {
+                finger.forget()
+                say("bad", "That did not work, so your fingerprint does not open Vault.")
+                return@seal
+            }
+            ask("finger-sealed", "sealed" to numbers(sealed)) {
+                // Vault may have locked itself meanwhile.
+                if (it.finger == "off") finger.forget() else help = null
+            }
+        }
+    }
+
+    fun turnFingerOff(changed: Boolean = false) = ask("finger-off", "changed" to changed)
+
+    fun openWithFinger() {
+        val (sealed, window) = (shown?.sealed ?: return) to (front ?: return)
+        if (busy) return
+        finger.open(window, sealed, gone = { turnFingerOff(changed = true) }) { secret ->
+            if (secret == null) return@open
+            ask("finger-open", "secret" to numbers(secret), slow = true)
+            secret.fill(0)
+        }
     }
 
     // The clipboard.

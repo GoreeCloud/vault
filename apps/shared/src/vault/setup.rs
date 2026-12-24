@@ -116,6 +116,7 @@ impl Vault {
         };
         match done {
             Ok(()) => {
+                self.forget_finger(); // it belongs to the key from before
                 self.lock();
                 self.view.note = good(ready);
             }

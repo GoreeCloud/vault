@@ -3,7 +3,7 @@
 
 use goreecloud_vault_app::folder::{CHANGES, Folder};
 use goreecloud_vault_app::vault::{
-    Ask, Capture, Clock, Device, Effect, Page, Place, Secret, Setting, Tone, Vault,
+    Ask, Boot, Capture, Clock, Device, Effect, Finger, Page, Place, Secret, Setting, Tone, Vault,
 };
 use goreecloud_vault_catalog::{ChamberId, RecordKind};
 use goreecloud_vault_chamber::live::LiveChamber;
@@ -25,6 +25,8 @@ struct Desk {
     time: Arc<AtomicU64>,
     vault: Option<Vault>,
     device: Device,
+    /// How often it was started, and for how long it runs.
+    boot: (u64, Arc<AtomicU64>),
 }
 
 impl Drop for Desk {
@@ -48,6 +50,7 @@ impl Desk {
             time: Arc::new(AtomicU64::new(NOON)),
             vault: None,
             device,
+            boot: (1, Arc::new(AtomicU64::new(100))),
         };
         desk.start();
         desk
@@ -58,11 +61,14 @@ impl Desk {
         self.vault = None;
         let time = self.time.clone();
         let clock: Clock = Arc::new(move || time.load(Ordering::Relaxed));
-        self.vault = Some(Vault::new(
-            Folder::open(&self.path).unwrap(),
-            clock,
-            self.device,
-        ));
+        let folder = Folder::open(&self.path).unwrap();
+        let vault = Vault::new(folder, clock, self.device);
+        let (count, up) = (self.boot.0, self.boot.1.clone());
+        let up = Arc::new(move || up.load(Ordering::Relaxed));
+        self.vault = Some(match self.device {
+            Device::Phone => vault.with_finger(Boot { count, up }),
+            Device::Computer => vault,
+        });
     }
 
     /// One that is set up and open. Returns the recovery key.
@@ -100,6 +106,7 @@ impl Desk {
 
     fn wait(&self, seconds: u64) {
         self.time.fetch_add(seconds, Ordering::Relaxed);
+        self.boot.1.fetch_add(seconds, Ordering::Relaxed);
     }
 
     fn add(&mut self, name: &str) -> String {
@@ -1066,4 +1073,210 @@ fn a_file_that_is_no_backup_is_forgotten_again() {
     desk.start();
     assert_eq!(desk.view().place, Place::SettingUp);
     desk.set_up(PHRASE);
+}
+
+/// Seals nothing: it stands in for the protected storage of a phone.
+fn turn_on(desk: &mut Desk) -> Vec<u8> {
+    let Effect::Seal(kept) = desk.ask(Ask::FingerOn(secret(PHRASE))) else {
+        panic!("{:?}", desk.note());
+    };
+    assert_eq!(desk.view().finger, Finger::Off, "not before it is sealed");
+    desk.ask(Ask::FingerSealed(b"sealed by the phone".to_vec()));
+    assert_eq!(desk.note().0, Tone::Good);
+    assert_eq!(desk.view().finger, ready());
+    kept.as_bytes().to_vec()
+}
+
+fn ready() -> Finger {
+    Finger::Ready(b"sealed by the phone".to_vec())
+}
+
+fn with_a_finger() -> (Desk, Vec<u8>) {
+    let mut desk = Desk::on(Device::Phone);
+    desk.set_up(PHRASE);
+    desk.unlock(PHRASE);
+    desk.add("Home router");
+    let kept = turn_on(&mut desk);
+    desk.ask(Ask::Lock);
+    (desk, kept)
+}
+
+fn touch(desk: &mut Desk, kept: &[u8]) -> Place {
+    desk.ask(Ask::FingerOpen(kept.to_vec().into()));
+    desk.view().place
+}
+
+#[test]
+fn a_finger_opens_the_vault_after_it_was_turned_on() {
+    let (mut desk, kept) = with_a_finger();
+    for _ in 0..2 {
+        assert_eq!(desk.view().finger, ready());
+        assert_eq!(touch(&mut desk, &kept), Place::Open);
+        assert_eq!(desk.names(), ["Home router"]);
+        desk.ask(Ask::Lock);
+        // Android ends apps all the time. That changes nothing.
+        desk.start();
+    }
+    // The file is not enough without what the phone keeps.
+    let file = std::fs::read(desk.file("finger")).unwrap();
+    assert!(!file.windows(8).any(|part| part == &kept[..8]));
+    let mode = std::fs::metadata(desk.file("finger"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+    // It is not in a backup.
+    desk.unlock(PHRASE);
+    desk.ask(Ask::BackUp);
+    let backup = std::fs::read(desk.file("backups/backup-1.db")).unwrap();
+    assert!(!backup.windows(16).any(|part| part == &file[21..37]));
+}
+
+#[test]
+fn turning_it_on_needs_the_passphrase() {
+    let mut desk = Desk::on(Device::Phone);
+    desk.set_up(PHRASE);
+    assert!(matches!(
+        desk.ask(Ask::FingerOn(secret(PHRASE))),
+        Effect::None
+    ));
+    desk.unlock(PHRASE);
+    for wrong in [OTHER, "", "short"] {
+        assert!(matches!(
+            desk.ask(Ask::FingerOn(secret(wrong))),
+            Effect::None
+        ));
+        assert_eq!(desk.note().1, "That passphrase does not open the vault.");
+    }
+    // Nothing was handed out, so nothing can come back.
+    desk.ask(Ask::FingerSealed(b"made up".to_vec()));
+    assert_eq!(desk.view().finger, Finger::Off);
+    // Nor after the vault was locked in between.
+    assert!(matches!(
+        desk.ask(Ask::FingerOn(secret(PHRASE))),
+        Effect::Seal(_)
+    ));
+    desk.ask(Ask::Lock);
+    desk.unlock(PHRASE);
+    desk.ask(Ask::FingerSealed(b"too late".to_vec()));
+    assert_eq!(desk.view().finger, Finger::Off);
+    for size in [0, 257] {
+        assert!(matches!(
+            desk.ask(Ask::FingerOn(secret(PHRASE))),
+            Effect::Seal(_)
+        ));
+        desk.ask(Ask::FingerSealed(vec![1; size]));
+        assert_eq!(desk.view().finger, Finger::Off);
+    }
+    assert!(!desk.file("finger").exists());
+}
+
+#[test]
+fn the_passphrase_comes_first_after_a_restart_and_every_three_days() {
+    const DAYS: u64 = 3 * 24 * 60 * 60;
+    let (mut desk, kept) = with_a_finger();
+    let refused = |desk: &mut Desk| {
+        assert_eq!(desk.view().finger, Finger::PassphraseFirst);
+        assert_eq!(touch(desk, &kept), Place::Locked);
+        assert_eq!(
+            desk.note(),
+            (Tone::Bad, "This time Vault needs the passphrase.")
+        );
+    };
+    desk.wait(DAYS - 1);
+    assert_eq!(touch(&mut desk, &kept), Place::Open);
+    desk.ask(Ask::Lock);
+    desk.wait(1);
+    desk.ask(Ask::Tick);
+    refused(&mut desk);
+    // Setting the clock back does not help.
+    desk.time.store(NOON, Ordering::Relaxed);
+    refused(&mut desk);
+    desk.unlock(PHRASE);
+    desk.ask(Ask::Lock);
+    assert_eq!(touch(&mut desk, &kept), Place::Open);
+    desk.ask(Ask::Lock);
+
+    // A restart. The phone runs for less time than it did before.
+    desk.boot.0 += 1;
+    desk.boot.1.store(5, Ordering::Relaxed);
+    desk.start();
+    refused(&mut desk);
+    // Even when it has run for as long again.
+    desk.boot.1.store(DAYS + 200, Ordering::Relaxed);
+    refused(&mut desk);
+    desk.unlock(PHRASE);
+    desk.ask(Ask::Lock);
+    desk.start();
+    assert_eq!(touch(&mut desk, &kept), Place::Open);
+}
+
+#[test]
+fn turning_it_off_ends_it() {
+    for changed in [false, true] {
+        let (mut desk, kept) = with_a_finger();
+        let old = std::fs::read(desk.file("finger")).unwrap();
+        desk.ask(Ask::FingerOff(changed));
+        assert_eq!(desk.view().finger, Finger::Off);
+        assert_eq!(desk.note().1.contains("changed"), changed);
+        assert!(!desk.file("finger").exists());
+        assert_eq!(touch(&mut desk, &kept), Place::Locked);
+        // Turning it on again makes another secret. The old file knows nothing of it.
+        desk.unlock(PHRASE);
+        let new = turn_on(&mut desk);
+        assert!(new != kept);
+        desk.ask(Ask::Lock);
+        desk.vault = None;
+        std::fs::write(desk.file("finger"), old).unwrap();
+        desk.start();
+        assert_eq!(touch(&mut desk, &new), Place::Locked);
+        assert_eq!(
+            desk.note().1,
+            "Your fingerprint does not fit this vault. Use the passphrase."
+        );
+        assert!(!desk.file("finger").exists());
+    }
+}
+
+#[test]
+fn a_new_passphrase_ends_it_too() {
+    let (mut desk, kept) = with_a_finger();
+    let old = std::fs::read(desk.file("finger")).unwrap();
+    desk.unlock(PHRASE);
+    desk.ask(Ask::NewPassphrase);
+    desk.set_up(OTHER);
+    assert_eq!(desk.view().finger, Finger::Off);
+    assert!(!desk.file("finger").exists());
+    // Not even with a copy of its file.
+    desk.vault = None;
+    std::fs::write(desk.file("finger"), old).unwrap();
+    desk.start();
+    assert_eq!(touch(&mut desk, &kept), Place::Locked);
+    desk.unlock(OTHER);
+}
+
+#[test]
+fn an_old_file_is_noticed_with_a_finger_too() {
+    let (mut desk, kept) = with_a_finger();
+    desk.unlock(PHRASE);
+    desk.ask(Ask::BackUp);
+    desk.add("Town library");
+    desk.ask(Ask::Lock);
+    desk.put_back("backups/backup-1.db");
+    assert_eq!(touch(&mut desk, &kept), Place::OldFile);
+    desk.ask(Ask::Restore);
+    assert_eq!(desk.view().place, Place::Open, "{:?}", desk.note());
+    desk.ask(Ask::Lock);
+    assert_eq!(touch(&mut desk, &kept), Place::Open);
+}
+
+#[test]
+fn a_computer_has_no_finger() {
+    let (mut desk, _) = Desk::ready();
+    assert!(matches!(
+        desk.ask(Ask::FingerOn(secret(PHRASE))),
+        Effect::None
+    ));
+    desk.ask(Ask::FingerSealed(vec![1; 40]));
+    assert_eq!(desk.view().finger, Finger::Off);
 }

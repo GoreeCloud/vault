@@ -2,7 +2,7 @@
 //! The messages, and the answer to each of them.
 
 use goreecloud_vault_app::vault::{
-    Ask, Capture, Effect, Line, Page, Place, Secret, Setting, Tone, Vault, View,
+    Ask, Capture, Effect, Finger, Line, Page, Place, Secret, Setting, Tone, Vault, View,
 };
 use goreecloud_vault_passwords::Kinds;
 use serde::{Deserialize, Serialize};
@@ -82,6 +82,18 @@ enum Message {
         choice: Choice,
     },
     Recents {},
+    FingerOn {
+        secret: Secret,
+    },
+    FingerSealed {
+        sealed: Vec<u8>,
+    },
+    FingerOff {
+        changed: bool,
+    },
+    FingerOpen {
+        secret: Zeroizing<Vec<u8>>,
+    },
     Touch {},
     Tick {},
 }
@@ -180,6 +192,10 @@ impl From<Message> for Ask {
                 Self::Setting(Setting::SecretScreenshots(choice.into()))
             }
             Message::Recents {} => Self::Setting(Setting::Recents),
+            Message::FingerOn { secret } => Self::FingerOn(secret),
+            Message::FingerSealed { sealed } => Self::FingerSealed(sealed),
+            Message::FingerOff { changed } => Self::FingerOff(changed),
+            Message::FingerOpen { secret } => Self::FingerOpen(secret),
             Message::Touch {} => Self::Touch,
             Message::Tick {} => Self::Tick,
         }
@@ -248,6 +264,11 @@ struct Answer<'a> {
     private: bool,
     /// Put this on the clipboard, and take it away again.
     copy: Option<Copied<'a>>,
+    finger: &'a str,
+    /// What Android sealed. It is told only while a fingerprint may open the vault.
+    sealed: Option<&'a [u8]>,
+    /// Seal this so that only a finger gets it back.
+    seal: Option<&'a [u8]>,
 }
 
 impl<'a> Answer<'a> {
@@ -316,11 +337,24 @@ impl<'a> Answer<'a> {
             hidden_in_recents: view.hidden_in_recents,
             private: view.covered_when_left(),
             copy: match effect {
-                Effect::None => None,
                 Effect::Copy(text, seconds) => Some(Copied {
                     text,
                     seconds: *seconds,
                 }),
+                Effect::None | Effect::Seal(_) => None,
+            },
+            finger: match view.finger {
+                Finger::Off => "off",
+                Finger::PassphraseFirst => "passphrase-first",
+                Finger::Ready(_) => "ready",
+            },
+            sealed: match &view.finger {
+                Finger::Ready(sealed) => Some(sealed),
+                Finger::Off | Finger::PassphraseFirst => None,
+            },
+            seal: match effect {
+                Effect::Seal(secret) => Some(secret.as_bytes()),
+                Effect::None | Effect::Copy(..) => None,
             },
         }
     }

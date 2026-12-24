@@ -113,6 +113,7 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         shown.place == "locked" -> Locked(keeper, shown)
         shown.place == "old-file" -> OldFile(keeper, shown)
         keeper.help == "report" -> Report(keeper, window)
+        keeper.help == "finger" -> WithFinger(keeper, shown)
         keeper.help != null -> Support(keeper, shown, window)
         shown.page == "edit" -> key(shown.form) { Edit(keeper, shown) }
         shown.page == "screenshots" -> Screenshots(keeper, shown)
