@@ -14,6 +14,10 @@ jobs:
     name: android-app
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [36, 30] # Android 16, and 11, the oldest one that the app allows
     env:
       CARGO_TERM_COLOR: never
     defaults:
@@ -50,16 +54,15 @@ jobs:
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" ./native.sh
       - name: Build the app and lint it
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug
-      - name: Use the app on two phones that do not exist
+      - name: Use the app on a phone that does not exist
         run: |
           sudo chown "$(id -u)" /dev/kvm # without it, starting a phone takes too long
-          python3 -I -B tests/phone.py 36
-          python3 -I -B tests/phone.py 30
+          python3 -I -B tests/phone.py ${{ matrix.api }}
       - name: Keep the pictures and the reasons
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: phone-pictures
+          name: phone-pictures-${{ matrix.api }}
           path: |
             apps/android/pictures
             apps/android/app/build/reports
