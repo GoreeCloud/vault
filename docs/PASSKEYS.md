@@ -82,3 +82,4 @@ The signing is done by [`p256`](https://crates.io/crates/p256) of the RustCrypto
 
 - [The tests of the library](../core/passkeys/src/tests.rs) cover every rule on this page, each cut-off form of the bytes, and each single changed bit.
 - [Two programs that websites use](../qualification/passkeys/test_websites.py), from Duo Labs and from Yubico, check the answers as websites do. They share no code with Vault or with each other. They also refuse the same answers after a change.
+- [Mistakes made on purpose](../qualification/passkeys/break_on_purpose.py), one after the other. The tests have to notice each of them.

@@ -37,3 +37,5 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/websites"
           "$RUNNER_TEMP/websites/bin/pip" install --quiet --no-deps --only-binary :all: --require-hashes -r ../../qualification/passkeys/requirements.txt
           "$RUNNER_TEMP/websites/bin/python" -B ../../qualification/passkeys/test_websites.py -v target/debug/examples/made_up_phone
+      - name: Break the library on purpose, and see that the tests notice
+        run: python3 -I -B ../../qualification/passkeys/break_on_purpose.py
