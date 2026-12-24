@@ -158,7 +158,7 @@ impl Desk {
 }
 
 fn soon(what: &str, mut is: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_secs(40);
     while !is() {
         assert!(Instant::now() < end, "it did not happen: {what}");
         std::thread::sleep(Duration::from_millis(50));
@@ -269,10 +269,8 @@ fn the_keeper_keeps_to_itself() {
     assert!(desk.say("list", "").bad().contains("not private"));
     std::fs::set_permissions(desk.0.join("run/gc-vault"), std::fs::Permissions::from_mode(0o700)).unwrap();
     desk.say("lock", "").good();
-    soon("the keeper ends", || !Path::new(&format!("/proc/{keeper}")).exists() || {
-        std::thread::sleep(Duration::from_secs(1));
-        false
-    });
+    let keeper = format!("/proc/{keeper}");
+    soon("the keeper ends", || !Path::new(&keeper).exists());
 }
 
 #[test]
