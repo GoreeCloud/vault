@@ -2,10 +2,10 @@ name: Linux app
 on:
   push:
     branches: [main]
-    paths: ["apps/linux/**", "core/**", "qualification/trial/**", ".github/workflows/linux-app.yml"]
+    paths: ["apps/linux/**", "apps/shared/**", "core/**", "qualification/trial/**", ".github/workflows/linux-app.yml"]
   pull_request:
     branches: [main]
-    paths: ["apps/linux/**", "core/**", "qualification/trial/**", ".github/workflows/linux-app.yml"]
+    paths: ["apps/linux/**", "apps/shared/**", "core/**", "qualification/trial/**", ".github/workflows/linux-app.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,13 +32,19 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
       - name: Fetch locked dependencies
-        run: cargo +1.99.1 fetch --locked
+        run: |
+          cargo +1.99.1 fetch --locked
+          cargo +1.99.1 fetch --locked --manifest-path ../shared/Cargo.toml
       - name: Check formatting
-        run: cargo +1.99.1 fmt -- --check
-      - name: Test what the app does
-        run: cargo +1.99.1 test --locked --offline
+        run: |
+          cargo +1.99.1 fmt -- --check
+          cargo +1.99.1 fmt --manifest-path ../shared/Cargo.toml -- --check
+      - name: Test what both apps do
+        run: cargo +1.99.1 test --locked --offline --manifest-path ../shared/Cargo.toml
       - name: Lint
-        run: cargo +1.99.1 clippy --locked --offline --all-targets -- -D warnings
+        run: |
+          cargo +1.99.1 clippy --locked --offline --all-targets -- -D warnings
+          cargo +1.99.1 clippy --locked --offline --all-targets --manifest-path ../shared/Cargo.toml -- -D warnings
       - name: Use the window with the keyboard and a screen reader's view
         run: |
           cargo +1.99.1 build --locked --offline

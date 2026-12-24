@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.27 |
-| Last edited | 2026-12-23T15:56:55-06:00 |
+| Internal revision | rev.28 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-23
 
+- Add a preview of the app for Android 11 and later, with the screens that the owner approved, for made-up data only. It does what the one for Linux does. In addition a backup can be stored in a place that the person chooses and be brought back on a new phone, holding a password copies it, and Android blocks pictures of the screen unless the person allows them. It has no permission for the network. Opening with a fingerprint is on the approved screens and not in the app, because it needs protected keys. What both apps do moved from `apps/linux` to `apps/shared`; the Linux app works as before. Nothing is released. [What it does](../apps/android/README.md).
 - Open the Linux preview in a GNOME 46 session on Wayland in the checks. Typing works, and pictures of the screen and of GNOME's overview show only the cover while another window is used. Without a keyboard, as on a tablet, Vault does not learn that it was left; the limits say so.
 - Add a screenshot setting to the Linux preview, as every GoreeCloud app must have: block as far as possible, allow until Vault locks, or always allow, and the same for passphrases, keys and passwords. Linux does not let an app block screenshots everywhere, so Vault covers itself while another window is in front, and says that more is not possible. Turns on `unstable-winit-030` of the pinned Slint, which adds no dependency. Made-up data only; no release or deployment. [What it does](../apps/linux/README.md#screenshots).
 - Restoring a copy now ends the vault from before, so that not even its very last file opens again. The Linux preview does this. The counter contract with Keyring is unchanged. Made-up data only; no real TPM, release or deployment. [How it works](ENDING-OLD-VAULTS.md).

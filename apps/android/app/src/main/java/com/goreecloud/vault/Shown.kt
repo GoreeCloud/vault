@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.goreecloud.vault
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal data class Row(val id: Int, val name: String, val user: String)
+
+internal data class Entry(
+    val id: Int,
+    val name: String,
+    val user: String,
+    val site: String,
+    val note: String,
+    val changed: String,
+    val readable: Boolean,
+)
+
+internal data class Line(val title: String, val text: String)
+
+/** Everything that Vault wants to be seen. `bridge/src/message.rs` writes it. */
+internal data class Shown(
+    val place: String,
+    val page: String,
+    val tone: String,
+    val note: String,
+    val step: Int,
+    val replacing: Boolean,
+    val brought: Boolean,
+    val groups: List<String>,
+    val rows: List<Row>,
+    val total: Int,
+    val picked: Entry?,
+    val password: String?,
+    val fresh: String?,
+    val form: Int,
+    val editing: Boolean,
+    val backups: List<Line>,
+    val copies: List<Line>,
+    val pickedCopy: Int,
+    val lockAfter: Int,
+    val clearAfter: Int,
+    val dark: Boolean,
+    val screenshots: String,
+    val secretScreenshots: String,
+    val hiddenInRecents: Boolean,
+    val private: Boolean,
+    val copy: String?,
+) {
+    val open get() = place == "open"
+
+    companion object {
+        private fun <T> JSONArray.each(read: JSONArray.(Int) -> T) = List(length()) { read(it) }
+
+        private fun JSONObject.text(name: String) = if (isNull(name)) null else getString(name)
+
+        private fun JSONObject.lines(name: String) = getJSONArray(name).each {
+            getJSONObject(it).run { Line(getString("title"), getString("text")) }
+        }
+
+        fun from(answer: ByteArray) = JSONObject(String(answer)).run {
+            Shown(
+                place = getString("place"),
+                page = getString("page"),
+                tone = getString("tone"),
+                note = getString("note"),
+                step = getInt("step"),
+                replacing = getBoolean("replacing"),
+                brought = getBoolean("brought"),
+                groups = getJSONArray("groups").each { getString(it) },
+                rows = getJSONArray("rows").each {
+                    getJSONObject(it).run { Row(getInt("id"), getString("name"), getString("user")) }
+                },
+                total = getInt("total"),
+                picked = optJSONObject("picked")?.run {
+                    Entry(
+                        getInt("id"), getString("name"), getString("user"), getString("site"),
+                        getString("note"), getString("changed"), getBoolean("readable"),
+                    )
+                },
+                password = text("password"),
+                fresh = text("fresh"),
+                form = getInt("form"),
+                editing = getBoolean("editing"),
+                backups = lines("backups"),
+                copies = lines("copies"),
+                pickedCopy = getInt("pickedCopy"),
+                lockAfter = getInt("lockAfter"),
+                clearAfter = getInt("clearAfter"),
+                dark = getBoolean("dark"),
+                screenshots = getString("screenshots"),
+                secretScreenshots = getString("secretScreenshots"),
+                hiddenInRecents = getBoolean("hiddenInRecents"),
+                private = getBoolean("private"),
+                copy = optJSONObject("copy")?.getString("text"),
+            )
+        }
+    }
+}

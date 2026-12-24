@@ -1678,6 +1678,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "goreecloud-vault-app"
+version = "0.0.0"
+dependencies = [
+ "goreecloud-vault-catalog",
+ "goreecloud-vault-chamber",
+ "goreecloud-vault-passwords",
+ "goreecloud-vault-trial",
+ "jiff",
+ "zeroize",
+]
+
+[[package]]
 name = "goreecloud-vault-catalog"
 version = "0.1.0"
 
@@ -1701,11 +1713,8 @@ version = "0.0.0"
 dependencies = [
  "arboard",
  "fontique",
- "goreecloud-vault-catalog",
- "goreecloud-vault-chamber",
+ "goreecloud-vault-app",
  "goreecloud-vault-passwords",
- "goreecloud-vault-trial",
- "jiff",
  "slint",
  "slint-build",
  "zeroize",

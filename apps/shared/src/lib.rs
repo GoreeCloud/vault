@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! What the Linux app does, without its window.
+//! What the apps for Linux and Android do, without a window.
 //!
-//! The window sends an [`vault::Ask`] and shows the [`vault::View`] that comes
+//! A window sends an [`vault::Ask`] and shows the [`vault::View`] that comes
 //! back. It decides nothing, so everything that matters can be tested here.
 
 #![forbid(unsafe_code)]

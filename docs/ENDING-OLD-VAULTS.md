@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T13:36:17-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
-Status: proposal, built and tested in `core/chamber` and the [Linux preview](../apps/linux/README.md) with made-up data. Keyring needs no change.
+Status: proposal, built and tested in `core/chamber` and the previews for [Linux](../apps/linux/README.md) and [Android](../apps/android/README.md) with made-up data. Keyring needs no change.
 
 ## The problem
 

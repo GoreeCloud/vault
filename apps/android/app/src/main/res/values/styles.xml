@@ -1,0 +1,6 @@
+<resources>
+    <!-- Seen only until the first picture is drawn: the color of the door. -->
+    <style name="Vault" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/vault_launcher_background</item>
+    </style>
+</resources>

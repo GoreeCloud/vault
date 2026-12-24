@@ -1,0 +1,50 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.goreecloud.vault"
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    defaultConfig {
+        // A preview is an app of its own. The real one will not find its files.
+        applicationId = "com.goreecloud.vault.preview"
+        minSdk = 30
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.0.0-preview.1"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        buildConfig = true
+        compose = true
+    }
+    lint {
+        warningsAsErrors = true
+        // Versions are pinned, and changed only on purpose.
+        disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        allWarningsAsErrors.set(true)
+    }
+}
+
+// Without its Rust part the app would build, and end as soon as it starts.
+val needsVault = tasks.register("needsVault") {
+    val parts = listOf("arm64-v8a", "x86_64").map { layout.projectDirectory.file("src/main/jniLibs/$it/libvault_bridge.so").asFile }
+    doLast { check(parts.all { it.isFile }) { "Run native.sh first." } }
+}
+tasks.named("preBuild") { dependsOn(needsVault) }
+
+dependencies {
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.compose.ui:ui:1.13.1")
+    implementation("androidx.compose.foundation:foundation:1.13.1")
+}

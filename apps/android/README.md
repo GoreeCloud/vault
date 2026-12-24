@@ -1,0 +1,94 @@
+# Vault for Android
+
+| Document control | Value |
+| --- | --- |
+| Internal revision | rev.1 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
+| External edition | Not assigned |
+
+A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
+
+- It makes every password itself. There is no field for one that you really use.
+- Its counter is an ordinary file in the app's own folder. Android keeps other apps away from it, but whoever controls the phone can put back all of it without being noticed.
+- Use a made-up passphrase that you use nowhere else.
+
+It needs Android 11 or later. Android shows it as "Vault preview", and it is an app of its own: a later real Vault will not find its files.
+
+## What it does
+
+| Screen | What works |
+| --- | --- |
+| Setting up | A passphrase, a recovery key to write down, and a check that it was written down correctly. Or bringing back a backup |
+| Locked | Opening with the passphrase, or with the recovery key and then a new passphrase |
+| Passwords | Search, add, change, remove, show with numbered characters, copy. Holding one copies its password without opening it |
+| New password | 12 to 40 characters from letters, digits and symbols |
+| Backups | A sealed copy on the phone, or in a place that you choose |
+| An old file | Noticed when an old vault file was put back. The copies are compared, and a person picks one |
+| Settings | Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
+
+## Screenshots
+
+Android can block screenshots, recordings and screen sharing for one app, and Vault uses that. The system then gives other apps an empty picture.
+
+| Choice | What it does |
+| --- | --- |
+| Block (at first) | Nothing can take a picture of Vault |
+| Allow until Vault locks | Pictures are possible until the vault locks or the app ends. This is never stored |
+| Always allow | Pictures are possible |
+
+Passphrases, keys and passwords have the same three choices for themselves. That one can only be stricter: if everything else is allowed, pictures are still blocked while one of them can be on the screen. The picture among the recent apps is hidden unless you turn that off too.
+
+This does not stop a second camera, a phone that was tampered with, or a service for accessibility that you allowed to read the screen.
+
+## What Android is told
+
+| Matter | What Vault does |
+| --- | --- |
+| Network | Vault does not have the permission, so it cannot send anything |
+| Copies by Android | None, neither to the cloud nor directly to a new phone. A copy that Android puts back would be an old file. Use a backup of Vault |
+| Clipboard | A copied password is marked as sensitive, so Android does not show it. It is cleared after the time that you chose, also while Vault is not in front. Something else that you copied meanwhile is then cleared with it, because Android does not tell Vault what is there |
+| Keyboard | It is asked not to learn from any field, and gets passphrases as passwords. It decides itself. Whoever made your keyboard can see what you type |
+| Other apps on top | Not possible from Android 12 on while Vault is in front. Earlier, a tap that went through another window is ignored |
+| Saved screens | What you type is never given to Android to restore a screen |
+
+Vault asks Android to wake it when it is time to lock, because Android stops apps that nobody sees. When you come back, nothing is shown until Vault has looked at the time.
+
+## Report a problem
+
+Under Settings, Support. The whole report is on the screen and can be changed, and it holds the version of Vault, the version of Android and the model of the phone, and what you write. You choose the app that sends it. There is no private place for security reports yet.
+
+## How it is built
+
+- [`apps/shared`](../shared) decides everything, for this app and [the one for Linux](../linux/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
+- `bridge/` lets Android use it: one message goes in, everything to show comes back. `bridge/src/message.rs` lists the messages.
+- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
+- The icon in `app/src/main/res` is the approved one, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
+
+Building needs Rust 1.99.1 with the targets `aarch64-linux-android` and `x86_64-linux-android`, NDK 28.2, the SDK for Android 37.1, Java 21 and Gradle 9.4.1.
+
+```sh
+cd apps/android
+ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" ./native.sh
+gradle :app:assembleDebug
+```
+
+## Tests
+
+```sh
+cargo +1.99.1 test --locked --manifest-path ../shared/Cargo.toml
+cargo +1.99.1 test --locked --manifest-path bridge/Cargo.toml
+python3 -I -B tests/phone.py 36
+```
+
+The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. Use it only on a throwaway computer.
+
+## Limits
+
+- **Passwords stay in memory.** Vault's own parts clear what they no longer need, but Android, the screen and the keyboard keep copies that nobody can clear.
+- **There is no opening with a fingerprint**, although it is on the approved screens. It needs a key that the phone protects, and that comes with the protected keys.
+- No person has used it on a real phone yet, or with a real screen reader.
+- On Android 11, choosing files outside of Vault is not part of the test.
+- Nothing is signed for release, and there is no release.
+- Entries that came from another device in two versions are not handled, because this preview has only one device.
+- Vault cannot end a vault of which it sees no copy. A vault on your old phone keeps working after you brought its backup to a new one. See [ending the old vault](../../docs/ENDING-OLD-VAULTS.md).
+- What the libraries download while building is pinned by version, but not by checksum.

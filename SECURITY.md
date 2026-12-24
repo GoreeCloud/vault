@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.22 |
-| Last edited | 2026-12-23T14:46:28-06:00 |
+| Internal revision | rev.23 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -105,14 +105,18 @@ While a chamber is open, its payloads are in ordinary process memory. Buffers ar
 
 Either secret alone opens a chamber, so the recovery key must be guarded like the passphrase. Someone who copies a chamber file can guess passphrases without limit; Argon2id only makes each guess slow and memory-hungry. Changing the passphrase protects later saves, not copies already taken: they still open with the secrets they were made with. The recovery key is written down by a person, and Vault keeps no copy. Losing both secrets loses the chamber. Common or leaked passphrases are not detected yet, and secrets in use are not protected from swap or from other programs of the same user.
 
-## Linux preview boundary
+## Preview boundary
 
-The preview accepts no real password: it makes each one itself, and there is no field to type one. Its counter is an ordinary file, so it notices an old vault file but not an old folder.
+The previews for Linux and Android accept no real password: they make each one themselves, and there is no field to type one. Their counter is an ordinary file, so they notice an old vault file but not an old folder.
 
 What it cannot protect from, also later with a real counter: a program that may read its memory, watch the screen or keyboard, or read the clipboard. The window toolkit and the clipboard keep copies of what they show, and nobody can clear those. A hidden password always shows twelve stars, so the screen does not give away its length. A typed passphrase is not given to screen readers.
 
 A copied password is taken off the clipboard after a while, and when the program ends, if it is still there. Clipboard histories are asked not to keep it, and some may ignore that.
 
 Nothing on Linux lets an app block screenshots on every desktop. The preview covers itself while another window is in front, which helps against pictures taken in the background or by accident. It does not help against a program that waits until Vault is in front, or that reads the window in another way. See [the setting](apps/linux/README.md#screenshots).
+
+On Android, other apps cannot read the files or the memory of Vault, and the system blocks pictures of its screen, unless the person allows them. That trusts Android itself: whoever controls the phone, a service for accessibility that may read the screen, and the keyboard can see what is shown or typed. Vault has no permission for the network. Android makes no copies of its files, because one that it puts back would be an old file. Clearing the clipboard also works while Vault is not in front, and then takes away whatever is there. See [what Android is told](apps/android/README.md#what-android-is-told).
+
+A backup that somebody brings to a new phone is a file from outside. Vault copies it, opens the copy with the passphrase, and restores it into a new vault only after that. The vault that it is from keeps working on the old phone.
 
 Restoring a copy ends every vault that the copies are from: the counter moves on to a save that nobody made, so not even the very last file from before opens again. Vault cannot end a vault of which it sees no copy. See [ending the old vault](docs/ENDING-OLD-VAULTS.md).

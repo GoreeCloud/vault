@@ -28,6 +28,31 @@ pub type Secret = Zeroizing<String>;
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 type Live = LiveChamber<FileCounter>;
 
+/// What Vault runs on. It changes a few words and the first settings.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Device {
+    Computer,
+    Phone,
+}
+
+impl Device {
+    /// Its name on the list of devices, and of its own file among the copies.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Computer => "This computer",
+            Self::Phone => "This phone",
+        }
+    }
+
+    /// A phone is put down and picked up all day, and lies around more often.
+    fn lock_after(self) -> u64 {
+        match self {
+            Self::Computer => 5,
+            Self::Phone => 1,
+        }
+    }
+}
+
 /// Everything that a person can do in the window.
 pub enum Ask {
     /// The passphrase, or with `true` the recovery key.
@@ -38,6 +63,8 @@ pub enum Ask {
     /// What was typed from the paper so far.
     Typed(Secret),
     WroteItDown,
+    /// Instead of setting up: bring back a vault from a copy of this file.
+    Bring(PathBuf),
     Confirm(Secret),
     BackAStep,
     NewPassphrase,
@@ -47,6 +74,8 @@ pub enum Ask {
     ShowPassword(bool),
     CopyPassword,
     CopyUser,
+    /// Copy the password of any row, without opening it.
+    CopyFrom(u32),
     /// A new entry, or with `true` a change of the picked one.
     Edit(bool),
     MakeAnother(usize, Kinds),
@@ -72,6 +101,8 @@ pub enum Setting {
     Appearance,
     Screenshots(Capture),
     SecretScreenshots(Capture),
+    /// Only on a phone, which shows a picture of every app that was used.
+    Recents,
 }
 
 /// What a picture of the screen may show while another window is in front. Linux
@@ -164,6 +195,8 @@ pub struct View {
     pub step: u8,
     /// The passphrase of an open vault is being replaced.
     pub replacing: bool,
+    /// What the secret has to open is a backup from somewhere else.
+    pub brought: bool,
     /// The recovery key in groups, only while it has to be written down.
     pub groups: Vec<Secret>,
     pub rows: Vec<Row>,
@@ -185,6 +218,8 @@ pub struct View {
     pub screenshots: Capture,
     /// For what gives a secret away. It can only make the other choice stricter.
     pub secret_screenshots: Capture,
+    /// Hide the picture among the recent apps although screenshots are allowed.
+    pub hidden_in_recents: bool,
 }
 
 impl View {
@@ -222,6 +257,7 @@ struct Copy {
 pub struct Vault {
     folder: Folder,
     clock: Clock,
+    device: Device,
     live: Option<Live>,
     proposal: Option<Proposal>,
     copies: Vec<Copy>,
@@ -240,11 +276,12 @@ fn chamber() -> ChamberId {
 }
 
 impl Vault {
-    pub fn new(folder: Folder, clock: Clock) -> Self {
+    pub fn new(folder: Folder, clock: Clock, device: Device) -> Self {
         let mut vault = Self {
             active: clock(),
             folder,
             clock,
+            device,
             live: None,
             proposal: None,
             copies: Vec::new(),
@@ -252,8 +289,9 @@ impl Vault {
             query: String::new(),
             sure: false,
             view: View {
-                lock_after: 5,
+                lock_after: device.lock_after(),
                 clear_after: 30,
+                hidden_in_recents: true,
                 ..View::default()
             },
         };
@@ -291,6 +329,11 @@ impl Vault {
         let sure = std::mem::take(&mut self.sure);
         self.view.note = Note::default();
         match (self.view.place, ask) {
+            (Place::Locked, Ask::Unlock(secret, recovery)) if self.view.brought => {
+                self.open_brought(&secret, recovery);
+            }
+            (Place::Locked, Ask::BackAStep) if self.view.brought => self.forget_brought(),
+            (Place::SettingUp, Ask::Bring(path)) if self.view.step == 1 => self.bring(&path),
             (Place::Locked, Ask::Unlock(secret, recovery)) => self.unlock(&secret, recovery),
             (Place::SettingUp | Place::Open, Ask::Choose(phrase)) => self.choose(&phrase),
             (_, Ask::WroteItDown) => self.wrote_it_down(),
@@ -330,6 +373,11 @@ impl Vault {
             Ask::ShowPassword(show) => self.show_password(show),
             Ask::CopyPassword => return self.copy_password(),
             Ask::CopyUser => return self.copy_user(),
+            Ask::CopyFrom(id) => {
+                self.view.password = None;
+                self.pick(id);
+                return self.copy_password();
+            }
             Ask::Edit(existing) => self.edit(existing),
             Ask::MakeAnother(length, kinds) if self.view.page == Page::Edit => {
                 self.make(length, kinds);
@@ -344,10 +392,17 @@ impl Vault {
         Effect::None
     }
 
-    fn unlock(&mut self, secret: &str, recovery: bool) {
-        // Anything that cannot be right gets the same answer as a wrong one.
+    /// Do something with what was typed. Anything that cannot be right gets the
+    /// same answer as a wrong one.
+    fn with_secret(
+        &mut self,
+        secret: &str,
+        recovery: bool,
+        then: impl FnOnce(&mut Self, &Unlock, &str),
+    ) {
         let wrong = match recovery {
             true => "That is not the recovery key. Look at each group again.",
+            false if self.view.brought => "That passphrase does not open this file.",
             false => "That passphrase does not open the vault.",
         };
         let (phrase, key);
@@ -361,32 +416,37 @@ impl Vault {
                 phrase.as_ref().map(Unlock::Passphrase)
             }
         };
-        let Some(unlock) = unlock else {
-            self.view.note = bad(wrong);
-            return;
-        };
-        let gone = !self.folder.chamber().exists();
-        match self.open(&unlock) {
-            Ok(()) if recovery => {
-                self.view.step = 1;
-                self.view.replacing = true;
-                self.view.note = plain("Your vault is open. Now choose a new passphrase.");
-            }
-            Ok(()) => {}
-            Err(LiveError::Store(StoreError::Stale | StoreError::Unanchored)) => {
-                self.look_at_copies(&unlock);
-            }
-            Err(LiveError::Store(_)) if gone => self.look_at_copies(&unlock),
-            Err(LiveError::Store(StoreError::Unreadable)) => self.view.note = bad(wrong),
-            Err(error) => self.view.note = bad(explain(error)),
+        match unlock {
+            Some(unlock) => then(self, &unlock, wrong),
+            None => self.view.note = bad(wrong),
         }
+        if recovery && self.view.place == Place::Open {
+            self.view.step = 1;
+            self.view.replacing = true;
+            self.view.note = plain("Your vault is open. Now choose a new passphrase.");
+        }
+    }
+
+    fn unlock(&mut self, secret: &str, recovery: bool) {
+        let gone = !self.folder.chamber().exists();
+        self.with_secret(secret, recovery, |vault, unlock, wrong| {
+            match vault.open(unlock) {
+                Ok(()) => {}
+                Err(LiveError::Store(StoreError::Stale | StoreError::Unanchored)) => {
+                    vault.look_at_copies(unlock);
+                }
+                Err(LiveError::Store(_)) if gone => vault.look_at_copies(unlock),
+                Err(LiveError::Store(StoreError::Unreadable)) => vault.view.note = bad(wrong),
+                Err(error) => vault.view.note = bad(explain(error)),
+            }
+        });
     }
 
     fn open(&mut self, unlock: &Unlock) -> Result<(), LiveError> {
         let (path, counter) = (self.folder.chamber(), self.folder.counter());
         let mut live = Live::open(&path, unlock, counter, chamber())?;
         let clock = self.clock.clone();
-        let name = DeviceName::new("This computer").expect("a fixed name");
+        let name = DeviceName::new(self.device.name()).expect("a fixed name");
         live.identify(name, Box::new(move || clock()));
         self.live = Some(live);
         self.copies.clear();
@@ -406,6 +466,7 @@ impl Vault {
             form,
             screenshots,
             secret_screenshots,
+            hidden_in_recents,
             ..
         } = self.view;
         self.live = None;
@@ -423,6 +484,7 @@ impl Vault {
             form,
             screenshots: screenshots.lasting(),
             secret_screenshots: secret_screenshots.lasting(),
+            hidden_in_recents,
             ..View::default()
         };
     }

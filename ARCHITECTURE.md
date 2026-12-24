@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.20 |
-| Last edited | 2026-12-23T12:29:01-06:00 |
+| Internal revision | rev.21 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
 The imported MFA engine, the original in-memory metadata catalog and the [sealed chamber store](#sealed-chamber-store) are implemented development components; a separate local-generation qualification component exercises four generator families. The rest of the product architecture is planned: original clients and a unified authorized core, with isolated password, passkey, MFA, migration and cryptography adapters. Encrypted local storage and optional authorized synchronization are separate boundaries. The first exists as a tested component for made-up data, the second as [a proposal](docs/OPEN-SYNC-EXCHANGE.md). No server receives plaintext secrets by design; implementation and tests are required before any such security claim.
@@ -74,10 +74,10 @@ Four parts work together: `contents` holds the items, links, names and list of s
 
 Since format version 3, items have random names instead of numbers, so that two devices can add some while apart. The numbered catalog and its reference registry therefore no longer hold a chamber's records. They remain for the administrative inventory and its tests.
 
-## First app for Linux
+## The apps
 
-[`apps/linux`](apps/linux/README.md) has two halves. The library decides everything: the window sends it what a person did and shows the one view that comes back, so each screen can be tested without a window. The program draws that view with Slint and runs the library on a thread of its own, because checking a passphrase takes about a second.
+`apps/shared` decides everything: a window sends it what a person did and shows the one view that comes back, so each screen can be tested without a window. [`apps/linux`](apps/linux/README.md) draws that view with Slint. [`apps/android`](apps/android/README.md) draws it with Jetpack Compose, and a small bridge carries the messages and views between Kotlin and Rust as JSON. Both run the shared part on a thread of its own, because checking a passphrase takes about a second.
 
-An open chamber lives only in the library. Locking drops it together with the whole view, so nothing has to be remembered one by one. The library never makes a decision from a time, except when to lock: if the clock went backwards, it locks.
+An open chamber lives only in the shared part. Locking drops it together with the whole view, so nothing has to be remembered one by one. It never makes a decision from a time, except when to lock: if the clock went backwards, it locks.
 
 [`core/passwords`](docs/PASSWORD-ENTRY.md) defines what the bytes of a password item mean, for this and later apps. The chamber still does not look into them.

@@ -8,8 +8,8 @@
 mod clipboard;
 mod window;
 
-use goreecloud_vault_linux::folder::Folder;
-use goreecloud_vault_linux::vault::Vault;
+use goreecloud_vault_app::folder::Folder;
+use goreecloud_vault_app::vault::{Device, Vault};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -44,7 +44,7 @@ fn start() -> Result<(), String> {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |t| t.as_secs())
     };
-    let vault = Vault::new(Folder::open(&folder)?, Arc::new(clock));
+    let vault = Vault::new(Folder::open(&folder)?, Arc::new(clock), Device::Computer);
     window::run(vault)
 }
 

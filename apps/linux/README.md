@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-23T15:56:55-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -61,7 +61,7 @@ What desktops offer, as of December 23, 2026:
 
 ## How it is built
 
-- `src/vault.rs` and `src/vault/` decide everything, without a window. They use [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
+- [`apps/shared`](../shared) decides everything, without a window, for this app and [the one for Android](../android/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
 - `ui/` describes the window in [Slint](https://slint.dev), one of the three approved frameworks for Linux. The colors come from Vault's icon, and the corner sizes and status colors from GoreeCloud UI.
 - `src/window.rs` carries clicks one way and the view the other. The vault works on a thread of its own, so the window does not freeze while a passphrase is checked.
 - `ui/art/app-icon.svg` is the approved icon, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
@@ -69,11 +69,11 @@ What desktops offer, as of December 23, 2026:
 ## Tests
 
 ```sh
-cargo +1.99.1 test --locked
+cargo +1.99.1 test --locked --manifest-path ../shared/Cargo.toml
 cargo +1.99.1 build --locked && python3 -I -B tests/window.py target/debug/goreecloud-vault
 ```
 
-The first uses the app without its window. The second starts the real window on a screen that nobody sees and uses it with the keyboard and with what a screen reader is told. It needs `Xvfb`, `dbus-run-session`, `at-spi2-core` and the Python bindings for Atspi and GTK 3. With `VAULT_PICTURES=<folder>` it stores pictures of the window.
+The first uses what both apps share, without a window. The second starts the real window on a screen that nobody sees and uses it with the keyboard and with what a screen reader is told. It needs `Xvfb`, `dbus-run-session`, `at-spi2-core` and the Python bindings for Atspi and GTK 3. With `VAULT_PICTURES=<folder>` it stores pictures of the window.
 
 ```sh
 python3 -I -B tests/gnome.py target/debug/goreecloud-vault

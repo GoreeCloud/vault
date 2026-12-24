@@ -167,8 +167,7 @@ impl Vault {
         match generate(length, kinds) {
             Ok(made) => self.view.fresh = Some(made),
             Err(_) => {
-                self.view.note =
-                    bad("This computer has no randomness to give. No password was made.");
+                self.view.note = bad("There is no randomness to be had now. No password was made.");
             }
         }
     }

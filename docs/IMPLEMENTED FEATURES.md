@@ -2,19 +2,20 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.28 |
-| Last edited | 2026-12-23T15:56:55-06:00 |
+| Internal revision | rev.29 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
-Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There is a preview app for Linux, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
+Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
 
 | Capability | Where | State |
 | --- | --- | --- |
 | Sealed chamber: encryption, passphrase and recovery key, refusal of older files | [`core/chamber`](CHAMBER-FORMAT.md) | Tested component, made-up data |
 | One chamber on several devices, shutting out a lost one, seeing when each last saved | [`core/chamber`](SHARED-CHAMBERS.md) | Tested component. Nothing carries copies between devices |
-| Restoring a copy after a lost counter | [`core/chamber`](LOST-COUNTER.md) | Tested component. The trial program and the Linux preview have a screen for it |
+| Restoring a copy after a lost counter | [`core/chamber`](LOST-COUNTER.md) | Tested component. The trial program and both previews have a screen for it |
 | What a password entry holds, and making passwords | [`core/passwords`](PASSWORD-ENTRY.md) | Tested component, made-up data |
 | A first app for Linux | [`apps/linux`](../apps/linux/README.md) | Preview. Makes every password itself and accepts no real one |
+| A first app for Android | [`apps/android`](../apps/android/README.md) | Preview, as for Linux. Can also store a backup elsewhere and bring it back |
 | Adding a device | [`core/chamber`](ADDING-DEVICES.md) | Tested proposal |
 | Catalog of 24 kinds of credentials, references to them, review of permissions | `core/catalog` | In memory, without any secrets |
 | One-time codes | `engines/mfa` | Imported library. No way to enroll a code |
@@ -29,13 +30,14 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | Platform | State |
 | --- | --- |
 | Linux x86-64 | Built and tested |
+| Android 11 and 16 | Built for phones, tested on an emulator only |
 | Everything else | Not tested |
 
 ## Known limits
 
 - There is no counter for real use, no protected place for keys and no check of who is asking.
 - No real TPM was used by Vault. A power cut was simulated, never tested on real hardware.
-- Nobody has used Vault with a real screen reader yet. A test only reads what the Linux preview would tell one.
+- Nobody has used Vault with a real screen reader yet. Tests only read what the previews would tell one.
 - The work has been reviewed by its author only.
 
 The sections below describe each part as it was when it was built.
@@ -145,6 +147,14 @@ Copies of one chamber from several devices can be combined, and a lost device ca
 
 [A preview](../apps/linux/README.md) of the screens that the owner approved. A person can set up a vault, write down and check the recovery key, open and lock it, add, find, change, copy and remove passwords, make a backup, and choose between copies when somebody put an old file back. It locks itself, it clears the clipboard, and it covers itself while another window is in front, unless the person [allows screenshots](../apps/linux/README.md#screenshots).
 
-It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 22 tests use it without its window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
+It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 27 tests use the part that both apps share, without a window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
 
 A third check opens it in a GNOME session on Wayland, without a monitor. Not tried: a person at a real computer, a real screen reader, other desktops, and a computer with a security chip.
+
+## First app for Android
+
+[A preview](../apps/android/README.md) of the screens for phones that the owner approved, for made-up data only. It does the same as the one for Linux, with the same code. On top of that it stores a backup where the person wants it and brings it back on a new phone. Android blocks pictures of it unless the person [allows them](../apps/android/README.md#screenshots), wakes it when it is time to lock or to clear the clipboard, and gives it no network.
+
+Five tests use it with the messages between the screens and Vault. One more test installs the real app on an emulator with Android 11 and one with Android 16, and uses it by tapping and typing. It checks that pictures are blocked and allowed when they should be, that it locks and clears the clipboard while it is not in front, that an old file is noticed, and that a new phone opens a backup from an old one. The part with files outside of the app runs on Android 16 only.
+
+Not tried: a real phone, a real screen reader, and a person. Opening with a fingerprint is missing, although it is on the approved screens.
