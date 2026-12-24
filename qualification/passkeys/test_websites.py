@@ -12,7 +12,6 @@ import subprocess
 import sys
 import unittest
 
-from cryptography.exceptions import InvalidSignature
 from fido2.server import Fido2Server, reject_cross_origin
 from fido2.webauthn import (
     AttestedCredentialData,
@@ -222,7 +221,7 @@ class Websites(unittest.TestCase):
         wrong = AttestedCredentialData.create(
             account.aaguid, account.credential_id, dora.public_key
         )
-        with self.assertRaises(InvalidSignature):
+        with self.assertRaisesRegex(ValueError, "Invalid signature"):
             server.authenticate_complete(state, [wrong], answer)
 
     def test_a_person_has_to_be_checked_where_that_is_required(self):
