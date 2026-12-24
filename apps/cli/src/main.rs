@@ -389,6 +389,19 @@ fn add(words: &Words) -> Done<()> {
     };
     let kind = Kind::of_word(kind)
         .ok_or_else(|| format!("Vault does not know {kind}. See: gc-vault kinds"))?;
+    // These five came first, and have options of their own.
+    words.only(match kind {
+        Kind::Password | Kind::Token | Kind::SshKey | Kind::Note | Kind::Other => &[
+            "title",
+            "login",
+            "site",
+            "comment",
+            "length",
+            "no-symbols",
+            "type",
+        ],
+        _ => &["title", "with"],
+    })?;
     let person = words.person();
     // Before anything is typed for nothing.
     let mut link = link()?;
@@ -814,6 +827,7 @@ fn start() -> Done<()> {
             "length",
             "no-symbols",
             "type",
+            "with",
         ],
         "set" => &["title", "make", "open"],
         "run" => &["file", "set", "fill", "ssh"],

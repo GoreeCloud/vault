@@ -379,6 +379,8 @@ fn every_kind_has_fields_of_its_own() {
     let refused = desk.say("add card b --stdin --with number=1", "").bad();
     assert!(refused.contains("never a word of a command"), "{refused}");
     desk.say("add card b --stdin --with boat=1", "").bad();
+    desk.say("add card b --stdin --login ada", "").bad();
+    desk.say("add token b --with site=x", "").bad();
 
     // Vault makes the password of a network. Its kind has no number in a chamber.
     let typed = "Home\n\nWPA3 only\n\n\n\n\n";
