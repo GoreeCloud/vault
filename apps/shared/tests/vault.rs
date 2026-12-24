@@ -1286,3 +1286,19 @@ fn a_computer_has_no_finger() {
     desk.ask(Ask::FingerSealed(vec![1; 40]));
     assert_eq!(desk.view().finger, Finger::Off);
 }
+
+/// The three days are there so that nobody forgets the passphrase.
+#[test]
+fn the_recovery_key_does_not_count_as_the_passphrase() {
+    let mut desk = Desk::on(Device::Phone);
+    let key = desk.set_up(PHRASE);
+    desk.unlock(PHRASE);
+    turn_on(&mut desk);
+    desk.ask(Ask::Lock);
+    desk.wait(3 * 24 * 60 * 60);
+    desk.ask(Ask::Unlock(secret(&key), true));
+    assert_eq!((desk.view().place, desk.view().step), (Place::Open, 1));
+    desk.ask(Ask::BackAStep);
+    desk.ask(Ask::Lock);
+    assert_eq!(desk.view().finger, Finger::PassphraseFirst);
+}

@@ -209,14 +209,18 @@ class Phone:
     def add_finger(self, number):
         """Go through Android's own screens for this, which differ between versions."""
         before, end = self.fingers(), time.time() + 240
-        self.shell("am", "start", "-W", "-a", "android.settings.FINGERPRINT_ENROLL")
+        if before:  # Android opens that screen only for the first one. This is the page in its settings.
+            page = "com.android.settings/.biometrics.fingerprint.FingerprintSettings"
+            self.shell("su", "0", "am", "start", "-W", "-n", page)
+        else:
+            self.shell("am", "start", "-W", "-a", "android.settings.FINGERPRINT_ENROLL")
         while self.fingers() == before:
             assert time.time() < end, f"no fingerprint was added. There is: {self.said()}"
             time.sleep(1)
             nodes = self.nodes()
             field = [node for node in nodes if node.get("class") == "android.widget.EditText"]
             words = {part.lower(): part for part in self.said(nodes)}
-            button = next((words[word] for word in ("more", "i agree", "agree", "next", "start", "continue") if word in words), None)
+            button = next((words[word] for word in ("more", "i agree", "agree", "next", "start", "continue", "add fingerprint", "add new") if word in words), None)
             if field:
                 self.shell("input", "text", PIN)
                 self.key("KEYCODE_ENTER")
