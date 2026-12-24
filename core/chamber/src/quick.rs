@@ -94,7 +94,13 @@ mod tests {
     fn a_quick_lock_opens_with_its_own_secret_and_for_its_own_key_only() {
         let key = ChamberKey::for_test(7);
         let (lock, secret) = QuickLock::new(&key).unwrap();
-        let open = |lock, secret, locks| Unlock::Device(lock, secret).secret(locks);
+        fn open(
+            lock: &QuickLock,
+            secret: &DeviceSecret,
+            locks: &Locks,
+        ) -> Result<Zeroizing<[u8; 32]>, UnlockError> {
+            Unlock::Device(lock, secret).secret(locks)
+        }
         assert!(open(&lock, &secret, &key.locks).unwrap() == key.secret);
         // It works after it was stored, too.
         let again = DeviceSecret::from_bytes(secret.as_bytes()).unwrap();
