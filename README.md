@@ -2,21 +2,21 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-23T12:29:01-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
 **Your credentials. Your devices. Your control.**
 
 GoreeCloud Vault is a local-first credential management product for passwords, passkeys, multifactor authentication, SSH keys, API credentials, other digital secrets and protected personal records. Its source combines selected upstream backend components and original product design.
 
-**In development. Do not store real passwords in it.** There is no release or deployment. What exists are [a preview of a first app for Linux](apps/linux/README.md) and tested components, all for made-up data:
+**In development. Do not store real passwords in it.** There is no release or deployment. What exists are previews of an app [for Android](apps/android/README.md) and [for Linux](apps/linux/README.md), and tested components, all for made-up data:
 
 - a vault file that opens with a passphrase or a recovery key, refuses older copies of itself and can be shared by several devices;
 - proposals for carrying it between devices and for a counter kept by a TPM, tested in simulation;
 - a catalog of 24 kinds of credentials, an imported library for one-time codes and a reference for generating passwords.
 
-The Linux preview makes every password itself, so there is no place in it for a real one. [A small terminal program](qualification/trial/README.md) lets you try the less common situations by hand. It writes its own sample items.
+The previews make every password themselves, so there is no place in them for a real one. [A small terminal program](qualification/trial/README.md) lets you try the less common situations by hand. It writes its own sample items.
 
 ## Documents
 

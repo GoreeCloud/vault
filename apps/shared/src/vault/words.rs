@@ -46,7 +46,7 @@ pub(super) fn explain(error: LiveError) -> &'static str {
         Unreadable => "The vault's file is damaged, or it is not a vault.",
         WrongChamber => "This file belongs to another vault.",
         Stale => "This file is not your latest save.",
-        Unanchored => "The counter of this computer does not know this vault.",
+        Unanchored => "The counter here does not know this vault.",
         AnchorUnavailable => {
             "The counter does not answer, so nobody can say whether this file is your latest save. Nothing was changed."
         }
@@ -64,7 +64,7 @@ pub(super) fn explain(error: LiveError) -> &'static str {
         AlreadyExists => "There is a vault already.",
         BackupMismatch => "That copy changed since you looked at it. Nothing was changed.",
         NoMemory => {
-            "There is too little free memory to check the passphrase. Close another program and try again."
+            "There is too little free memory to check the passphrase. Close something else and try again."
         }
         Refused => "The change could not be saved. Nothing was changed.",
     }

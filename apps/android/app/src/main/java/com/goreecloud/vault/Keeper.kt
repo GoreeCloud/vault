@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.goreecloud.vault
+
+import android.app.Application
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+
+private const val LOCK = 1
+private const val CLEAR = 2
+private const val LABEL = "GoreeCloud Vault"
+
+/** No vault is near this size. A file that is bigger was picked by mistake. */
+private const val BIGGEST_BACKUP = 64L * 1024 * 1024
+
+class VaultApp : Application() {
+    internal lateinit var keeper: Keeper
+
+    override fun onCreate() {
+        super.onCreate()
+        keeper = Keeper(this)
+    }
+}
+
+/**
+ * Carries what a person does to Vault, and what Vault wants to be seen to the
+ * screen. Vault works on a thread of its own, because checking a passphrase
+ * takes about a second.
+ */
+internal class Keeper(private val app: Application) {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val clipboard = app.getSystemService(ClipboardManager::class.java)
+    private val jobs = app.getSystemService(JobScheduler::class.java)
+
+    /** Android's own path leads through a link, and Vault opens no file behind one. */
+    private val folder = File(app.filesDir.canonicalFile, "vault")
+    private val seen = app.getSharedPreferences("tips", Context.MODE_PRIVATE)
+    private var touched = 0L
+
+    /** The window, if there is one. It is told first what may be photographed. */
+    var front: MainActivity? = null
+
+    var shown by mutableStateOf<Shown?>(null)
+        private set
+    var trouble by mutableStateOf<String?>(null)
+        private set
+
+    /** A passphrase is checked, or a file is written. */
+    var busy by mutableStateOf(false)
+        private set
+
+    /** Nothing is drawn until Vault said how much time passed. */
+    var covered by mutableStateOf(false)
+        private set
+
+    // Where somebody is on this small screen. Vault itself does not care.
+    var reading by mutableStateOf(false)
+    var help by mutableStateOf<String?>(null)
+    var query by mutableStateOf("")
+        private set
+    var tip by mutableStateOf(!seen.getBoolean("hold", false))
+        private set
+
+    private val clock = object : Runnable {
+        override fun run() {
+            ask("tick", quiet = true)
+            main.postDelayed(this, 5_000)
+        }
+    }
+    private val clear = Runnable { clearClipboard() }
+
+    init {
+        worker.execute {
+            val why = runCatching { Bridge.open(folder.path.toByteArray()) }.exceptionOrNull()
+            main.post { if (why == null) ask("touch") else trouble = why.message ?: why.toString() }
+        }
+    }
+
+    /**
+     * Ask Vault to do something. A `slow` thing is not started twice. A `quiet`
+     * one is only shown if Vault went somewhere else because of it.
+     */
+    fun ask(
+        what: String,
+        vararg parts: Pair<String, Any>,
+        slow: Boolean = false,
+        quiet: Boolean = false,
+        then: (Shown) -> Unit = {},
+    ) {
+        if (slow && busy) return
+        busy = busy || slow
+        val message = JSONObject().put("ask", what)
+        for ((name, value) in parts) message.put(name, value)
+        worker.execute {
+            val bytes = message.toString().toByteArray()
+            // If this fails, the app ends and the vault is closed.
+            val answer = Bridge.ask(bytes)
+            bytes.fill(0)
+            val new = Shown.from(answer)
+            answer.fill(0)
+            main.post {
+                if (slow) busy = false
+                if (!quiet || new.place != shown?.place) accept(new)
+                then(new)
+            }
+        }
+    }
+
+    private fun accept(new: Shown) {
+        front?.protect(new)
+        if (shown?.open != true && new.open) main.postDelayed(clock, 5_000)
+        if (!new.open) {
+            main.removeCallbacks(clock)
+            reading = false
+            help = null
+            query = ""
+            if (BuildConfig.DEBUG && shown?.open == true) Log.i("Vault", "Locked.")
+        }
+        new.copy?.let { copy(it, new.clearAfter) }
+        shown = new.copy(copy = null)
+    }
+
+    private fun say(tone: String, note: String) {
+        shown = shown?.copy(tone = tone, note = note)
+    }
+
+    // Moving around.
+
+    fun go(page: String) {
+        reading = false
+        help = null
+        ask("go", "page" to page)
+    }
+
+    fun read(id: Int) = ask("pick", "id" to id) { reading = it.open }
+
+    fun search(text: String) {
+        query = text
+        ask("search", "text" to text)
+    }
+
+    fun save(name: String, user: String, site: String, note: String) =
+        ask("save", "name" to name, "user" to user, "site" to site, "note" to note) {
+            if (it.page == "passwords") query = ""
+        }
+
+    fun remove() {
+        val before = shown?.total ?: 0
+        ask("remove") { if (it.total < before) reading = false }
+    }
+
+    fun showTip(show: Boolean) {
+        tip = show
+        seen.edit { putBoolean("hold", !show) }
+        if (show) say("good", "The tips are back.")
+    }
+
+    // Time.
+
+    /** Somebody is there. */
+    fun touch() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - touched < 1_000) return
+        touched = now
+        ask("touch", quiet = true)
+    }
+
+    /** Android stops apps that nobody sees, so it has to wake Vault for this. */
+    private fun later(job: Int, seconds: Int) {
+        val time = seconds * 1_000L
+        val info = JobInfo.Builder(job, ComponentName(app, Alarm::class.java))
+        jobs.schedule(info.setMinimumLatency(time).setOverrideDeadline(time + 2_000).build())
+    }
+
+    fun left() {
+        val now = shown ?: return
+        if (!now.open) return
+        covered = true
+        ask("touch", quiet = true)
+        later(LOCK, now.lockAfter * 60 + 1)
+    }
+
+    fun cameBack() {
+        jobs.cancel(LOCK)
+        if (covered) ask("tick", quiet = true) { covered = false }
+    }
+
+    // The clipboard.
+
+    private fun copy(text: String, seconds: Int) {
+        val clip = ClipData.newPlainText(LABEL, text)
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        clipboard.setPrimaryClip(clip)
+        main.removeCallbacks(clear)
+        main.postDelayed(clear, seconds * 1_000L)
+        later(CLEAR, seconds)
+    }
+
+    /**
+     * While Vault is in the background, Android does not say what is there. Then
+     * it is cleared in any case: a password must not stay.
+     */
+    fun clearClipboard() {
+        main.removeCallbacks(clear)
+        jobs.cancel(CLEAR)
+        val there = clipboard.primaryClipDescription
+        if (there == null || there.label == LABEL) clipboard.clearPrimaryClip()
+    }
+
+    // Files outside of Vault. They are sealed like the vault itself.
+
+    fun backUpTo(target: Uri) = ask("back-up", slow = true) { done ->
+        val made = done.open && done.tone == "good"
+        busy = true
+        worker.execute {
+            val there = made && runCatching { copyTo(target) }.getOrDefault(false)
+            // An empty file with that name would look like a backup.
+            if (!there) runCatching { DocumentsContract.deleteDocument(app.contentResolver, target) }
+            main.post {
+                busy = false
+                when {
+                    there -> say("good", "Backup made, there and on this phone.")
+                    made -> say("bad", "The backup is only on this phone. It could not be stored where you wanted it.")
+                    !done.open -> say("bad", "Vault locked itself before that, so no backup was made.")
+                }
+            }
+        }
+    }
+
+    private fun copyTo(target: Uri): Boolean {
+        val number = Regex("backup-([0-9]+)\\.db")
+        val from = File(folder, "backups").listFiles().orEmpty()
+            .maxBy { number.matchEntire(it.name)?.groupValues?.get(1)?.toInt() ?: 0 }
+        val files = app.contentResolver
+        files.openOutputStream(target, "wt").open().use { to -> from.inputStream().use { it.copyTo(to) } }
+        return digest(from.inputStream()).contentEquals(digest(files.openInputStream(target).open()))
+    }
+
+    private fun <T> T?.open(): T = this ?: throw IOException("Nothing opened.")
+
+    private fun digest(from: InputStream): ByteArray {
+        val digest = MessageDigest.getInstance("SHA-256")
+        from.use { copy(it, Long.MAX_VALUE) { part, length -> digest.update(part, 0, length) } }
+        return digest.digest()
+    }
+
+    private fun copy(from: InputStream, most: Long, to: (ByteArray, Int) -> Unit) {
+        val part = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val length = from.read(part)
+            if (length < 0) return
+            total += length
+            if (total > most) throw IOException("Too big.")
+            to(part, length)
+        }
+    }
+
+    fun bring(source: Uri) {
+        if (busy) return
+        busy = true
+        worker.execute {
+            val copy = File(app.cacheDir, "brought.db")
+            val done = runCatching {
+                app.contentResolver.openInputStream(source).open().use { from ->
+                    copy.outputStream().use { to: OutputStream ->
+                        copy(from, BIGGEST_BACKUP) { part, length -> to.write(part, 0, length) }
+                    }
+                }
+            }
+            main.post {
+                busy = false
+                if (done.isSuccess) {
+                    ask("bring", "path" to copy.path) { copy.delete() }
+                } else {
+                    copy.delete()
+                    say("bad", "That file could not be read, or it is too big for a backup of Vault.")
+                }
+            }
+        }
+    }
+}
+
+/** Android calls this when it is time to lock, or to clear the clipboard. */
+class Alarm : JobService() {
+    override fun onStartJob(job: JobParameters): Boolean {
+        val keeper = (application as VaultApp).keeper
+        if (job.jobId == CLEAR) {
+            keeper.clearClipboard()
+            return false
+        }
+        keeper.ask("tick", quiet = true) { jobFinished(job, false) }
+        return true
+    }
+
+    override fun onStopJob(job: JobParameters) = true
+}

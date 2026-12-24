@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Uses the app as a person does, without its window. Made-up data only.
 
+use goreecloud_vault_app::folder::{CHANGES, Folder};
+use goreecloud_vault_app::vault::{
+    Ask, Capture, Clock, Device, Effect, Page, Place, Secret, Setting, Tone, Vault,
+};
 use goreecloud_vault_catalog::{ChamberId, RecordKind};
 use goreecloud_vault_chamber::live::LiveChamber;
 use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
-use goreecloud_vault_linux::folder::{CHANGES, Folder};
-use goreecloud_vault_linux::vault::{
-    Ask, Capture, Clock, Effect, Page, Place, Secret, Setting, Tone, Vault,
-};
 use goreecloud_vault_passwords::{Entry, Kinds};
 use goreecloud_vault_trial::counter::FileCounter;
 use std::os::unix::fs::PermissionsExt;
@@ -24,6 +24,7 @@ struct Desk {
     path: PathBuf,
     time: Arc<AtomicU64>,
     vault: Option<Vault>,
+    device: Device,
 }
 
 impl Drop for Desk {
@@ -35,6 +36,10 @@ impl Drop for Desk {
 
 impl Desk {
     fn new() -> Self {
+        Self::on(Device::Computer)
+    }
+
+    fn on(device: Device) -> Self {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
         let number = NUMBER.fetch_add(1, Ordering::Relaxed);
         let name = format!("vault-app-test-{}-{number}", std::process::id());
@@ -42,6 +47,7 @@ impl Desk {
             path: std::env::temp_dir().join(name),
             time: Arc::new(AtomicU64::new(NOON)),
             vault: None,
+            device,
         };
         desk.start();
         desk
@@ -52,7 +58,11 @@ impl Desk {
         self.vault = None;
         let time = self.time.clone();
         let clock: Clock = Arc::new(move || time.load(Ordering::Relaxed));
-        self.vault = Some(Vault::new(Folder::open(&self.path).unwrap(), clock));
+        self.vault = Some(Vault::new(
+            Folder::open(&self.path).unwrap(),
+            clock,
+            self.device,
+        ));
     }
 
     /// One that is set up and open. Returns the recovery key.
@@ -84,7 +94,7 @@ impl Desk {
         self.vault.as_mut().unwrap().handle(ask)
     }
 
-    fn view(&self) -> &goreecloud_vault_linux::vault::View {
+    fn view(&self) -> &goreecloud_vault_app::vault::View {
         self.vault.as_ref().unwrap().view()
     }
 
@@ -929,4 +939,131 @@ fn keeps_to_its_own_folder() {
     std::fs::write(foreign.join("PREVIEW-ONLY.txt"), "something else").unwrap();
     assert!(Folder::open(&foreign).is_err());
     assert_eq!(std::fs::read_dir(&foreign).unwrap().count(), 2);
+}
+
+#[test]
+fn a_phone_locks_sooner_and_speaks_of_itself() {
+    let mut desk = Desk::on(Device::Phone);
+    assert_eq!(desk.view().lock_after, 1);
+    desk.set_up(PHRASE);
+    desk.unlock(PHRASE);
+    desk.add("Home router");
+    desk.ask(Ask::BackUp);
+    desk.add("Town library");
+    desk.wait(60);
+    desk.ask(Ask::Tick);
+    assert_eq!(desk.view().place, Place::Locked);
+    desk.put_back("backups/backup-1.db");
+    desk.ask(Ask::Unlock(secret(PHRASE), false));
+    let copies = &desk.view().copies;
+    assert_eq!(copies[0].title, "This phone");
+    assert!(
+        copies[1].text.contains("The same as this phone."),
+        "{}",
+        copies[1].text
+    );
+    assert!(copies.iter().all(|copy| !copy.text.contains("computer")));
+    std::fs::write(desk.file("settings.txt"), "lock 7").unwrap();
+    desk.start();
+    assert_eq!(desk.view().lock_after, 1);
+}
+
+#[test]
+fn any_row_can_be_copied_without_opening_it() {
+    let (mut desk, _) = Desk::ready();
+    let first = desk.add("Home router");
+    desk.add("Town library");
+    desk.ask(Ask::ShowPassword(true));
+    let id = desk.view().rows[0].id;
+    let Effect::Copy(text, 30) = desk.ask(Ask::CopyFrom(id)) else {
+        panic!("nothing was copied");
+    };
+    assert_eq!(*text, first);
+    assert_eq!(
+        desk.view().password,
+        None,
+        "the other one is no longer shown"
+    );
+    assert_eq!(desk.note().0, Tone::Good);
+    assert!(matches!(
+        desk.ask(Ask::CopyFrom(99)),
+        Effect::Copy(..) | Effect::None
+    ));
+    desk.ask(Ask::Lock);
+    assert!(matches!(desk.ask(Ask::CopyFrom(id)), Effect::None));
+}
+
+#[test]
+fn the_picture_among_recent_apps_has_its_own_setting() {
+    let (mut desk, _) = Desk::ready();
+    assert!(desk.view().hidden_in_recents);
+    desk.ask(Ask::Setting(Setting::Recents));
+    assert!(!desk.view().hidden_in_recents);
+    desk.start();
+    assert!(!desk.view().hidden_in_recents, "it is remembered");
+    std::fs::write(desk.file("settings.txt"), "hidden-in-recents maybe").unwrap();
+    desk.start();
+    assert!(desk.view().hidden_in_recents);
+}
+
+#[test]
+fn a_backup_from_an_old_phone_opens_on_a_new_one() {
+    let mut old = Desk::on(Device::Phone);
+    let key = old.set_up(PHRASE);
+    old.unlock(PHRASE);
+    let password = old.add("Home router");
+    old.ask(Ask::BackUp);
+    let backup = old.file("backups/backup-1.db");
+
+    let mut new = Desk::on(Device::Phone);
+    new.ask(Ask::Bring(new.file("nothing.db")));
+    assert_eq!(new.view().place, Place::SettingUp);
+    assert_eq!(new.note().0, Tone::Bad);
+
+    new.ask(Ask::Bring(backup.clone()));
+    assert!(new.view().brought && new.view().place == Place::Locked);
+    new.ask(Ask::Unlock(secret(OTHER), false));
+    assert_eq!(new.note().0, Tone::Bad);
+    assert!(!new.file("chamber.db").exists() && !new.file("backups/backup-1.db").exists());
+    new.unlock(PHRASE);
+    assert_eq!(new.note(), (Tone::Good, "Your vault is back."));
+    assert!(!new.view().brought && new.view().copies.is_empty());
+    assert_eq!(new.names(), ["Home router"]);
+    assert_eq!(new.shown(), password);
+    assert_eq!(new.view().backups.len(), 1, "what was brought is kept");
+    assert!(!new.file("brought.db").exists(), "and only once");
+    new.add("Town library");
+    new.ask(Ask::Lock);
+    new.unlock(PHRASE);
+    assert_eq!(new.view().total, 2);
+
+    // Not possible once there is a vault: it would be a way to replace it.
+    new.ask(Ask::Lock);
+    new.ask(Ask::Bring(backup.clone()));
+    assert!(!new.view().brought);
+
+    let mut paper = Desk::on(Device::Phone);
+    paper.ask(Ask::Bring(backup));
+    paper.ask(Ask::Unlock(secret(&key), true));
+    assert!(paper.view().place == Place::Open && paper.view().replacing);
+}
+
+#[test]
+fn a_file_that_is_no_backup_is_forgotten_again() {
+    let mut desk = Desk::on(Device::Phone);
+    let other = desk.file("holiday.txt");
+    std::fs::write(&other, "not a vault").unwrap();
+    desk.ask(Ask::Bring(other.clone()));
+    desk.ask(Ask::Unlock(secret(PHRASE), false));
+    assert_eq!(desk.note().0, Tone::Bad);
+    assert_eq!(desk.view().place, Place::Locked);
+    desk.ask(Ask::BackAStep);
+    assert!(desk.view().place == Place::SettingUp && desk.view().step == 1);
+    assert!(!desk.file("brought.db").exists());
+    assert!(other.exists(), "the person's own file is never touched");
+    // The same after the app was closed in the middle of it.
+    desk.ask(Ask::Bring(other));
+    desk.start();
+    assert_eq!(desk.view().place, Place::SettingUp);
+    desk.set_up(PHRASE);
 }

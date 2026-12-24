@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-23T12:29:01-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -53,12 +53,14 @@ Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings 
 | Slint 1.19.0, used under GPL-3.0-only | The window, and describing it to screen readers | `apps/linux` |
 | `fontique` 0.12.0 | Finding the fixed-width typeface of the computer. Slint uses it too | `apps/linux` |
 | `arboard` 3.6.1 | The clipboard | `apps/linux` |
-| `jiff` 1.1.1 | Dates in the time zone of the computer | `apps/linux` |
+| `jiff` 1.1.1 | Dates in the time zone of the device | `apps/shared` |
+| Jetpack Compose 1.13.1 and AndroidX Activity 1.13.1, under Apache-2.0 | The screens on Android, and describing them to screen readers | `apps/android` |
+| `jni` 0.22.5, `serde` 1.0.230, `serde_json` 1.0.157 | Messages between Kotlin and Rust | `apps/android/bridge` |
 | `swtpm` and the TSS 2 libraries | A simulated TPM | One hosted test only |
 
 ## Interfaces
 
-Planned: a local interface with narrow permissions, a command line, the system's own passkey and fill-in interfaces, encrypted export and import. Access for automation or AI would need its own qualification, and AI never receives secrets.
+Planned: a local interface with narrow permissions, a command line, the system's own passkey and fill-in interfaces, encrypted export and import. Access for automation or AI needs its own qualification. Today no AI receives a secret from Vault. The owner asked for [access through MCP](PLANNED%20FEATURES.md#on-the-command-line-and-for-assistants).
 
 ## Your own installation
 

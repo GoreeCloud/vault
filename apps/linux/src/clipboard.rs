@@ -2,7 +2,7 @@
 //! Copying a password, and taking it away again.
 
 use arboard::{Clipboard, SetExtLinux};
-use goreecloud_vault_linux::vault::Secret;
+use goreecloud_vault_app::vault::Secret;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};

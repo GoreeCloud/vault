@@ -2,7 +2,7 @@
 //! Between the window and the vault: clicks go one way, the view comes back.
 
 use crate::clipboard::Copier;
-use goreecloud_vault_linux::vault::{self, Ask, Capture, Effect, Setting, Tone, Vault, View};
+use goreecloud_vault_app::vault::{self, Ask, Capture, Effect, Setting, Tone, Vault, View};
 use goreecloud_vault_passwords::Kinds;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};

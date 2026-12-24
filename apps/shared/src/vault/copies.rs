@@ -11,20 +11,16 @@ use goreecloud_vault_chamber::review::{Compared, Replaced};
 use goreecloud_vault_chamber::store::{StoreError, restore_backup, retire, review_backup};
 use goreecloud_vault_chamber::unlock::{ChamberKey, Unlock};
 use std::collections::BTreeSet;
-
-const OWN: &str = "This computer";
+use std::path::Path;
 
 /// The name of a copy inside a sentence.
-fn called(copy: &Copy) -> &str {
-    match copy.name.as_str() {
-        OWN => "this computer",
-        name => name,
-    }
+fn called(copy: &Copy) -> String {
+    copy.name.replace("This ", "this ")
 }
 
 impl Vault {
     pub(super) fn look_at_copies(&mut self, unlock: &Unlock) {
-        let own = (OWN.to_owned(), self.folder.chamber());
+        let own = (self.device.name().to_owned(), self.folder.chamber());
         let backups = self.folder.backups().into_iter();
         let backups = backups.map(|(number, path)| (format!("Backup {number}"), path));
         let mut found: Vec<Copy> = Vec::new();
@@ -77,6 +73,61 @@ impl Vault {
         }
         self.copies = found;
         self.view.place = Place::OldFile;
+    }
+
+    /// A new phone has no vault yet, but the person has a backup of one.
+    pub(super) fn bring(&mut self, from: &Path) {
+        if self.folder.bring(from).is_err() {
+            self.view.note = bad("The file could not be read. Nothing was changed.");
+            return;
+        }
+        self.view.step = 0;
+        self.view.place = Place::Locked;
+        self.view.brought = true;
+    }
+
+    pub(super) fn forget_brought(&mut self) {
+        self.folder.forget_brought();
+        self.view.place = Place::SettingUp;
+        self.view.step = 1;
+        self.view.brought = false;
+    }
+
+    pub(super) fn open_brought(&mut self, secret: &str, recovery: bool) {
+        self.with_secret(secret, recovery, |vault, unlock, wrong| {
+            let saves = match review_backup(&vault.folder.brought(), unlock, chamber()) {
+                Ok(saves) => saves,
+                Err(StoreError::Unreadable) => {
+                    vault.view.note = bad(format!("{wrong} It may also not be a backup of Vault."));
+                    return;
+                }
+                Err(error) => {
+                    vault.view.note = bad(explain(LiveError::Store(error)));
+                    return;
+                }
+            };
+            let Ok((number, path)) = vault.folder.keep_brought() else {
+                vault.view.note = bad("The file could not be kept. Nothing was changed.");
+                return;
+            };
+            // From here on it is one of the backups, and restored like any other.
+            vault.view.brought = false;
+            let copies = saves.into_iter().map(|save| Copy {
+                name: format!("Backup {number}"),
+                path: path.clone(),
+                save,
+            });
+            vault.copies = copies.collect(); // the newest is the first
+            vault.view.copies = (0..vault.copies.len())
+                .map(|at| vault.describe(&vault.copies, at))
+                .collect();
+            vault.view.picked_copy = 0;
+            vault.view.place = Place::OldFile;
+            vault.restore();
+            if vault.view.place == Place::Open {
+                vault.view.note = good("Your vault is back.");
+            }
+        });
     }
 
     pub(super) fn describe(&self, copies: &[Copy], at: usize) -> Line {
@@ -148,7 +199,7 @@ impl Vault {
         }
         match self.open(&unlock) {
             Ok(()) => {
-                // Otherwise this computer would be on the list of devices twice.
+                // Otherwise this device would be on the list of devices twice.
                 let named = self.live.as_mut().map_or(Ok(()), |live| {
                     let mut stores = earlier.into_iter();
                     stores.try_for_each(|store| live.take_place_of(store))

@@ -112,6 +112,31 @@ impl Folder {
         self.path.join(format!("backups/backup-{number}.db"))
     }
 
+    /// A backup from somewhere else, until it has been opened.
+    pub fn brought(&self) -> PathBuf {
+        self.path.join("brought.db")
+    }
+
+    pub fn bring(&self, from: &Path) -> io::Result<()> {
+        self.forget_brought();
+        let mut from = File::open(from)?;
+        io::copy(&mut from, &mut new_file(&self.brought())?).map(drop)
+    }
+
+    pub fn forget_brought(&self) {
+        let _ = std::fs::remove_file(self.brought());
+    }
+
+    /// It opened, so it becomes the latest of the backups.
+    pub fn keep_brought(&self) -> io::Result<(u32, PathBuf)> {
+        let number = self.backups().first().map_or(1, |(n, _)| n + 1);
+        let to = self.backup(number);
+        File::open(self.brought())?.sync_all()?;
+        std::fs::rename(self.brought(), &to)?;
+        sync(&self.path.join("backups"))?;
+        Ok((number, to))
+    }
+
     /// The backups, newest first.
     pub fn backups(&self) -> Vec<(u32, PathBuf)> {
         let there = |n: &u32| self.backup(*n).symlink_metadata().is_ok();
@@ -148,7 +173,13 @@ impl Folder {
             let free = (1..)
                 .map(kept)
                 .find(|path| path.symlink_metadata().is_err());
-            std::fs::hard_link(&old, free.expect("some number is unused"))?;
+            let kept = free.expect("some number is unused");
+            // Android allows no second name for a file, so make a copy there.
+            if std::fs::hard_link(&old, &kept).is_err() {
+                let mut out = new_file(&kept)?;
+                io::copy(&mut File::open(&old)?, &mut out)?;
+                out.sync_all()?;
+            }
         }
         std::fs::rename(self.restored(), &old)?;
         sync(&self.path)

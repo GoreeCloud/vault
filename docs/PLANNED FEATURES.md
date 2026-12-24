@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-23T12:29:01-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-24T00:30:17-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
@@ -13,7 +13,8 @@ None of this can be used yet. What exists is in [implemented features](IMPLEMENT
 | Capability | Depends on | Accepted when |
 | --- | --- | --- |
 | Password records with history | A counter for real use, protected keys, authorization | Wrong callers, a locked vault, interrupted saves, export and recovery are tested |
-| A first app, for Linux and then Android. [A preview for Linux](../apps/linux/README.md) exists, for made-up data | A counter for real use, protected keys, authorization, the shared parts of GoreeCloud UI | A person can create, unlock, back up and restore a chamber by keyboard and with a screen reader |
+| A first app, for Android and Linux. Previews exist [for Android](../apps/android/README.md) and [for Linux](../apps/linux/README.md), for made-up data | A counter for real use, protected keys, authorization, the shared parts of GoreeCloud UI | A person can create, unlock, back up and restore a chamber by keyboard and with a screen reader |
+| Opening with a fingerprint on Android, off until somebody turns it on | Protected keys | The passphrase is asked for after a restart and at least every three days, and a newly added fingerprint opens nothing |
 | Filling in passwords in a browser, Firefox first | The app | A wrong or look-alike address is refused, and nothing is filled in or saved without consent |
 | Passkeys through the system's own interfaces | A reviewed passkey library | The site's address is checked, a person approves each use, and it works with other products |
 | One-time codes: TOTP, then HOTP | Password records | Known examples match, codes work offline, and a code is protected apart from the password it belongs to |
@@ -27,6 +28,16 @@ None of this can be used yet. What exists is in [implemented features](IMPLEMENT
 | Capability | Accepted when |
 | --- | --- |
 | References, a broker, short-lived permissions and enrolled programs, as described in [credential broker](CREDENTIAL-BROKER.md) | Use and reveal are separate permissions, the destination is checked, permission can be withdrawn, and refusals are tested |
+
+## On the command line and for assistants
+
+The owner asked for this on December 23, 2026.
+
+| Capability | Accepted when |
+| --- | --- |
+| A command line for everything in a vault: find, read, add, change and remove entries and secure notes, make passwords and SSH keys, add and remove users | Every command works by script, no secret is ever an argument of a command or lands in the history of the shell, and removing asks first |
+| Using passwords, tokens and keys in a terminal without typing or pasting them | A file in a project names the secrets and holds none of them, so it can be shared. Vault gives the values only to the program that a person starts. A name that does not exist stops the program before it starts |
+| The same through MCP, for AI assistants | Every action has its own permission and is written down without the secret. What an AI may see, and not only use, is decided by the owner first |
 
 ## Administration
 
