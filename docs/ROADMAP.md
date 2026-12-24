@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.6 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-24T12:14:37-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.
@@ -23,5 +23,5 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 2. Where an app finds the counter service, and which user that runs as. This has to come from the set-up of the computer.
 3. Protected keys and authorization, before any real credential.
 4. A counter for phones and other devices without a TPM.
-5. An icon and drawings for [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using passkeys quickly, and the passkey library that it needs.
+5. The passkey library, and then [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using passkeys quickly. [The proposal](PASSKEY-APP.md) says how it reaches the passkeys in Vault.
 6. Real blocking of screenshots, on each desktop that starts to offer it to apps.

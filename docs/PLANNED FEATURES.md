@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-24T12:14:37-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
@@ -15,7 +15,7 @@ The owner decided on December 24, 2026 that Vault has four apps. They share code
 | App | For | State |
 | --- | --- | --- |
 | Vault | Everything a person keeps | Previews [for Android](../apps/android/README.md) and [for Linux](../apps/linux/README.md) |
-| Vault Passkey | Quickly saving a passkey, and signing in with one | Not started. Its own icon comes first, then the drawings of its screens, and the passkey library |
+| Vault Passkey | Quickly saving a passkey, and signing in with one | No code yet. Its [icon](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault-passkey) is approved, and its screens for Android are drawn. [How it reaches the passkeys](PASSKEY-APP.md) is a proposal |
 | Vault Auth | One-time codes, protected apart from the passwords that they belong to | Not started. Only the engine for the codes exists |
 | Vault Admin | [Administration](#administration), without seeing a secret | A model with made-up services |
 
