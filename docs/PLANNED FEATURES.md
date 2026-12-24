@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-24T13:53:00-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-24T17:27:04-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
@@ -37,7 +37,7 @@ Vault Passkey is accepted when all of this is tested, on Android and on Linux:
 | [Filling in](AUTOFILL.md) passwords, codes, cards and personal details, on Android, in browsers and on the iPhone | The apps. For the iPhone also a decision about Apple | A wrong or look-alike address is refused, and nothing is filled in or saved without consent |
 | Passkeys through the system's own interfaces | [The passkey library](PASSKEYS.md), protected keys | The site's address is checked, a person approves each use, and it works with other products |
 | One-time codes: TOTP, then HOTP | Password records | Known examples match, codes work offline, and a code is protected apart from the password it belongs to |
-| [More kinds of items](ITEM-KINDS.md): cards, bank accounts, personal details, Wi-Fi, documents, SSH keys made in the app, and more | Drawings of the screens | Each kind has its own rules and tests |
+| [More kinds of items](ITEM-KINDS.md): cards, bank accounts, personal details, Wi-Fi, documents, SSH keys made in the app, and more. The command line has them | The screens, which are drawn and wait for the owner | Each kind has its own rules and tests |
 | Moving in from and out to other products | Password records | Nothing is lost silently: fields that do not fit are listed |
 | Use on several devices | [Sharing a chamber](SHARED-CHAMBERS.md), [adding a device](ADDING-DEVICES.md), [Open Sync](OPEN-SYNC-EXCHANGE.md) over a network | Two real devices exchange copies, a third is added, and a lost one is shut out |
 | A family that shares some records | Use on several devices, Identity | Nobody sees more than was shared, and sharing can end |

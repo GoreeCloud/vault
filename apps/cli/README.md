@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-24T17:27:04-06:00 |
 | External edition | Not assigned |
 
 A preview of `gc-vault`. **Made-up data only.** Its counter is an ordinary file, like that of [the Linux app](../linux/README.md), and it opens the same vault. Unlike the apps, it lets you type a password or token of your own. Type only made-up ones until Vault has a counter for real use.
@@ -34,6 +34,23 @@ gc-vault lock
 - To *see* a secret, you type the passphrase again. To *use* one, you do not.
 - A name, such as `home-router`, is never given twice, not even after its item was removed. A project can therefore not get another secret than it meant.
 - `gc-vault user remove` moves the vault of a user aside. It deletes nothing.
+
+## Kinds of items
+
+```sh
+gc-vault kinds                                  # all of them
+gc-vault kinds card                             # the fields of one
+gc-vault add card visa --title "Family card"    # asks for each field
+gc-vault add wifi home --with network=Home      # does not ask for that one
+```
+
+- Vault asks for one field after the other. Enter leaves one out. Each is one line so far, also for a certificate.
+- `--with` is for fields that are not secret. A secret is never a word of a command.
+- For a network, a server, a database or an email account, Enter at the password means that Vault makes one.
+- If a card number, an IBAN, a routing number, a date or a Wi-Fi password looks mistyped, Vault says so and saves it all the same.
+- `gc-vault show` tells the last four characters of long numbers, so that you can tell two cards apart.
+
+[What each kind holds](../../docs/ITEM-KINDS.md)
 
 ## Secrets without typing them
 
@@ -83,7 +100,7 @@ It works while you have your vault open.
 
 | An assistant | |
 | --- | --- |
-| may do by itself | List names, titles and everything that is not secret. Make passwords, tokens, SSH keys and notes. Use actions that you allowed |
+| may do by itself | List names, titles and everything that is not secret. Of [what is about a person or their money](../../docs/ITEM-KINDS.md#what-they-do), only that it exists. Make passwords, tokens, SSH keys and notes. Use actions that you allowed |
 | has to ask you for | Seeing, changing or removing anything that exists. Adding or removing a user |
 
 You answer with `gc-vault requests`. You see what it wants and why it says it does. A yes needs your passphrase and counts once.
@@ -118,7 +135,7 @@ They use the real program as a person and as an assistant, with a home of their 
 - **The passphrase is the only proof.** Whoever can type in your terminal while the vault is open, or can change your programs, can use your secrets.
 - A program that got a secret keeps it. It is in the variables of that program, which other programs of yours can read while it runs.
 - Locking takes files and SSH keys away from running programs, but not what they already read.
-- The apps show notes, tokens, SSH keys and records only by title so far.
+- The apps show everything except passwords only by title so far.
 - Linux only. There is no package, nothing is installed, and no AI product was connected yet. The tests speak the protocol themselves.
 - The server works on this computer only. [GoreeCloud Mesh](../../docs/INTEGRATIONS.md) does not offer it.
 - Users are vaults on this computer. They are not accounts, and share nothing yet.

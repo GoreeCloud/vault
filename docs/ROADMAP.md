@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2026-12-24T13:53:00-06:00 |
+| Internal revision | rev.11 |
+| Last edited | 2026-12-24T17:27:04-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.
@@ -24,6 +24,6 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 3. Protected keys and authorization, before any real credential. The first protected key is a draft: [opening with a fingerprint](FINGERPRINT.md) on Android.
 4. A counter for phones and other devices without a TPM.
 5. A chamber of its own for [passkeys](PASSKEYS.md), and then [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using them quickly. [The proposal](PASSKEY-APP.md) says how it reaches the passkeys in Vault.
-6. [More kinds of items](ITEM-KINDS.md): first the list of kinds and fields, and drawings of the screens.
+6. [More kinds of items](ITEM-KINDS.md): the list of kinds is a draft, and the screens are drawn. Next come the screens in the apps.
 7. [Filling in](AUTOFILL.md): the rule for addresses, then Android, then the browser extension.
 8. Real blocking of screenshots, on each desktop that starts to offer it to apps.
