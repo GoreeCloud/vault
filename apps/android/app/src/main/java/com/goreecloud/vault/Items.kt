@@ -72,7 +72,9 @@ internal fun Item(keeper: Keeper, shown: Shown, item: Entry) {
                 ) { Star(on) }
             }
         }
-        Said(shown, Modifier.padding(bottom = 8.dp))
+        // The page can be longer than the screen. What Vault asks before removing stands where it is asked.
+        val asked = "Press Remove once more" in shown.note
+        if (!asked) Said(shown, Modifier.padding(bottom = 8.dp))
         when {
             item.readable -> Login(keeper, shown, item)
             item.parts.isNotEmpty() -> Parts(keeper, shown, item)
@@ -94,6 +96,7 @@ internal fun Item(keeper: Keeper, shown: Shown, item: Entry) {
             }
             Link(if (item.hidden) "Put it back on the lists" else "Hide it", IN_LINE) { keeper.hide(!item.hidden) }
         }
+        if (asked) Said(shown, Modifier.padding(top = 8.dp))
         Link("Remove", IN_LINE, color = colors.bad) { keeper.remove() }
         if (item.hasPassword) {
             Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {

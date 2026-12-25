@@ -173,7 +173,6 @@ internal fun OnePasskeyPage(keeper: Keeper, shown: Shown, key: Passkey) = Page {
             Say(key.state, weight = 600, color = if (key.ready) colors.good else colors.soft)
         }
     }
-    Said(shown, Modifier.padding(bottom = 8.dp))
     if (key.keeper.isEmpty()) return@Page
     Fact("Its key", key.kept, first = true)
     Fact("Belongs to", key.device.ifEmpty { "No device" })
@@ -181,6 +180,8 @@ internal fun OnePasskeyPage(keeper: Keeper, shown: Shown, key: Passkey) = Page {
     Fact("Account", key.account)
     Fact("Made", key.made)
     Fact("Last used", key.used)
+    // Beside the buttons, because the page can be longer than the screen.
+    if (shown.note.isNotEmpty()) Said(shown, Modifier.padding(top = 14.dp))
     Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
         when (doing) {
             "name", "device" -> {
