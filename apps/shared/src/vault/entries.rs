@@ -8,6 +8,7 @@ use goreecloud_vault_catalog::RecordKind;
 use goreecloud_vault_chamber::contents::ItemId;
 use goreecloud_vault_passwords::{Entry, Field, Kinds, Unreadable, generate};
 use goreecloud_vault_records::Record;
+use goreecloud_vault_records::kinds::{KIND, Kind};
 
 impl Vault {
     pub(super) fn leave_page(&mut self) {
@@ -38,19 +39,15 @@ impl Vault {
 
     /// The title of something that is not a password, and what it is. The apps
     /// cannot show more of it yet. The command line can.
-    fn other(&self, item: ItemId) -> Option<(String, &'static str)> {
+    fn other(&self, item: ItemId) -> Option<(String, String)> {
         let live = self.live.iter();
         let values = live.flat_map(|live| live.contents().values(item));
         let value = values.min_by(|a, b| a.payload.cmp(&b.payload))?;
-        let kind = match value.kind {
-            RecordKind::SecureNote => "Secure note. The command line shows it",
-            RecordKind::SshKey => "SSH key. The command line shows it",
-            RecordKind::AccessToken => "Token. The command line shows it",
-            RecordKind::CustomRecord => "Made on the command line",
-            _ => return None,
-        };
         let record = Record::from_bytes(&value.payload).ok()?;
-        Some((record.name().into(), kind))
+        let mark = record.fields().iter().find(|field| field.label == KIND);
+        let kind = Kind::of(value.kind, mark.map(|field| &**field.text))?;
+        let what = format!("{}. The command line shows it", kind.facts().name);
+        Some((record.name().into(), what))
     }
 
     fn picked_item(&self) -> Option<ItemId> {
@@ -93,7 +90,7 @@ impl Vault {
                     Row {
                         id,
                         name,
-                        user: kind.into(),
+                        user: kind,
                         changed: String::new(),
                     }
                 }

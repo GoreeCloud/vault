@@ -4,13 +4,15 @@
 use crate::Done;
 use goreecloud_vault_app::folder::Folder;
 use goreecloud_vault_app::vault::{Clock, Secret, explain};
-use goreecloud_vault_catalog::{ChamberId, RecordKind};
+use goreecloud_vault_catalog::ChamberId;
 use goreecloud_vault_chamber::contents::{EditError, ItemId, Named};
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
 use goreecloud_vault_chamber::roster::DeviceName;
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
 use goreecloud_vault_passwords::{Entry, Field as Part, Problem as EntryProblem};
+pub use goreecloud_vault_records::kinds::Kind;
+use goreecloud_vault_records::kinds::{Doubt, Form, KIND, doubt, ending};
 use goreecloud_vault_records::{Field, Problem, Record, is_label};
 use goreecloud_vault_trial::counter::FileCounter;
 use serde::{Deserialize, Serialize};
@@ -22,57 +24,19 @@ pub const RESERVED: &str = "vault-";
 /// Holds what an assistant may do with an item of this vault. See `action`.
 pub const ACTION: &str = "vault-action";
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Kind {
-    Password,
-    Note,
-    SshKey,
-    Token,
-    Other,
-}
+/// A kind in a message is its word.
+pub mod word {
+    use super::Kind;
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serializer};
 
-impl Kind {
-    fn stored(self) -> RecordKind {
-        match self {
-            Self::Password => RecordKind::Password,
-            Self::Note => RecordKind::SecureNote,
-            Self::SshKey => RecordKind::SshKey,
-            Self::Token => RecordKind::AccessToken,
-            Self::Other => RecordKind::CustomRecord,
-        }
+    pub fn serialize<S: Serializer>(kind: &Kind, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(kind.facts().word)
     }
 
-    fn of(kind: RecordKind) -> Option<Self> {
-        let all = [
-            Self::Password,
-            Self::Note,
-            Self::SshKey,
-            Self::Token,
-            Self::Other,
-        ];
-        all.into_iter().find(|known| known.stored() == kind)
-    }
-
-    /// The field that is meant if a person names only the item.
-    fn main(self) -> Option<&'static str> {
-        match self {
-            Self::Password => Some("password"),
-            Self::Note => Some("text"),
-            Self::SshKey => Some("private"),
-            Self::Token => Some("token"),
-            Self::Other => None,
-        }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Password => "password",
-            Self::Note => "note",
-            Self::SshKey => "SSH key",
-            Self::Token => "token",
-            Self::Other => "record",
-        }
+    pub fn deserialize<'a, D: Deserializer<'a>>(from: D) -> Result<Kind, D::Error> {
+        let word = String::deserialize(from)?;
+        Kind::of_word(&word).ok_or_else(|| D::Error::custom("no such kind"))
     }
 }
 
@@ -82,6 +46,9 @@ pub struct Seen {
     pub label: String,
     /// `None` for a secret.
     pub text: Option<String>,
+    /// The last characters of a long number, to tell two of them apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ending: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -89,6 +56,7 @@ pub struct Item {
     /// What a person and a project call it. `None` if it has only a title.
     pub name: Option<String>,
     pub title: String,
+    #[serde(with = "word")]
     pub kind: Kind,
     pub fields: Vec<Seen>,
     pub changed: u64,
@@ -214,8 +182,7 @@ impl Store {
         // This preview has one device, so there is never a second value.
         let values = self.live.contents().values(item);
         let value = values.min_by(|a, b| a.payload.cmp(&b.payload))?;
-        let kind = Kind::of(value.kind)?;
-        if kind == Kind::Password {
+        if value.kind == Kind::Password.stored() {
             let entry = Entry::from_bytes(&value.payload).ok()?;
             let parts = [
                 ("login", Part::User, false),
@@ -224,7 +191,7 @@ impl Store {
                 ("password", Part::Password, true),
             ];
             return Some(Read {
-                kind,
+                kind: Kind::Password,
                 title: entry.get(Part::Name).into(),
                 fields: parts
                     .map(|(label, part, secret)| field(label, entry.get(part), secret))
@@ -233,10 +200,17 @@ impl Store {
             });
         }
         let record = Record::from_bytes(&value.payload).ok()?;
+        let mut fields = record.fields().to_vec();
+        let mark = fields.iter().find(|field| field.label == KIND);
+        let kind = Kind::of(value.kind, mark.map(|field| &**field.text))?;
+        // One that this version does not know stays, so that it is not lost.
+        if kind.marked().is_some() {
+            fields.retain(|field| field.label != KIND);
+        }
         Some(Read {
             kind,
             title: record.name().into(),
-            fields: record.fields().to_vec(),
+            fields,
             changed: record.changed,
         })
     }
@@ -244,7 +218,13 @@ impl Store {
     fn write(&self, read: &Read) -> Done<Zeroizing<Vec<u8>>> {
         let now = (self.clock)();
         if read.kind != Kind::Password {
-            let record = Record::new(&read.title, read.fields.clone(), now).map_err(record)?;
+            let mut fields = read.fields.clone();
+            for field in &mut fields {
+                let part = read.kind.part(&field.label);
+                field.secret |= part.is_some_and(|part| part.secret);
+            }
+            fields.extend(read.kind.marked().map(|word| field(KIND, word, false)));
+            let record = Record::new(&read.title, fields, now).map_err(record)?;
             return Ok(record.to_bytes());
         }
         let known = ["login", "site", "note", "password"];
@@ -292,9 +272,15 @@ impl Store {
             let mine = now == Named::Item(id);
             name.strip_prefix(&start).filter(|_| mine)
         });
+        let ends = |field: &Field| {
+            let part = read.kind.part(&field.label);
+            part.filter(|part| part.ending && field.secret)
+                .and_then(|_| ending(&field.text))
+        };
         let seen = |field: &Field| Seen {
             label: field.label.clone(),
             text: (!field.secret).then(|| field.text.to_string()),
+            ending: ends(field),
         };
         Item {
             name: name.map(str::to_owned),
@@ -358,7 +344,7 @@ impl Store {
             (Some(field), None) => Some(&*field.label),
             _ => None,
         };
-        let label = label.or(read.kind.main()).or(only).ok_or(format!(
+        let label = label.or(read.kind.facts().main).or(only).ok_or(format!(
             "Say which field of {name} you mean, such as {name}.password"
         ))?;
         let found = read.fields.iter().find(|field| field.label == label);
@@ -412,6 +398,29 @@ impl Store {
             draft.add_reference(&full, id)
         });
         made.map_err(failed)
+    }
+
+    /// What looks like a typing mistake in this item, in words.
+    pub fn doubts(&self, name: &str) -> Vec<String> {
+        let Ok((_, read)) = self.usual(name) else {
+            return Vec::new();
+        };
+        let doubtful = |field: &Field| {
+            let part = read.kind.part(&field.label)?;
+            let why = match doubt(read.kind, &field.label, &field.text)? {
+                Doubt::Number => "has a digit that is wrong, missing or too many",
+                Doubt::Date if part.form == Form::Month => "is not a month like 2026-12",
+                Doubt::Date => "is not a day like 2026-12-24",
+                Doubt::WifiPassword => {
+                    "is not one that a network accepts: 8 to 63 letters without accents, digits and symbols"
+                }
+            };
+            Some(format!(
+                "Look again: {} {why}. It is saved as you typed it.",
+                field.label
+            ))
+        };
+        read.fields.iter().filter_map(doubtful).collect()
     }
 
     fn change(&mut self, name: &str, edit: impl FnOnce(&mut Read) -> Done<()>) -> Done<()> {

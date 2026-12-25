@@ -5,7 +5,8 @@ edition = "2024"
 rust-version = "1.89"
 license = "GPL-3.0-only"
 publish = false
-description = "What a note, a key, a token or a record of your own holds. Synthetic data only."
+description = "What every item holds that is not a password or a passkey. Synthetic data only."
 
 [dependencies]
+goreecloud-vault-catalog = { path = "../catalog" }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
