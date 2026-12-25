@@ -85,14 +85,14 @@ impl Moving {
         Ok(Self { brought, here, odd })
     }
 
-    fn new(&self) -> impl Iterator<Item = &goreecloud_vault_moving::Item> {
+    fn fresh(&self) -> impl Iterator<Item = &goreecloud_vault_moving::Item> {
         let items = self.brought.items.iter().zip(&self.here);
         items.filter(|(_, here)| !**here).map(|(item, _)| item)
     }
 
     pub fn found(&self) -> Found {
         let all = self.brought.items.len();
-        let new = self.new().count();
+        let new = self.fresh().count();
         let count = |kind| {
             let items = self.brought.items.iter();
             items.filter(|item| item.kind == kind).count()
@@ -122,7 +122,7 @@ impl Moving {
                 text: format!("{}. What is in there comes along.", listed(&names)),
             });
         }
-        let folders = self.new().filter_map(|item| item.folder.clone());
+        let folders = self.fresh().filter_map(|item| item.folder.clone());
         let folders: BTreeSet<_> = folders.filter(|name| !self.odd.contains(name)).collect();
         Found {
             from: self.brought.from.into(),
@@ -150,7 +150,7 @@ impl Moving {
         }
         let mut favorites = places.all(Place::Favorites).first().map(|(id, _)| *id);
         live.change(|draft| {
-            for item in self.new() {
+            for item in self.fresh() {
                 let id = draft.add_record(item.kind.stored(), item.bytes.clone())?;
                 let folder = item.folder.as_ref().filter(|_| folders);
                 if let Some(name) = folder.filter(|name| !self.odd.contains(*name)) {
@@ -170,7 +170,7 @@ impl Moving {
                     draft.link(place, id)?;
                 }
             }
-            Ok(self.new().count())
+            Ok(self.fresh().count())
         })
     }
 }
