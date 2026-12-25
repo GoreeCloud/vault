@@ -15,7 +15,7 @@ The owner decided on December 24, 2026 that Vault has four apps. They share code
 | App | For | State |
 | --- | --- | --- |
 | Vault | Everything a person keeps | Previews [for Android](../apps/android/README.md) and [for Linux](../apps/linux/README.md) |
-| Vault Passkey | Quickly saving a passkey, and signing in with one | The app is not started. [The library](PASSKEYS.md) that it needs exists. Its [icon](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault-passkey) is approved, and its screens for Android are drawn. [How it reaches the passkeys](PASSKEY-APP.md) is a proposal |
+| Vault Passkey | Quickly saving a passkey, and signing in with one | The app is not started. [Vault itself](ANDROID-PASSKEYS.md) answers made-up websites meanwhile. Its [icon](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault-passkey) is approved, and its screens for Android are drawn. [How it reaches the passkeys](PASSKEY-APP.md) is a proposal |
 | Vault Auth | One-time codes, protected apart from the passwords that they belong to | Not started. Only the engine for the codes exists |
 | Vault Admin | [Administration](#administration), without seeing a secret | A model with made-up services |
 

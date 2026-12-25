@@ -131,10 +131,29 @@ def check(phone):
         time.sleep(1)
         phone.finger(number)
 
-    def nothing_offered(told):
-        """No list with Vault on it, and the page heard that nothing is there."""
-        assert "refused" in told, told
-        return "NoCredential" in told["refused"] or "NO_CREDENTIAL" in told["refused"] or "NO_CREATE" in told["refused"] or "NoCreate" in told["refused"]
+    def nothing_offered():
+        """Android had nothing to show, and says so to the browser."""
+        told = site.told()
+        return "NO_CREDENTIAL" in told.get("refused", "") or "NO_CREATE_OPTION" in told.get("refused", "")
+
+    def at_vault(title):
+        """Through Android's list to Vault's own sheet, and through the door if it is closed."""
+        android(phone, *GO_ON, "Open GoreeCloud Vault")
+        end = time.time() + 60
+        while not phone.look(title):
+            assert time.time() < end, f"Vault did not open. There is: {phone.said()}"
+            if phone.look("Your vault is locked"):
+                phone.open()
+                time.sleep(3)
+                if not phone.look(title):  # Android's list again, now with names on it
+                    android(phone, *GO_ON)
+            time.sleep(1)
+
+    def save(pressed=True):
+        phone.tap("Save passkey")
+        phone.see("Save the passkey")
+        if pressed:
+            finger()
 
     site = Website(phone)
     for file in (APK, apk("known"), apk("stranger")):
@@ -142,6 +161,7 @@ def check(phone):
     phone.start()
     phone.stop()
     phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt')
+    phone.shell("settings", "put", "global", "device_name", "Made-up%sPhone".replace("%s", "-"))
     phone.start()
     key = phone.paper(PHRASE)
     phone.check(key)
@@ -178,22 +198,156 @@ def check(phone):
     phone.key("KEYCODE_HOME")
     phone.add_finger(1)
 
-    # Signing in with it, with a finger.
+    # Signing in with it, with a finger. A locked vault gives away no name.
+    phone.start()
+    phone.see("Your profile")
+    phone.lock()
+    phone.key("KEYCODE_HOME")
     site.sign_in()
     time.sleep(4)
+    phone.picture("android-locked")
+    words = phone.said()
+    print(words, flush=True)
+    passed("a locked vault gives away no names", "ada" not in words and any("GoreeCloud Vault" in word for word in words))
+    android(phone, "Open GoreeCloud Vault")
+    phone.open()
+    time.sleep(3)
     phone.picture("android-sign-in")
     print(phone.said(), flush=True)
-    android(phone, "Continue", "Sign in", "Open GoreeCloud Vault", "ada")
-    if phone.look("Your vault is locked"):  # it took too long
-        phone.open()
-        android(phone, "Continue", "Sign in", "ada")
-    phone.see("Sign in with a passkey", 60)
+    android(phone, *GO_ON)
+    phone.see("Sign in with a passkey")
     phone.see("Belongs to this phone. Never used")
     phone.picture("sign-in-one")
     phone.tap("Sign in", last=True)
+    finger(2)
+    passed("a finger that Android does not know signs nothing", not [line for line in phone.shell("logcat", "-d", "-v", "raw", "-s", "MadeUp:I").splitlines() if "answer" in line])
     finger()
     done = site.signed()
-    passed("signing in with it", done.user_verified and not done.credential_backed_up)
+    passed("signing in with a finger", done.user_verified and not done.credential_backed_up)
+
+    # A second one, for all devices. This time a real page asks, inside of Android's own browser part.
+    site.register("ada", how="page")
+    at_vault("Save a new passkey")
+    phone.see("Add to id.example.org")
+    phone.see("The one that is there stays as it is")
+    phone.picture("save-add")
+    phone.tap("All my devices")
+    phone.see("It is in your vault and in your backups.")
+    phone.type("Name", "")
+    phone.shell("input", "keyevent", *["KEYCODE_DEL"] * 30)
+    phone.shell("input", "text", "Everywhere")
+    phone.put_keyboard_away()
+    save()
+    second = site.new()
+    passed("a page saves a passkey for all devices", second.credential_device_type == "multi_device")
+    site.sign_in(how="page")
+    at_vault("Sign in with a passkey")
+    phone.see("In your vault. Never used")
+    phone.picture("sign-in-two")
+    phone.tap("Everywhere")
+    phone.tap("Sign in", last=True)
+    finger()
+    passed("and signs in with it", site.signed().credential_id == second.credential_id)
+
+    # Instead of an old one, in dark.
+    phone.start()
+    phone.place("Settings")
+    phone.tap("Appearance")
+    phone.key("KEYCODE_HOME")
+    site.register("ada")
+    at_vault("Save a new passkey")
+    phone.tap("Instead of one of them")
+    phone.tap("Everywhere")
+    phone.picture("save-instead")
+    phone.put_keyboard_away()
+    save(pressed=False)
+    phone.key("KEYCODE_BACK")
+    phone.see("Save a new passkey")
+    phone.tap("Cancel")
+    time.sleep(2)
+    print(phone.said(), flush=True)
+    phone.picture("cancelled")
+    android(phone, *GO_ON)
+    phone.see("Save a new passkey")
+    phone.tap("Instead of one of them")
+    phone.tap("Everywhere")
+    save()
+    third = site.new()
+    passed("cancelling keeps everything as it was, and a new one takes the place of an old one")
+    site.sign_in(only=[second.credential_id])
+    passed("the old one is not offered any more", nothing_offered())
+    site.sign_in(only=[third.credential_id])
+    at_vault("Sign in with a passkey")
+    phone.picture("sign-in-dark")
+    phone.tap("Sign in", last=True)
+    finger()
+    passed("and the new one works", site.signed().credential_id == third.credential_id)
+    site.register("ada", known=[third.credential_id])
+    android(phone, *GO_ON)
+    passed("a website that knows it gets no second one", "INVALID_STATE" in json.dumps(site.told()).upper() or "InvalidState" in json.dumps(site.told()))
+
+    # Another person at the same website.
+    site.register("bob")
+    at_vault("Save a new passkey")
+    phone.see("bob at id.example.org")
+    phone.picture("save-alone")
+    save()
+    site.new()
+    site.sign_in()
+    time.sleep(4)
+    phone.picture("android-two-accounts")
+    print(phone.said(), flush=True)
+    android(phone, "bob")
+    if not phone.look("Sign in with a passkey"):
+        android(phone, *GO_ON)
+    phone.see("bob at id.example.org")
+    phone.tap("Sign in", last=True)
+    finger()
+    site.signed()
+    passed("each account has a line of its own")
+
+    # Those that get nothing.
+    for what, how in [
+        ("an app that is no browser", {"how": "app"}),
+        ("a browser that Vault does not know", {"who": STRANGER}),
+        ("a page with another address", {"page": "https://id.example.org.evil.example"}),
+        ("a page without encryption", {"page": "http://id.example.org"}),
+    ]:
+        site.sign_in(**how)
+        passed(f"{what} is offered nothing", nothing_offered())
+    for what, how in [("an app that is no browser", {"how": "app"}), ("a browser that Vault does not know", {"who": STRANGER})]:
+        site.register("eve", **how)
+        passed(f"{what} cannot save anything", nothing_offered())
+    with tempfile.TemporaryDirectory() as folder:
+        keys, copy = pathlib.Path(folder, "keys"), pathlib.Path(folder, "copy.apk")
+        make = ["keytool", "-genkeypair", "-keystore", keys, "-storepass", "made-up", "-alias", "a", "-keyalg", "RSA", "-dname", "CN=made up"]
+        subprocess.run(make, check=True, capture_output=True)
+        sign = [next(SDK.glob("build-tools/36*/apksigner")), "sign", "--ks", keys, "--ks-pass", "pass:made-up", "--out", copy, apk("known")]
+        subprocess.run(sign, check=True, capture_output=True)
+        phone.adb("uninstall", KNOWN)
+        phone.adb("install", str(copy))
+    site.sign_in()
+    passed("a browser with the right name and a wrong certificate is offered nothing", nothing_offered())
+    phone.adb("uninstall", KNOWN)
+    phone.adb("install", str(apk("known")))
+
+    # In Vault itself, and removing one with its key.
+    phone.start()
+    if phone.look("Your vault is locked"):
+        phone.open()
+    phone.logins()
+    phone.picture("logins")
+    phone.see("2 passkeys")
+    phone.tap("id.example.org")
+    phone.see("Passkeys (2)")
+    phone.picture("login")
+    phone.tap("Everywhere")
+    phone.tap("Remove")
+    phone.see("Remove the passkey Everywhere from the website first.")
+    phone.tap("Remove")
+    phone.see("Passkeys (2)")
+    lines = phone.shell("logcat", "-d", "-b", "crash")
+    passed("nothing crashed", APP not in lines)
 
 
 if __name__ == "__main__":

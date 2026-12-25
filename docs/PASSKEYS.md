@@ -6,7 +6,7 @@
 | Last edited | 2026-12-25T08:14:19-06:00 |
 | External edition | Not assigned |
 
-A passkey signs a person in without a password. The website keeps a public key, and Vault keeps the private one and signs with it. This is what a passkey holds in Vault, how Vault makes one, and what it answers a website. The code is in [`core/passkeys`](../core/passkeys/src/lib.rs). No app uses it yet. Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.
+A passkey signs a person in without a password. The website keeps a public key, and Vault keeps the private one and signs with it. This is what a passkey holds in Vault, how Vault makes one, and what it answers a website. The code is in [`core/passkeys`](../core/passkeys/src/lib.rs). [The preview for Android](ANDROID-PASSKEYS.md) uses it, for made-up websites only. Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.
 
 An account can have [any number of passkeys](MANY-PASSKEYS.md). [How Vault Passkey reaches them](PASSKEY-APP.md) is described apart from this. This library does not know which page is open and does not ask anybody. Whoever calls it makes sure of both first.
 
@@ -39,9 +39,9 @@ Example, for the address `a.example` and the account `ada`, with a private key t
 ## Making one
 
 1. Vault reads what the website asks, in the JSON form that [WebAuthn](https://www.w3.org/TR/webauthn-3/) defines. It has at most 256 KiB.
-2. The page may name its own address or one above it: `login.example.org` may ask for `example.org`. Anything else is refused.
+2. The page has to be encrypted. It may name its own address or one above it: `login.example.org` may ask for `example.org`. Anything else is refused.
 3. The website has to accept ES256. Nearly all do.
-4. If the website lists a passkey that works on this device already, Vault makes no second one.
+4. If the website lists a passkey that works on this device already, Vault makes no second one. One that was put aside does not count.
 5. Vault makes a new private key and a new number from the random numbers of the system. Whoever calls this stores the passkey before the website gets the answer.
 
 A name from a website is only shown. Characters that nobody can see are left out, and a name that is too long is cut.
@@ -52,7 +52,7 @@ A website that lists nothing gets a second passkey for the same account. WebAuth
 
 A device can keep a private key in a protected place that signs and never gives the key away, such as the key storage of a phone or the TPM of a computer. The library then gets only the public half and asks the device to sign. It checks each signature before the website sees it.
 
-Such a passkey has no bytes in this format, because there is no key to store. [Its card](MANY-PASSKEYS.md#what-a-card-holds) holds the rest. No device is connected yet: the tests play one.
+Such a passkey has no bytes in this format, because there is no key to store. [Its card](MANY-PASSKEYS.md#what-a-card-holds) holds the rest. [An Android phone](ANDROID-PASSKEYS.md#where-the-keys-are) can be that device. Before a website hears of a new key, that key has to sign something, so that nobody relies on one that does not work.
 
 ## Signing in
 
@@ -76,7 +76,7 @@ If there is no answer, the website gets one of the names of errors that WebAuthn
 - Only ES256. No extension of WebAuthn except the one that tells the website that the passkey is stored.
 - Apps that are no browser are not covered.
 - Moving passkeys to and from other products is not solved.
-- No browser and no real website has seen an answer of this library yet.
+- No real browser and no real website has seen an answer of this library yet.
 
 ## Libraries
 

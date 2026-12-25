@@ -6,7 +6,7 @@
 | Last edited | 2026-12-24T13:53:00-06:00 |
 | External edition | Not assigned |
 
-Status: December 24, 2026, a proposal. Nothing of it is built. The owner asked for "various autofill options for Android, ios, browser extension, and more". What can be filled in is in [kinds of items](ITEM-KINDS.md).
+Status: December 24, 2026, a proposal. Only [passkeys on Android](ANDROID-PASSKEYS.md) are built, for made-up websites. The owner asked for "various autofill options for Android, ios, browser extension, and more". What can be filled in is in [kinds of items](ITEM-KINDS.md).
 
 ## Rules for every system
 

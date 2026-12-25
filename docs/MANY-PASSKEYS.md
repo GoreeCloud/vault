@@ -8,7 +8,7 @@
 
 A login in Vault is an account. It can have a password, codes, notes and any number of passkeys. Some websites, such as GoreeCloud Identity, want a passkey of its own for each device. All of them belong into one login. This page says how that is stored and what Vault does with it. The code is in [`core/records`](../core/records/src/passkeys.rs) and [`apps/shared`](../apps/shared/src/vault/passkeys.rs).
 
-Status: December 25, 2026. The rules are built and tested with made-up data, and [the preview for Android](../apps/android/README.md) shows them as the owner approved it. No app makes or uses a real passkey yet.
+Status: December 25, 2026. The rules are built and tested with made-up data, and [the preview for Android](../apps/android/README.md) shows them as the owner approved it. A made-up website can [save a passkey there and sign in with it](ANDROID-PASSKEYS.md). No app makes or uses a real passkey yet.
 
 ## Card and key
 
@@ -19,7 +19,7 @@ Every passkey is a thing of its own, with its own key, name, dates and end. Vaul
 
 | Kind | Where the key is | What Vault can do |
 | --- | --- | --- |
-| In the vault | [A chamber of its own](PASSKEY-APP.md) for passkeys, on all devices and in backups | Sign on every device |
+| In the vault | An item of the kind "passkey", on no list, on all devices and in backups. [A chamber of its own](PASSKEY-APP.md) is planned | Sign on every device |
 | On one device | The protected place of that device. Nobody can read or copy it, not even Vault | Sign on that device only. All other devices show the card |
 | In a security key | In the key that a person plugs in | Nothing. The card says that it exists |
 
@@ -84,8 +84,7 @@ Vault notices logins with the same website and user name. It changes nothing by 
 
 ## Not solved yet
 
-- **Two of the screens.** Saving a new passkey and signing in are drawn and approved. A website opens them, so they come with the connection to Android.
-- **The keys.** The passkey chamber, the protected place of a phone and the TPM of a computer are not connected. [The library](PASSKEYS.md) can already sign with a key that it never sees.
-- **Moving in.** Exports of Bitwarden contain passkeys. Vault still names them and leaves them out, because their keys need the passkey chamber first. There is a standard for moving passkeys between products, and Vault should learn it.
+- **The keys.** The passkey chamber and the TPM of a computer are not connected. The protected place of a phone [is](ANDROID-PASSKEYS.md).
+- **Moving in.** Exports of Bitwarden contain passkeys. Vault still names them and leaves them out, because saving them has not been built. There is a standard for moving passkeys between products, and Vault should learn it.
 - **Browser extension, Linux and iPhone.** They use the same rules once they exist.
 - **What a website demands of the device,** such as only certain makers, is refused by the website itself, not predicted by Vault.
