@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-24T19:12:00-06:00 |
 | External edition | Not assigned |
 
-Status: making passwords is part of Vault in [`core/passwords`](PASSWORD-ENTRY.md#making-a-password), for made-up data. [The command line](../apps/cli/README.md) also makes tokens and Ed25519 SSH keys. Four families are implemented in a standalone synthetic qualification component; production runtime, native integration, key provisioning and secret storage remain unimplemented.
+Status: making passwords is part of Vault in [`core/passwords`](PASSWORD-ENTRY.md#making-a-password), for made-up data. It also makes passphrases, PINs, user names and Wi-Fi passwords from [a list of 2,048 words](../licenses/words/README.md), and the preview for Android has a page for all of them. The command line and Android also make tokens and Ed25519 SSH keys. Four families are implemented in a standalone synthetic qualification component; production runtime, native integration, key provisioning and secret storage remain unimplemented.
 
 ## Generator families
 
