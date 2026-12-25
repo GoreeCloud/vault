@@ -462,8 +462,6 @@ fn a_file_is_loaded_whole_or_not_at_all() {
         let file: Vec<u8> = (0..length).map(|n: usize| (n % 251) as u8).collect();
         assert_eq!(*load(Slowly(&file)).unwrap(), file);
     }
-    let endless = std::io::repeat(b'x');
-    assert_eq!(load(endless).unwrap_err(), Problem::TooBig);
     // A folder opens like a file, and then cannot be read.
     let folder = std::fs::File::open(".").unwrap();
     assert_eq!(load(folder).unwrap_err(), Problem::Unread);

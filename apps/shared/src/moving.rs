@@ -73,9 +73,9 @@ impl Moving {
             let Some(bytes) = without_date(kind.stored(), bytes) else {
                 return false;
             };
-            let first = all.partition_point(|(_, other)| *other < bytes);
-            let same = all[first..].iter().take_while(|(_, other)| *other == bytes);
-            same.into_iter().any(|(other, _)| *other == kind.stored())
+            let first = all.partition_point(|(_, other)| **other < *bytes);
+            let mut same = all[first..].iter().take_while(|(_, other)| *other == bytes);
+            same.any(|(other, _)| *other == kind.stored())
         };
         let items = brought.items.iter();
         let here = items.map(|item| is_here(item.kind, &item.bytes)).collect();

@@ -17,7 +17,7 @@ mod table;
 mod zip;
 
 use goreecloud_vault_records::kinds::Kind;
-pub use notes::Note;
+pub use notes::{Note, listed};
 use serde_json::Value;
 use std::io::Read;
 use zeroize::Zeroizing;
@@ -168,11 +168,15 @@ fn from_archive(file: &[u8], now: u64) -> Result<Brought, Problem> {
 }
 
 /// The whole file, with nothing of it left in memory that was given back.
-pub fn load(mut from: impl Read) -> Result<Zeroizing<Vec<u8>>, Problem> {
+pub fn load(from: impl Read) -> Result<Zeroizing<Vec<u8>>, Problem> {
+    load_up_to(from, MAX_FILE)
+}
+
+fn load_up_to(mut from: impl Read, most: usize) -> Result<Zeroizing<Vec<u8>>, Problem> {
     let mut file = Zeroizing::new(vec![0; 64 * 1024]);
     let mut length = 0;
     loop {
-        if length > MAX_FILE {
+        if length > most {
             return Err(Problem::TooBig);
         }
         if length == file.len() {
@@ -217,5 +221,20 @@ pub fn read(file: &[u8], now: u64) -> Result<Brought, Problem> {
         Some('<') if text.contains("<KeePassFile>") => Err(Problem::KeePass),
         Some('<' | '[') | None => Err(Problem::Unknown),
         Some(_) => table::read(text, now),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_without_an_end_is_given_up() {
+        let endless = || std::io::repeat(b'x');
+        for most in [0, 1, 100_000] {
+            assert_eq!(load_up_to(endless(), most), Err(Problem::TooBig));
+        }
+        let whole = load_up_to(endless().take(100_000), 100_000);
+        assert_eq!(whole.map(|file| file.len()), Ok(100_000));
     }
 }
