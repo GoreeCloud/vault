@@ -4,7 +4,40 @@ package com.goreecloud.vault
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class Row(val id: Int, val name: String, val user: String)
+/** Something on a list. `user` is the user name, or what else tells it from others. */
+internal data class Row(
+    val id: Int,
+    val name: String,
+    val user: String,
+    val changedAt: Long,
+    val kind: String,
+    val favorite: Boolean,
+    val folders: List<Int>,
+    val weak: Boolean,
+    val twice: Boolean,
+    val soon: Boolean,
+)
+
+internal data class Folder(val id: Int, val name: String)
+
+/** Something that a person should look at. */
+internal data class Look(val what: String, val title: String, val text: String)
+
+/** A field of an item that is no password. Without a text it is a secret. */
+internal data class Part(val label: String, val name: String, val text: String?, val ending: String?)
+
+/** A field of a form. */
+internal data class Blank(
+    val label: String,
+    val name: String,
+    val text: String,
+    val form: String,
+    val choices: List<String>,
+    val secret: Boolean,
+)
+
+/** What the generator made. */
+internal data class Made(val text: String, val tone: String, val note: String)
 
 internal data class Entry(
     val id: Int,
@@ -14,6 +47,10 @@ internal data class Entry(
     val note: String,
     val changed: String,
     val readable: Boolean,
+    val kind: String,
+    val kindName: String,
+    val parts: List<Part>,
+    val hidden: Boolean,
 )
 
 internal data class Line(val title: String, val text: String)
@@ -52,6 +89,13 @@ internal data class Shown(
     val finger: String,
     val sealed: ByteArray?,
     val seal: ByteArray?,
+    val folders: List<Folder>,
+    val looks: List<Look>,
+    val hidden: List<Row>?,
+    val part: Line?,
+    val made: Made?,
+    val formName: String?,
+    val blanks: List<Blank>,
 ) {
     val open get() = place == "open"
 
@@ -67,6 +111,16 @@ internal data class Shown(
             getJSONObject(it).run { Line(getString("title"), getString("text")) }
         }
 
+        private fun JSONObject.rows(name: String) = getJSONArray(name).each {
+            getJSONObject(it).run {
+                Row(
+                    getInt("id"), getString("name"), getString("user"), getLong("changedAt"), getString("kind"),
+                    getBoolean("favorite"), getJSONArray("folders").each { at -> getInt(at) },
+                    getBoolean("weak"), getBoolean("twice"), getBoolean("soon"),
+                )
+            }
+        }
+
         fun from(answer: ByteArray) = JSONObject(String(answer)).run {
             Shown(
                 place = getString("place"),
@@ -77,14 +131,17 @@ internal data class Shown(
                 replacing = getBoolean("replacing"),
                 brought = getBoolean("brought"),
                 groups = getJSONArray("groups").each { getString(it) },
-                rows = getJSONArray("rows").each {
-                    getJSONObject(it).run { Row(getInt("id"), getString("name"), getString("user")) }
-                },
+                rows = rows("rows"),
                 total = getInt("total"),
                 picked = optJSONObject("picked")?.run {
                     Entry(
                         getInt("id"), getString("name"), getString("user"), getString("site"),
                         getString("note"), getString("changed"), getBoolean("readable"),
+                        getString("kind"), getString("kindName"),
+                        getJSONArray("parts").each {
+                            getJSONObject(it).run { Part(getString("label"), getString("name"), text("text"), text("ending")) }
+                        },
+                        getBoolean("hidden"),
                     )
                 },
                 password = text("password"),
@@ -105,6 +162,22 @@ internal data class Shown(
                 finger = getString("finger"),
                 sealed = bytes("sealed"),
                 seal = bytes("seal"),
+                folders = getJSONArray("folders").each { getJSONObject(it).run { Folder(getInt("id"), getString("name")) } },
+                looks = getJSONArray("looks").each {
+                    getJSONObject(it).run { Look(getString("what"), getString("title"), getString("text")) }
+                },
+                hidden = if (isNull("hidden")) null else rows("hidden"),
+                part = optJSONObject("part")?.run { Line(getString("title"), getString("text")) },
+                made = optJSONObject("made")?.run { Made(getString("text"), getString("tone"), getString("note")) },
+                formName = text("formName"),
+                blanks = getJSONArray("blanks").each {
+                    getJSONObject(it).run {
+                        Blank(
+                            getString("label"), getString("name"), getString("text"), getString("form"),
+                            getJSONArray("choices").each { at -> getString(at) }, getBoolean("secret"),
+                        )
+                    }
+                },
             )
         }
     }

@@ -2,10 +2,13 @@
 //! The messages, and the answer to each of them.
 
 use goreecloud_vault_app::vault::{
-    Ask, Capture, Effect, Finger, Line, Page, Place, Secret, Setting, Tone, Vault, View,
+    Ask, Blank, Capture, Effect, Finger, Line, LookAt, Page, Place, Recipe, Row, Secret, Setting,
+    Tone, Vault, View,
 };
 use goreecloud_vault_passwords::Kinds;
-use serde::{Deserialize, Serialize};
+use goreecloud_vault_records::kinds::{Form, Kind};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::io::{self, Write};
 use std::path::PathBuf;
 use zeroize::Zeroizing;
@@ -66,6 +69,52 @@ enum Message {
         note: String,
     },
     Remove {},
+    Favorite {
+        on: bool,
+    },
+    Hide {
+        on: bool,
+    },
+    PutInto {
+        folder: u32,
+        on: bool,
+    },
+    NewFolder {
+        name: String,
+    },
+    RenameFolder {
+        folder: u32,
+        name: String,
+    },
+    RemoveFolder {
+        folder: u32,
+    },
+    Reveal {
+        secret: Secret,
+    },
+    RevealWithFinger {
+        secret: Zeroizing<Vec<u8>>,
+    },
+    ShowPart {
+        label: String,
+    },
+    HidePart {},
+    CopyPart {
+        label: String,
+    },
+    New {
+        #[serde(deserialize_with = "kind")]
+        kind: Kind,
+    },
+    SaveItem {
+        name: String,
+        parts: Vec<(String, Secret)>,
+    },
+    Generate {
+        what: What,
+    },
+    CopyMade {},
+    KeepMade {},
     BackUp {},
     PickCopy {
         index: usize,
@@ -96,6 +145,69 @@ enum Message {
     },
     Touch {},
     Tick {},
+}
+
+fn kind<'a, D: Deserializer<'a>>(from: D) -> Result<Kind, D::Error> {
+    let word = String::deserialize(from)?;
+    Kind::of_word(&word).ok_or_else(|| D::Error::custom("no such kind"))
+}
+
+/// What the generator makes.
+#[derive(Deserialize)]
+#[serde(tag = "make", rename_all = "kebab-case", deny_unknown_fields)]
+enum What {
+    Password {
+        length: usize,
+        letters: bool,
+        digits: bool,
+        symbols: bool,
+    },
+    Phrase {
+        words: usize,
+        capitals: bool,
+        number: bool,
+    },
+    Pin {
+        length: usize,
+    },
+    UserName {},
+    Network {},
+    SshKey {},
+    Token {},
+}
+
+impl From<What> for Recipe {
+    fn from(what: What) -> Self {
+        match what {
+            What::Password {
+                length,
+                letters,
+                digits,
+                symbols,
+            } => Self::Password(
+                length,
+                Kinds {
+                    letters,
+                    digits,
+                    symbols,
+                },
+            ),
+            What::Phrase {
+                words,
+                capitals,
+                number,
+            } => Self::Phrase {
+                words,
+                capitals,
+                number,
+            },
+            What::Pin { length } => Self::Pin(length),
+            What::UserName {} => Self::UserName,
+            What::Network {} => Self::Network,
+            What::SshKey {} => Self::SshKey,
+            What::Token {} => Self::Token,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -180,6 +292,22 @@ impl From<Message> for Ask {
                 note,
             } => Self::Save([name, user, site, note]),
             Message::Remove {} => Self::Remove,
+            Message::Favorite { on } => Self::Favorite(on),
+            Message::Hide { on } => Self::Hide(on),
+            Message::PutInto { folder, on } => Self::PutInto(folder, on),
+            Message::NewFolder { name } => Self::NewFolder(name),
+            Message::RenameFolder { folder, name } => Self::RenameFolder(folder, name),
+            Message::RemoveFolder { folder } => Self::RemoveFolder(folder),
+            Message::Reveal { secret } => Self::Reveal(secret),
+            Message::RevealWithFinger { secret } => Self::RevealWithFinger(secret),
+            Message::ShowPart { label } => Self::ShowPart(Some(label)),
+            Message::HidePart {} => Self::ShowPart(None),
+            Message::CopyPart { label } => Self::CopyPart(label),
+            Message::New { kind } => Self::New(kind),
+            Message::SaveItem { name, parts } => Self::SaveItem(name, parts),
+            Message::Generate { what } => Self::Generate(what.into()),
+            Message::CopyMade {} => Self::CopyMade,
+            Message::KeepMade {} => Self::KeepMade,
             Message::BackUp {} => Self::BackUp,
             Message::PickCopy { index } => Self::PickCopy(index),
             Message::Restore {} => Self::Restore,
@@ -209,14 +337,114 @@ struct Words<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Entry<'a> {
     id: u32,
     name: &'a str,
     user: &'a str,
     changed: &'a str,
+    changed_at: u64,
+    /// The word of its kind. Nothing for one that cannot be read.
+    kind: &'a str,
+    favorite: bool,
+    folders: &'a [u32],
+    weak: bool,
+    twice: bool,
+    soon: bool,
+}
+
+impl<'a> Entry<'a> {
+    fn new(row: &'a Row) -> Self {
+        Self {
+            id: row.id,
+            name: &row.name,
+            user: &row.user,
+            changed: &row.changed,
+            changed_at: row.changed_at,
+            kind: row.kind.map_or("", |kind| kind.facts().word),
+            favorite: row.favorite,
+            folders: &row.folders,
+            weak: row.weak,
+            twice: row.twice,
+            soon: row.soon,
+        }
+    }
 }
 
 #[derive(Serialize)]
+struct Folder<'a> {
+    id: u32,
+    name: &'a str,
+}
+
+#[derive(Serialize)]
+struct Look<'a> {
+    what: &'static str,
+    title: &'a str,
+    text: &'a str,
+}
+
+/// A field of an item that is no password. Without a text it is a secret.
+#[derive(Serialize)]
+struct Part<'a> {
+    label: &'a str,
+    name: &'a str,
+    text: Option<&'a str>,
+    ending: Option<&'a str>,
+}
+
+/// A field of a form.
+#[derive(Serialize)]
+struct Empty<'a> {
+    label: &'a str,
+    name: &'a str,
+    text: &'a str,
+    form: &'static str,
+    choices: &'static [&'static str],
+    secret: bool,
+}
+
+impl<'a> Empty<'a> {
+    fn new(blank: &'a Blank) -> Self {
+        let (form, choices): (_, &[&str]) = match blank.form {
+            Form::Line => ("line", &[]),
+            Form::Lines => ("lines", &[]),
+            Form::Digits => ("digits", &[]),
+            Form::Date => ("date", &[]),
+            Form::Month => ("month", &[]),
+            Form::Phone => ("phone", &[]),
+            Form::Email => ("email", &[]),
+            Form::Web => ("web", &[]),
+            Form::Choice(choices) => ("choice", choices),
+        };
+        Self {
+            label: &blank.label,
+            name: &blank.name,
+            text: &blank.text,
+            form,
+            choices,
+            secret: blank.secret,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct New<'a> {
+    text: &'a str,
+    tone: &'static str,
+    note: &'a str,
+}
+
+fn tone(tone: Tone) -> &'static str {
+    match tone {
+        Tone::Plain => "plain",
+        Tone::Good => "good",
+        Tone::Bad => "bad",
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Whole<'a> {
     id: u32,
     name: &'a str,
@@ -225,6 +453,10 @@ struct Whole<'a> {
     note: &'a str,
     changed: &'a str,
     readable: bool,
+    kind: &'a str,
+    kind_name: &'a str,
+    parts: Vec<Part<'a>>,
+    hidden: bool,
 }
 
 #[derive(Serialize)]
@@ -269,6 +501,16 @@ struct Answer<'a> {
     sealed: Option<&'a [u8]>,
     /// Seal this so that only a finger gets it back.
     seal: Option<&'a [u8]>,
+    folders: Vec<Folder<'a>>,
+    looks: Vec<Look<'a>>,
+    /// Nothing until somebody proved again who is there.
+    hidden: Option<Vec<Entry<'a>>>,
+    /// The secret field of the picked item that is shown.
+    part: Option<Words<'a>>,
+    made: Option<New<'a>>,
+    /// The kind that the form is for, unless it is a password.
+    form_name: Option<&'a str>,
+    blanks: Vec<Empty<'a>>,
 }
 
 impl<'a> Answer<'a> {
@@ -280,12 +522,7 @@ impl<'a> Answer<'a> {
             });
             words.collect()
         };
-        let rows = view.rows.iter().map(|row| Entry {
-            id: row.id,
-            name: &row.name,
-            user: &row.user,
-            changed: &row.changed,
-        });
+        let rows = view.rows.iter().map(Entry::new);
         let picked = view.picked.as_ref().map(|(id, picked)| Whole {
             id: *id,
             name: &picked.name,
@@ -294,6 +531,19 @@ impl<'a> Answer<'a> {
             note: &picked.note,
             changed: &picked.changed,
             readable: picked.readable,
+            kind: picked.kind.map_or("", |kind| kind.facts().word),
+            kind_name: picked.kind.map_or("", |kind| kind.facts().name),
+            parts: picked
+                .parts
+                .iter()
+                .map(|part| Part {
+                    label: &part.label,
+                    name: &part.name,
+                    text: part.text.as_deref(),
+                    ending: part.ending.as_deref(),
+                })
+                .collect(),
+            hidden: picked.hidden,
         });
         Self {
             place: match view.place {
@@ -309,11 +559,7 @@ impl<'a> Answer<'a> {
                 Page::Settings => "settings",
                 Page::Screenshots => "screenshots",
             },
-            tone: match view.note.tone {
-                Tone::Plain => "plain",
-                Tone::Good => "good",
-                Tone::Bad => "bad",
-            },
+            tone: tone(view.note.tone),
             note: &view.note.text,
             step: view.step,
             replacing: view.replacing,
@@ -356,6 +602,40 @@ impl<'a> Answer<'a> {
                 Effect::Seal(secret) => Some(secret.as_bytes()),
                 Effect::None | Effect::Copy(..) => None,
             },
+            folders: view
+                .folders
+                .iter()
+                .map(|(id, name)| Folder { id: *id, name })
+                .collect(),
+            looks: view
+                .looks
+                .iter()
+                .map(|look| Look {
+                    what: match look.what {
+                        LookAt::Twice => "twice",
+                        LookAt::Weak => "weak",
+                        LookAt::Soon => "soon",
+                        LookAt::Backup => "backup",
+                    },
+                    title: &look.title,
+                    text: &look.text,
+                })
+                .collect(),
+            hidden: view
+                .hidden
+                .as_ref()
+                .map(|rows| rows.iter().map(Entry::new).collect()),
+            part: view
+                .part
+                .as_ref()
+                .map(|(title, text)| Words { title, text }),
+            made: view.made.as_ref().map(|made| New {
+                text: &made.text,
+                tone: tone(made.note.tone),
+                note: &made.note.text,
+            }),
+            form_name: view.form_kind.map(|kind| kind.facts().name),
+            blanks: view.blanks.iter().map(Empty::new).collect(),
         }
     }
 }

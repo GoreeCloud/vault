@@ -2,13 +2,13 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-24T13:40:00-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-24T19:12:00-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
 
-- It makes every password itself. There is no field for one that you really use.
+- It makes every password of a login itself. Other kinds, such as cards, have fields to type in. Use made-up data there too.
 - Its counter is an ordinary file in the app's own folder. Android keeps other apps away from it, but whoever controls the phone can put back all of it without being noticed.
 - Use a made-up passphrase that you use nowhere else.
 
@@ -20,8 +20,13 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | --- | --- |
 | Setting up | A passphrase, a recovery key to write down, and a check that it was written down correctly. Or bringing back a backup |
 | Locked | Opening with a fingerprint if that is turned on, with the passphrase, or with the recovery key and then a new passphrase |
-| Passwords | Search, add, change, remove, show with numbered characters, copy. Holding one copies its password without opening it |
-| New password | 12 to 40 characters from letters, digits and symbols |
+| Dashboard | Search, the profile, what needs a look, what was changed lately, and favorites. Vault notices passwords that are used twice or easy to guess, things that run out within four months, and changes that no backup has |
+| Search | By name, user name and website, and narrowed down by kind, folder, what is wrong and when it was changed. `kind:card`, `folder:home`, `is:weak` and `is:favorite` can be typed too. Never in secrets |
+| Logins, Types, Folders, Favorites | Lists. The button at the end of a line copies without opening it |
+| One item | Add, change, remove, show and copy, for [every kind](../../docs/ITEM-KINDS.md). Only the command line adds records with fields of your own. Secret fields are covered until you tap Show |
+| Hidden Items | On no list and in no search. Vault shows them after the passphrase or a finger, and covers them again when you go somewhere else |
+| Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
+| TOTP, Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | An old file | Noticed when an old vault file was put back. The copies are compared, and a person picks one |
 | Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
@@ -85,6 +90,8 @@ The first uses a vault without any window, and the second with the messages that
 ## Limits
 
 - **Passwords stay in memory.** Vault's own parts clear what they no longer need, but Android, the screen and the keyboard keep copies that nobody can clear.
+- Hidden items are not encrypted apart from the others. Vault keeps them off the screen, no more.
+- Cards and documents do not ask again who is there before a secret is shown. That is planned.
 - [Opening with a fingerprint](../../docs/FINGERPRINT.md) was tried only on phones that do not exist. The page that asks for the passphrase before turning it on is not on the approved screens yet.
 - No person has used it on a real phone yet, or with a real screen reader.
 - On Android 11, choosing files outside of Vault is not part of the test.

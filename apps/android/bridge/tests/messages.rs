@@ -234,3 +234,79 @@ fn a_finger_is_turned_on_and_opens_it() {
     let shown = phone.ask(json!({"ask": "finger-off", "changed": true}));
     assert_eq!(shown["finger"], "off");
 }
+
+#[test]
+fn items_of_other_kinds_and_places() {
+    let mut phone = Phone::ready("items");
+    let form = phone.ask(json!({"ask": "new", "kind": "card"}));
+    assert_eq!(
+        (&form["page"], &form["formName"]),
+        (&json!("edit"), &json!("Card"))
+    );
+    assert_eq!(form["private"], true);
+    let number = &form["blanks"][1];
+    assert_eq!(
+        number,
+        &json!({"label": "number", "name": "Card number", "text": "", "form": "digits", "choices": [], "secret": true})
+    );
+    let saved = phone.ask(json!({
+        "ask": "save-item", "name": "Family card",
+        "parts": [["number", "4111111111111111"], ["expires", "2028-01"]],
+    }));
+    assert_eq!(
+        (&saved["note"], &saved["formName"]),
+        (&json!("Saved."), &Value::Null)
+    );
+    let picked = &saved["picked"];
+    assert_eq!(
+        (&picked["kind"], &picked["kindName"]),
+        (&json!("card"), &json!("Card"))
+    );
+    assert_eq!(
+        picked["parts"][0],
+        json!({"label": "number", "name": "Card number", "text": null, "ending": "1111"})
+    );
+    let part = phone.ask(json!({"ask": "show-part", "label": "number"}))["part"].clone();
+    assert_eq!(part, json!({"title": "number", "text": "4111111111111111"}));
+    assert_eq!(phone.ask(json!({"ask": "hide-part"}))["part"], Value::Null);
+
+    let folder = phone.ask(json!({"ask": "new-folder", "name": "Money"}))["folders"][0].clone();
+    assert_eq!(folder["name"], "Money");
+    phone.ask(json!({"ask": "put-into", "folder": folder["id"], "on": true}));
+    let shown = phone.ask(json!({"ask": "favorite", "on": true}));
+    let row = &shown["rows"][0];
+    assert_eq!(
+        (&row["favorite"], &row["folders"]),
+        (&json!(true), &json!([folder["id"]]))
+    );
+    assert_eq!(
+        (&row["kind"], &row["changedAt"]),
+        (&json!("card"), &json!(1_798_027_200))
+    );
+    assert_eq!(shown["looks"][0]["what"], "backup");
+
+    let shown = phone.ask(json!({"ask": "hide", "on": true}));
+    assert_eq!(
+        (&shown["rows"], &shown["hidden"]),
+        (&json!([]), &Value::Null)
+    );
+    let shown = phone.ask(json!({"ask": "reveal", "secret": PHRASE}));
+    assert_eq!(shown["hidden"][0]["name"], "Family card");
+
+    let what = json!({"make": "phrase", "words": 6, "capitals": false, "number": true});
+    let made = phone.ask(json!({"ask": "generate", "what": what}));
+    assert_eq!(
+        (&made["made"]["tone"], &made["private"]),
+        (&json!("good"), &json!(true))
+    );
+    for make in ["user-name", "network", "ssh-key", "token"] {
+        phone.ask(json!({"ask": "generate", "what": {"make": make}}));
+    }
+    let made = phone.ask(json!({"ask": "generate", "what": {"make": "pin", "length": 6}}));
+    let text = &made["made"]["text"];
+    assert_eq!(
+        phone.ask(json!({"ask": "copy-made"}))["copy"]["text"],
+        *text
+    );
+    assert_eq!(phone.ask(json!({"ask": "keep-made"}))["fresh"], *text);
+}

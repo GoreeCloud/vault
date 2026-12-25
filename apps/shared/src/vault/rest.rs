@@ -3,7 +3,9 @@
 
 use super::words::{bad, count, explain, good};
 use super::{Capture, Line, Setting, Vault, View, chamber};
+use crate::places::Places;
 use crate::when;
+use goreecloud_vault_chamber::review::Reviewed;
 use goreecloud_vault_chamber::store::review_backup;
 use goreecloud_vault_chamber::unlock::Unlock;
 use std::path::PathBuf;
@@ -50,8 +52,8 @@ impl Vault {
                 Some(save) => {
                     let when = save.last_saved().map(|seen| when::minute(seen.at, now));
                     let when = when.unwrap_or_else(|| "at a time that it does not say".into());
-                    let passwords = count(save.contents().items().len());
-                    format!("Last change {when}. {passwords}.")
+                    let items = count(Places::read(save.contents()).seen(save.contents()));
+                    format!("Last change {when}. {items}.")
                 }
                 None => "Opens only with an earlier passphrase, or it is damaged.".into(),
             };
@@ -60,7 +62,14 @@ impl Vault {
                 text,
             }
         };
-        self.view.backups = self.folder.backups().into_iter().map(line).collect();
+        let backups = self.folder.backups();
+        let latest = backups.first().and_then(|(_, path)| {
+            let saves = review_backup(path, &Unlock::Key(live.key()), chamber());
+            saves.ok()?.into_iter().next()
+        });
+        let all = |save: Reviewed| save.contents().includes(live.contents());
+        self.backed_up = latest.is_some_and(all);
+        self.view.backups = backups.into_iter().map(line).collect();
     }
 
     pub(super) fn set(&mut self, setting: Setting) {

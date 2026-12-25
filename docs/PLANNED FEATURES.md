@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2026-12-24T18:41:00-06:00 |
+| Internal revision | rev.11 |
+| Last edited | 2026-12-24T19:12:00-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
@@ -37,9 +37,9 @@ Vault Passkey is accepted when all of this is tested, on Android and on Linux:
 | [Filling in](AUTOFILL.md) passwords, codes, cards and personal details, on Android, in browsers and on the iPhone | The apps. For the iPhone also a decision about Apple | A wrong or look-alike address is refused, and nothing is filled in or saved without consent |
 | Passkeys through the system's own interfaces | [The passkey library](PASSKEYS.md), protected keys | The site's address is checked, a person approves each use, and it works with other products |
 | One-time codes: TOTP, then HOTP | Password records | Known examples match, codes work offline, and a code is protected apart from the password it belongs to |
-| The new layout: a sidebar with TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings, four buttons for Dashboard, Logins, Send and Generator, and search at the top of the dashboard. The owner approved the drawings | More kinds of items. Favorites, folders, collections and hidden items need a place in the vault, and Send needs a design of its own | Every place can be reached by keyboard and with a screen reader, and hidden items appear in no list and no search |
+| The new layout: a sidebar with TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings, four buttons for Dashboard, Logins, Send and Generator, and search at the top of the dashboard. The preview for Android has it, without codes, Send and Collections | Linux. One-time codes. Send and Collections need a design of their own | Every place can be reached by keyboard and with a screen reader, and hidden items appear in no list and no search |
 | [Icons of websites](WEBSITE-ICONS.md) for logins, off until somebody turns them on | The internet permission on Android, together with use on several devices or Send | No service in between learns the websites, nothing is asked for hidden items or with the icons turned off, and a broken picture harms nothing |
-| [More kinds of items](ITEM-KINDS.md): cards, bank accounts, personal details, Wi-Fi, documents, SSH keys made in the app, and more. The command line has them | The screens in the apps | Each kind has its own rules and tests |
+| [More kinds of items](ITEM-KINDS.md): cards, bank accounts, personal details, Wi-Fi, documents, SSH keys made in the app, and more. The command line and the preview for Android have them | The screens for Linux, codes for Wi-Fi, and asking again before a card is shown | Each kind has its own rules and tests |
 | Moving in from and out to other products | Password records | Nothing is lost silently: fields that do not fit are listed |
 | Use on several devices | [Sharing a chamber](SHARED-CHAMBERS.md), [adding a device](ADDING-DEVICES.md), [Open Sync](OPEN-SYNC-EXCHANGE.md) over a network | Two real devices exchange copies, a third is added, and a lost one is shut out |
 | A family that shares some records | Use on several devices, Identity | Nobody sees more than was shared, and sharing can end |

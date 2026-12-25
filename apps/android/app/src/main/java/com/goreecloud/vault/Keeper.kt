@@ -18,10 +18,13 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.Log
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -80,12 +83,25 @@ internal class Keeper(private val app: Application) {
         private set
 
     // Where somebody is on this small screen. Vault itself does not care.
+    var spot by mutableStateOf<Spot>(Spot.Dashboard)
+        private set
     var reading by mutableStateOf(false)
     var help by mutableStateOf<String?>(null)
     var query by mutableStateOf("")
         private set
+    var filters by mutableStateOf(Filters())
+    var sidebar by mutableStateOf(false)
+    var profile by mutableStateOf(false)
     var tip by mutableStateOf(!seen.getBoolean("hold", false))
         private set
+
+    // How far each place was read, for coming back to it. Android never stores this, and locking forgets it.
+    private val columns = HashMap<Spot, ScrollState>()
+    private val lists = HashMap<Spot, LazyListState>()
+
+    fun column() = columns.getOrPut(spot) { ScrollState(0) }
+
+    fun list() = lists.getOrPut(spot) { LazyListState() }
 
     private val clock = object : Runnable {
         override fun run() {
@@ -138,9 +154,15 @@ internal class Keeper(private val app: Application) {
         if (shown?.open != true && new.open) main.postDelayed(clock, 5_000)
         if (!new.open) {
             main.removeCallbacks(clock)
+            columns.clear()
+            lists.clear()
+            spot = Spot.Dashboard
             reading = false
             help = null
             query = ""
+            filters = Filters()
+            sidebar = false
+            profile = false
             if (BuildConfig.DEBUG && shown?.open == true) Log.i("Vault", "Locked.")
         }
         new.copy?.let { copy(it, new.clearAfter) }
@@ -155,13 +177,44 @@ internal class Keeper(private val app: Application) {
 
     // Moving around.
 
-    fun go(page: String) {
+    /** Going somewhere covers every secret, and the hidden items too. */
+    fun go(to: Spot, only: Filters = Filters()) {
+        // Going back finds the place as it was. Going there anew starts at its top.
+        if (to != spot && to != spot.up) {
+            columns -= to
+            lists -= to
+        }
+        spot = to
         reading = false
         help = null
-        ask("go", "page" to page)
+        sidebar = false
+        profile = false
+        filters = only
+        if (query.isNotEmpty()) search("")
+        ask("go", "page" to to.page)
     }
 
+    /** Go there without covering what Vault just said. */
+    fun arrive(at: Spot) {
+        spot = at
+    }
+
+    /** Back to the list, which shows what it showed before. */
+    fun closeItem() {
+        reading = false
+        ask("hide-part", quiet = true)
+        ask("show", "on" to false)
+    }
+
+    /** Leave a form without saving it. */
+    fun leaveForm() = ask("go", "page" to spot.page)
+
     fun read(id: Int) = ask("pick", "id" to id) { reading = it.open }
+
+    fun add(kind: String) {
+        reading = false
+        ask("new", "kind" to kind)
+    }
 
     fun search(text: String) {
         query = text
@@ -169,14 +222,30 @@ internal class Keeper(private val app: Application) {
     }
 
     fun save(name: String, user: String, site: String, note: String) =
-        ask("save", "name" to name, "user" to user, "site" to site, "note" to note) {
-            if (it.page == "passwords") query = ""
-        }
+        ask("save", "name" to name, "user" to user, "site" to site, "note" to note, then = ::saved)
+
+    fun saveItem(name: String, parts: List<Pair<String, String>>) {
+        val list = JSONArray(parts.map { (label, text) -> JSONArray(listOf(label, text)) })
+        ask("save-item", "name" to name, "parts" to list, then = ::saved)
+    }
+
+    /** What was stored is shown, with whatever Vault says about it. */
+    private fun saved(now: Shown) {
+        if (now.page == "edit" || !now.open) return
+        query = ""
+        if (spot == Spot.Adding || spot == Spot.Search || spot == Spot.Generator) spot = Spot.Dashboard
+        reading = now.picked != null
+    }
 
     fun remove() {
         val before = shown?.total ?: 0
-        ask("remove") { if (it.total < before) reading = false }
+        ask("remove") { if (it.total < before || it.note == "Removed.") reading = false }
     }
+
+    fun hide(on: Boolean) = ask("hide", "on" to on) { reading = false }
+
+    fun make(what: String, vararg how: Pair<String, Any>) =
+        ask("generate", "what" to JSONObject(mapOf("make" to what, *how)))
 
     fun showTip(show: Boolean) {
         tip = show
@@ -235,12 +304,16 @@ internal class Keeper(private val app: Application) {
 
     fun turnFingerOff(changed: Boolean = false) = ask("finger-off", "changed" to changed)
 
-    fun openWithFinger() {
+    fun openWithFinger() = withFinger("Open your vault", "finger-open")
+
+    fun revealWithFinger() = withFinger("Show your hidden items", "reveal-with-finger")
+
+    private fun withFinger(why: String, what: String) {
         val (sealed, window) = (shown?.sealed ?: return) to (front ?: return)
         if (busy) return
-        finger.open(window, sealed, gone = { turnFingerOff(changed = true) }) { secret ->
+        finger.open(window, why, sealed, gone = { turnFingerOff(changed = true) }) { secret ->
             if (secret == null) return@open
-            ask("finger-open", "secret" to numbers(secret), slow = true)
+            ask(what, "secret" to numbers(secret), slow = true)
             secret.fill(0)
         }
     }

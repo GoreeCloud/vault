@@ -215,7 +215,7 @@ private fun CheckPaper(keeper: Keeper, shown: Shown) {
     Link("Start again with another key", Modifier.fillMaxWidth()) { keeper.ask("back-a-step") }
 }
 
-private const val PRINT =
+internal const val PRINT =
     "M5.2 8.2A8 8 0 0 1 18.8 8.2M4 12.5A8 8 0 0 1 4.3 10.4M20 13V11.5M7.2 18.6C7.8 16.6 8 14.6 8 12A4 4 0 0 1 16 12" +
         "C16 13.4 15.9 14.7 15.7 16M12 12C12 15.2 11.6 18 10.6 20.6M14.9 19C14.7 19.8 14.5 20.4 14.2 21M4.6 16.4C4.9 15.2 5 13.8 5 12.6"
 

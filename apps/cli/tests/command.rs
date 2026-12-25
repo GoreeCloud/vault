@@ -1189,13 +1189,7 @@ fn the_app_opens_the_same_vault() {
         .iter()
         .map(|row| (&*row.name, &*row.user))
         .collect();
-    assert_eq!(
-        rows,
-        [
-            ("A plan", "Secure note. The command line shows it"),
-            ("shop", "me")
-        ]
-    );
+    assert_eq!(rows, [("A plan", "Secure note"), ("shop", "me")]);
     app.handle(Ask::Pick(app.view().rows[1].id));
     app.handle(Ask::ShowPassword(true));
     assert_eq!(
@@ -1211,8 +1205,22 @@ fn the_app_opens_the_same_vault() {
             String::new(),
         ]));
     }
+    // What a person hides there is not on the list here.
+    app.handle(Ask::NewFolder("Made up".into()));
+    let diary = ["Diary", "", "", ""].map(String::from);
+    app.handle(Ask::Edit(false));
+    app.handle(Ask::Save(diary));
+    app.handle(Ask::Hide(true));
     drop(app);
     desk.say("unlock --stdin", PHRASE).good();
+    let list = desk.say("list", "").good();
+    assert!(!list.contains("Diary") && !list.contains("Hidden items") && !list.contains("Made up"));
+    desk.say("name Diary diary", "").good();
+    assert_eq!(
+        desk.get("diary").len(),
+        20,
+        "its owner can still ask for it"
+    );
     assert!(
         desk.say("list", "")
             .good()
@@ -1224,6 +1232,20 @@ fn the_app_opens_the_same_vault() {
     // A title finds it too. Nothing new may take its place.
     let lamp = desk.get("lamp");
     let mut helper = Assistant::start(&desk);
+    let wish = |item: &str| json!({"want": "see", "item": item, "reason": "made up"});
+    assert!(
+        !helper
+            .tool("vault_list", json!({}))
+            .unwrap()
+            .contains("iary")
+    );
+    let hidden = helper.tool("vault_ask", wish("diary")).unwrap_err();
+    let missing = helper.tool("vault_ask", wish("nothing")).unwrap_err();
+    assert_eq!(
+        hidden.replace("diary", "nothing"),
+        missing,
+        "it is not told that there is one"
+    );
     let new = json!({"kind": "token", "name": "lamp"});
     let refused = helper.tool("vault_make", new).unwrap_err();
     assert!(refused.contains("has the title lamp"), "{refused}");

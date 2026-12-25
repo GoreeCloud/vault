@@ -2,15 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-24T17:27:04-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-24T19:12:00-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026. The list of kinds is a draft in [`core/records`](../core/records/src/kinds.rs), and [the command line](../apps/cli/README.md) uses it. The apps do not have the screens yet. The owner asked for "identity and Wi-Fi item types, cards, banks, ssh key generation, and much more". This says which kinds Vault gets and what each one holds. [Filling them in](AUTOFILL.md) is described apart from this.
 
 ## Today
 
-The apps make passwords only. [The command line](../apps/cli/README.md#kinds-of-items) makes all kinds below except passkeys, and the apps show those only by title. All of it is for made-up data.
+[The command line](../apps/cli/README.md#kinds-of-items) and [the preview for Android](../apps/android/README.md) make all kinds below except passkeys. The app for Linux shows those that are no passwords only by title. All of it is for made-up data.
 
 ## The kinds
 
@@ -64,7 +64,7 @@ A person can add fields of their own and a note to every kind.
 - **Dates.** What runs out soon is shown inside of Vault. Notifications come later and never name the item.
 - **Assistants** learn that there is a card, a bank account, personal details, a document, an insurance, a membership, a medical card or a wallet, and which fields it has. They do not learn what is in any field, not even the open ones, without asking.
 - **Finding.** Search looks at names and at fields that are not secret. The list can be narrowed to one kind.
-- **Asking again.** For any item a person can choose that Vault wants a finger or the passphrase again before it shows or fills in a secret. It starts turned on for cards, bank accounts, documents and recovery words.
+- **Asking again.** For any item a person can choose that Vault wants a finger or the passphrase again before it shows or fills in a secret. It starts turned on for cards, bank accounts, documents and recovery words. Not built yet: today each secret field is covered, and one tap shows it.
 
 The security code of a card is optional. The page says that leaving it out makes a stolen vault less useful.
 

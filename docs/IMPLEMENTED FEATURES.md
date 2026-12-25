@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.33 |
-| Last edited | 2026-12-24T17:27:04-06:00 |
+| Internal revision | rev.34 |
+| Last edited | 2026-12-24T19:12:00-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -166,8 +166,8 @@ Not tried: a person at a real terminal, an AI product, and a real service.
 
 ## First app for Android
 
-[A preview](../apps/android/README.md) of the screens for phones that the owner approved, for made-up data only. It does the same as the one for Linux, with the same code. On top of that it stores a backup where the person wants it and brings it back on a new phone. Android blocks pictures of it unless the person [allows them](../apps/android/README.md#screenshots), wakes it when it is time to lock or to clear the clipboard, and gives it no network.
+[A preview](../apps/android/README.md) of the screens for phones that the owner approved, for made-up data only. It has the new layout with a sidebar, every kind of item, folders, favorites, hidden items and a generator. On top of that it stores a backup where the person wants it and brings it back on a new phone. Android blocks pictures of it unless the person [allows them](../apps/android/README.md#screenshots), wakes it when it is time to lock or to clear the clipboard, and gives it no network.
 
-Five tests use it with the messages between the screens and Vault. One more test installs the real app on an emulator with Android 11 and one with Android 16, and uses it by tapping and typing. It checks that pictures are blocked and allowed when they should be, that it locks and clears the clipboard while it is not in front, that an old file is noticed, and that a new phone opens a backup from an old one. The part with files outside of the app runs on Android 16 only.
+12 tests use the shared code for these, and six the messages between the screens and Vault. One more test installs the real app on an emulator with Android 11 and one with Android 16, and uses it by tapping and typing. It checks that pictures are blocked and allowed when they should be, that it locks and clears the clipboard while it is not in front, that an old file is noticed, and that a new phone opens a backup from an old one. The part with files outside of the app runs on Android 16 only.
 
 Not tried: a real phone, a real screen reader, and a person. [Opening with a fingerprint](FINGERPRINT.md) was added later.

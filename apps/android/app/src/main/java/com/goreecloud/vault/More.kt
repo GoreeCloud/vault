@@ -2,22 +2,17 @@
 package com.goreecloud.vault
 
 import android.os.Build
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private const val SOURCE = "https://github.com/GoreeCloud/vault"
@@ -25,9 +20,7 @@ private const val SOURCE = "https://github.com/GoreeCloud/vault"
 @Composable
 internal fun Backups(keeper: Keeper, shown: Shown, window: MainActivity) {
     val colors = LocalColors.current
-    Page {
-        Title("Backups", size = 32)
-        Gap(12)
+    Inner {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Say(
                 "A backup is a sealed copy of your whole vault. It opens with the passphrase that you had when you made it.",
@@ -50,15 +43,17 @@ internal fun Backups(keeper: Keeper, shown: Shown, window: MainActivity) {
                 Say(backup.text, size = 15, color = colors.soft)
             }
         }
-        Gap(104)
     }
 }
 
 @Composable
-internal fun Settings(keeper: Keeper, shown: Shown) = Page(sides = false) {
+private fun Part(name: String, above: Dp = 18.dp) = Title(name, Modifier.padding(start = SIDE, end = SIDE, top = above, bottom = 8.dp), 18)
+
+@Composable
+internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
     val minutes = if (shown.lockAfter == 1) "1 minute" else "${shown.lockAfter} minutes"
-    Title("Settings", Modifier.padding(horizontal = SIDE), 32)
-    Said(shown, Modifier.padding(SIDE, 6.dp))
+    Said(shown, Modifier.padding(horizontal = SIDE))
+    Part("Security", 4.dp)
     Action("Lock after", "When you leave Vault or do nothing.", minutes, first = true) { keeper.ask("lock-after") }
     if (keeper.finger.possible) {
         val (on, ready) = (shown.finger != "off") to keeper.finger.ready
@@ -67,17 +62,22 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Page(sides = false) {
             if (on) keeper.turnFingerOff() else if (ready) keeper.help = "finger"
         }
     }
-    Action("Clear the clipboard", "So that a copied password does not stay there.", "${shown.clearAfter} seconds") { keeper.ask("clear-after") }
-    Action("Appearance", "Light or dark.", if (shown.dark) "Dark" else "Light") { keeper.ask("appearance") }
     val pictures = when (shown.screenshots) {
         "always" -> "Allowed"
         "until-locked" -> "Until Vault locks"
         else -> "Blocked"
     }
-    Action("Screenshots", "What a picture of the screen can show.", pictures) { keeper.go("screenshots") }
+    Action("Screenshots", "What a picture of the screen can show.", pictures) { keeper.ask("go", "page" to "screenshots") }
     Action("Passphrase and recovery key", "Changing one always changes both.", "Change") { keeper.ask("new-passphrase") }
+    Part("Your vault")
+    Action("Backups", "Keep one somewhere else.", "Open", first = true) { keeper.go(Spot.Backups) }
+    Action("Website icons", "Off for your privacy.", "Off") { keeper.go(Spot.Icons) }
+    Action("Clear the clipboard", "So that a copied password does not stay there.", "${shown.clearAfter} seconds") { keeper.ask("clear-after") }
+    Part("AI")
+    Action("AI server or OpenRouter", "Nothing is connected, and Vault asks nobody.", "Off", first = true) { keeper.go(Spot.Assistant) }
+    Part("This app")
+    Action("Appearance", "Light or dark.", if (shown.dark) "Dark" else "Light", first = true) { keeper.ask("appearance") }
     Action("Support", "Report a problem, and see the tips again.", "Open") { keeper.help = "support" }
-    Gap(104)
 }
 
 /** Whoever picks up an open vault must not be able to add their own finger to it. */
@@ -103,7 +103,7 @@ internal fun WithFinger(keeper: Keeper, shown: Shown) = Page {
 @Composable
 internal fun Screenshots(keeper: Keeper, shown: Shown) = Page {
     val colors = LocalColors.current
-    Back("Settings") { keeper.go("settings") }
+    Back("Settings") { keeper.go(Spot.Settings) }
     Title("Screenshots", Modifier.padding(top = 4.dp, bottom = 6.dp))
     Say("Android blocks them for Vault, and screen recording and sharing too. You decide when to allow them.", color = colors.soft)
     Said(shown)
@@ -115,25 +115,7 @@ internal fun Screenshots(keeper: Keeper, shown: Shown) = Page {
         "Passphrases, keys and passwords", shown.secretScreenshots,
         listOf("Blocked while one can be on the screen.", "Then they are blocked again.", "A picture of one gives it away."),
     ) { keeper.ask("secret-screenshots", "choice" to it) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(shown.hiddenInRecents, role = Role.Switch) { keeper.ask("recents") }
-            .heightIn(min = 56.dp)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Say("Hide Vault in recent apps", size = 17, weight = 650)
-            Say("While screenshots are blocked, it is always hidden there.", size = 15, color = colors.soft)
-        }
-        val on = shown.hiddenInRecents
-        Box(
-            Modifier.size(52.dp, 32.dp).background(if (on) colors.brand else colors.edge, RoundedCornerShape(16.dp)).padding(4.dp),
-            if (on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(24.dp).background(if (on) colors.onBrand else colors.surface, RoundedCornerShape(12.dp))) }
-    }
+    Switch("Hide Vault in recent apps", shown.hiddenInRecents, "While screenshots are blocked, it is always hidden there.") { keeper.ask("recents") }
 }
 
 @Composable

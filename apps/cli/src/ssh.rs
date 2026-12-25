@@ -4,10 +4,9 @@
 //! (draft-ietf-sshm-ssh-agent): naming the keys, and signing.
 
 use crate::Done;
-use goreecloud_vault_app::vault::Secret;
-use ssh_key::private::{Ed25519Keypair, KeypairData, PrivateKey};
+use ssh_key::private::PrivateKey;
 use ssh_key::public::KeyData;
-use ssh_key::{LineEnding, PublicKey, Signature, SigningKey};
+use ssh_key::{PublicKey, Signature, SigningKey};
 
 const KIND: &[u8] = b"ssh-ed25519";
 const FAILURE: u8 = 5;
@@ -18,17 +17,7 @@ const SIGNED: u8 = 14;
 /// Longer than anything that has to be signed.
 pub const MAX_MESSAGE: usize = 256 * 1024;
 
-/// A new Ed25519 key: the private part as OpenSSH stores it, and the public one.
-pub fn make(comment: &str) -> Done<(Secret, String)> {
-    let mut seed = zeroize::Zeroizing::new([0; 32]);
-    getrandom::fill(&mut *seed).map_err(|_| "There is no randomness to be had now.")?;
-    let pair = KeypairData::from(Ed25519Keypair::from_seed(&seed));
-    let odd = |error: ssh_key::Error| format!("The key could not be made: {error}.");
-    let key = PrivateKey::new(pair, comment).map_err(odd)?;
-    let private = key.to_openssh(LineEnding::LF).map_err(odd)?;
-    let public = key.public_key().to_openssh().map_err(odd)?;
-    Ok((private, public))
-}
+pub use goreecloud_vault_app::ssh::make;
 
 pub fn read(private: &str) -> Done<PrivateKey> {
     let key = PrivateKey::from_openssh(private);

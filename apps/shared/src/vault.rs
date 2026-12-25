@@ -5,11 +5,16 @@
 mod copies;
 mod entries;
 mod finger;
+mod looks;
+mod making;
+mod records;
 mod rest;
 mod setup;
+mod sorting;
 mod words;
 
 use crate::folder::Folder;
+use crate::places::Places;
 pub use finger::Boot;
 use finger::Stored;
 use goreecloud_vault_catalog::ChamberId;
@@ -21,6 +26,7 @@ use goreecloud_vault_chamber::roster::DeviceName;
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock};
 use goreecloud_vault_passwords::Kinds;
+use goreecloud_vault_records::kinds::{Form, Kind};
 use goreecloud_vault_trial::counter::FileCounter;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -88,6 +94,31 @@ pub enum Ask {
     /// here: this preview has no way to give it a real one.
     Save([String; 4]),
     Remove,
+    /// The picked one becomes a favorite, or no longer is one.
+    Favorite(bool),
+    /// Take the picked one off every list, or put it back.
+    Hide(bool),
+    /// Put the picked one into this folder, or take it out.
+    PutInto(u32, bool),
+    NewFolder(String),
+    RenameFolder(u32, String),
+    /// Its items stay.
+    RemoveFolder(u32),
+    /// Show the hidden ones, with the passphrase.
+    Reveal(Secret),
+    /// The same, with what the device kept, after it checked a finger.
+    RevealWithFinger(Zeroizing<Vec<u8>>),
+    /// Show a secret field of the picked one, or none.
+    ShowPart(Option<String>),
+    CopyPart(String),
+    /// A new item of this kind.
+    New(Kind),
+    /// A name, and what was typed into each field of the form.
+    SaveItem(String, Vec<(String, Secret)>),
+    Generate(Recipe),
+    CopyMade,
+    /// Go on to the form that stores what was made.
+    KeepMade,
     BackUp,
     PickCopy(usize),
     Restore,
@@ -166,6 +197,33 @@ pub enum Tone {
     Bad,
 }
 
+/// What the generator makes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Recipe {
+    Password(usize, Kinds),
+    Phrase {
+        words: usize,
+        capitals: bool,
+        number: bool,
+    },
+    Pin(usize),
+    UserName,
+    Network,
+    SshKey,
+    Token,
+}
+
+/// What the generator made. Gone when a person goes somewhere else.
+#[derive(Clone, Eq, PartialEq)]
+pub struct Made {
+    pub recipe: Recipe,
+    /// Of an SSH key, this is the public half.
+    pub text: Secret,
+    pub(crate) private: Option<Secret>,
+    /// How hard it is to guess.
+    pub note: Note,
+}
+
 /// Whether a fingerprint opens the vault.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum Finger {
@@ -188,8 +246,59 @@ pub struct Note {
 pub struct Row {
     pub id: u32,
     pub name: String,
+    /// The user name, or what else tells it from others of its kind.
     pub user: String,
     pub changed: String,
+    /// Seconds since 1970.
+    pub changed_at: u64,
+    /// `None` for one that this version cannot read.
+    pub kind: Option<Kind>,
+    pub favorite: bool,
+    /// Numbers from [`View::folders`].
+    pub folders: Vec<u32>,
+    pub weak: bool,
+    /// Another item has the same password.
+    pub twice: bool,
+    /// Runs out within four months, or did already.
+    pub soon: bool,
+}
+
+/// A field of an item that is no password, as it is shown.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Part {
+    pub label: String,
+    pub name: String,
+    /// `None` for a secret.
+    pub text: Option<String>,
+    /// The last characters of a long number, to tell two of them apart.
+    pub ending: Option<String>,
+}
+
+/// A field of the form for an item that is no password. No `Debug`: it can hold
+/// a secret.
+#[derive(Clone, Eq, PartialEq)]
+pub struct Blank {
+    pub label: String,
+    pub name: String,
+    pub text: Secret,
+    pub form: Form,
+    pub secret: bool,
+}
+
+/// Something in the vault that a person should look at.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Look {
+    pub what: LookAt,
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LookAt {
+    Twice,
+    Weak,
+    Soon,
+    Backup,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -199,8 +308,13 @@ pub struct Picked {
     pub site: String,
     pub note: String,
     pub changed: String,
-    /// False for an entry that this version cannot read. It can be removed only.
+    /// Whether this is a password that this version can read. Others can be
+    /// removed, and shown as far as `parts` goes.
     pub readable: bool,
+    pub kind: Option<Kind>,
+    /// Not for a password.
+    pub parts: Vec<Part>,
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -245,6 +359,17 @@ pub struct View {
     /// Hide the picture among the recent apps although screenshots are allowed.
     pub hidden_in_recents: bool,
     pub finger: Finger,
+    /// Number and name, by name.
+    pub folders: Vec<(u32, String)>,
+    pub looks: Vec<Look>,
+    /// Only after a person proved again who is there, until they go elsewhere.
+    pub hidden: Option<Vec<Row>>,
+    /// The label and the text of a secret field that a person wants to see.
+    pub part: Option<(String, Secret)>,
+    pub made: Option<Made>,
+    /// The form is for an item of this kind. `None` for a password.
+    pub form_kind: Option<Kind>,
+    pub blanks: Vec<Blank>,
 }
 
 impl View {
@@ -259,6 +384,8 @@ impl View {
         matches!(self.place, Place::SettingUp | Place::Locked)
             || self.step > 0
             || self.password.is_some()
+            || self.part.is_some()
+            || self.made.is_some()
             || self.page == Page::Edit
     }
 }
@@ -297,6 +424,11 @@ pub struct Vault {
     /// Numbers for the window. A number is never given to another item.
     numbers: Vec<ItemId>,
     query: String,
+    places: Places,
+    /// The hidden ones may be shown.
+    revealed: bool,
+    /// The latest backup has everything that is in the vault.
+    backed_up: bool,
     /// "Remove" was pressed once.
     sure: bool,
     /// When somebody last did something.
@@ -323,6 +455,9 @@ impl Vault {
             unsealed: None,
             numbers: Vec::new(),
             query: String::new(),
+            places: Places::default(),
+            revealed: false,
+            backed_up: false,
             sure: false,
             view: View {
                 lock_after: device.lock_after(),
@@ -406,23 +541,22 @@ impl Vault {
             }
             Ask::Go(page) if page != Page::Edit => {
                 self.leave_page();
+                self.cover();
                 self.view.page = page;
             }
             Ask::Search(query) => {
                 self.query = query;
                 self.list();
             }
-            Ask::Pick(id) => {
-                self.view.password = None;
-                self.pick(id);
-            }
+            Ask::Pick(id) => self.pick_another(id),
             Ask::ShowPassword(show) => self.show_password(show),
             Ask::CopyPassword => return self.copy_password(),
             Ask::CopyUser => return self.copy_user(),
             Ask::CopyFrom(id) => {
-                self.view.password = None;
-                self.pick(id);
-                return self.copy_password();
+                self.pick_another(id);
+                if self.view.picked.as_ref().is_some_and(|(it, _)| *it == id) {
+                    return self.copy_main();
+                }
             }
             Ask::Edit(existing) => self.edit(existing),
             Ask::MakeAnother(length, kinds) if self.view.page == Page::Edit => {
@@ -431,6 +565,23 @@ impl Vault {
             Ask::Save(parts) if self.view.page == Page::Edit => self.save(&parts),
             Ask::Remove if sure => self.remove(),
             Ask::Remove => self.ask_before_removing(),
+            Ask::Favorite(on) => self.favorite(on),
+            Ask::Hide(on) => self.hide(on),
+            Ask::PutInto(folder, on) => self.put_into(folder, on),
+            Ask::NewFolder(name) => self.new_folder(&name),
+            Ask::RenameFolder(folder, name) => self.rename_folder(folder, &name),
+            Ask::RemoveFolder(folder) => self.remove_folder(folder),
+            Ask::Reveal(phrase) => self.reveal(&phrase),
+            Ask::RevealWithFinger(secret) => self.reveal_with_finger(&secret),
+            Ask::ShowPart(label) => self.show_part(label.as_deref()),
+            Ask::CopyPart(label) => return self.copy_part(&label),
+            Ask::New(kind) => self.new_item(kind),
+            Ask::SaveItem(name, parts) if self.view.page == Page::Edit => {
+                self.save_item(&name, &parts);
+            }
+            Ask::Generate(recipe) => self.generate(recipe),
+            Ask::CopyMade => return self.copy_made(),
+            Ask::KeepMade => self.keep_made(),
             Ask::BackUp => self.back_up(),
             Ask::Setting(setting) => self.set(setting),
             Ask::FingerOn(phrase) => return self.finger_on(&phrase),
@@ -502,8 +653,8 @@ impl Vault {
         self.view.copies.clear();
         self.view.place = Place::Open;
         self.view.page = Page::Passwords;
-        self.list();
         self.list_backups();
+        self.list();
         Ok(())
     }
 
@@ -524,6 +675,8 @@ impl Vault {
         self.copies.clear();
         self.numbers.clear();
         self.query.clear();
+        self.places = Places::default();
+        self.revealed = false;
         self.sure = false;
         // A new view, so that nothing can be forgotten here.
         self.view = View {

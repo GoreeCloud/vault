@@ -214,7 +214,27 @@ impl Keeper {
             .unwrap_or_else(|why| Reply::No { why })
     }
 
+    /// An assistant is not told that something hidden exists.
+    fn not_hidden(&mut self, who: &Who, request: &Request) -> Done<()> {
+        let (user, item) = match request {
+            Request::Look { user, item } => (user, item),
+            Request::Ask { user, wish, .. } => match wish {
+                Wish::See { item, .. } | Wish::Set { item, .. } | Wish::Remove { item } => {
+                    (user, item)
+                }
+                Wish::AddUser { .. } | Wish::RemoveUser { .. } => return Ok(()),
+            },
+            _ => return Ok(()),
+        };
+        let hidden = matches!(who, Who::Assistant { .. }) && self.ours(who, user)?.is_hidden(item);
+        match hidden {
+            true => Err(format!("There is nothing called {item}.")),
+            false => Ok(()),
+        }
+    }
+
     fn answer(&mut self, who: &Who, request: Request) -> Done<Reply> {
+        self.not_hidden(who, &request)?;
         Ok(match request {
             Request::Status {} => self.status(who),
             Request::Unlock {

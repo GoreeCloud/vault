@@ -42,6 +42,7 @@ class Phone:
         # Like on most phones, the keyboard is on the screen.
         self.shell("settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
         self.shell("input", "keyevent", "82")
+        self.tapped = "nothing"
         self.wide, self.high = map(int, re.findall(r"\d+", self.shell("wm", "size").splitlines()[-1]))
 
     def wait_for_start(self):
@@ -78,10 +79,11 @@ class Phone:
             raw = self.adb("exec-out", "cat", "/sdcard/ui.xml", binary=True, ok=False)
             if raw.startswith(b"<?xml"):
                 nodes = list(ET.fromstring(raw).iter("node"))
-                # On Android 11 this tool cuts off the lowest part of the screen. What
-                # is only there has no place, but what it is a part of has one.
+                # On Android 11 this tool cuts off the lowest part of the screen. What is
+                # only there has no place, but the button that it is on has one. A page
+                # that scrolls is no button: its middle is not where such a line is.
                 for node in nodes:
-                    for part in node:
+                    for part in node if node.get("scrollable") != "true" else ():
                         if part.get("bounds") == "[0,0][0,0]":
                             part.set("bounds", node.get("bounds"))
                 return nodes
@@ -128,8 +130,13 @@ class Phone:
             for _ in range(14):
                 nodes = self.nodes()
                 hit, now = self.look(text, nodes=nodes), self.said(nodes)
-                if hit and (self.high * 0.05 < hit[1] < self.high * 0.86 or now == before and hit[1] < self.high * 0.97):
-                    return hit
+                if hit and (self.high * 0.05 < hit[1] < self.high * 0.82 or now == before and hit[1] < self.high * 0.97):
+                    # On a busy phone the list can still be gliding. What is tapped then is what comes next.
+                    again = self.look(text)
+                    if again and again[:2] == hit[:2]:
+                        return hit
+                    before = None
+                    continue
                 # A busy phone can miss a swipe, so one that did nothing is not the end yet.
                 still = still + 1 if now == before else 0
                 if still == 2:
@@ -142,12 +149,8 @@ class Phone:
         x, y, *_ = self.see(text) if last else self.find(text)
         if last:
             x, y, *_ = self.see(text, last=True)
+        self.tapped = f"{text!r} at {x}, {y}"
         self.shell("input", "tap", str(x), str(y))
-        time.sleep(0.7)
-
-    def hold(self, text):
-        x, y, *_ = self.find(text)
-        self.shell("input", "swipe", str(x), str(y), str(x), str(y), "900")
         time.sleep(0.7)
 
     def key(self, name):
@@ -187,13 +190,17 @@ class Phone:
 
     def pasted(self):
         """What is on the clipboard, by pasting it into the search field."""
-        self.tap("Search passwords")
+        self.logins()
+        self.tap("Search")
+        self.tap("Search for")
         self.key("KEYCODE_PASTE")
         self.last = self.nodes()
         text = next(node.get("text") for node in self.last if node.get("class") == "android.widget.EditText")
         self.shell("input", "keyevent", *["KEYCODE_DEL"] * 45)
         time.sleep(1)
         self.put_keyboard_away()
+        self.key("KEYCODE_BACK")
+        self.see("Your profile")
         return text
 
     def finger(self, number, seconds=1.0):
@@ -266,11 +273,37 @@ class Phone:
         self.tap("Open")
 
     def add(self, name, user):
-        self.tap("Add a password")
+        self.logins()
+        self.tap("Add something")
         self.type("Name", name)
         self.type("User name", user)
         self.tap("Save")
         self.see("Saved.")
+        self.key("KEYCODE_BACK")
+        self.see("Add something")
+
+    def add_other(self, kind, name, fields):
+        self.tap("Dashboard", last=True)
+        self.tap("Add something")
+        self.tap(kind)
+        self.type("Name", name)
+        for field, text in fields.items():
+            self.type(field, text)
+        self.tap("Save", last=False)
+        self.see("Saved.")
+
+    def logins(self):
+        self.tap("Logins", last=True)
+        self.see("Add something")
+
+    def place(self, name):
+        self.tap("Open the sidebar")
+        self.see("Lock now")
+        self.tap(name)
+
+    def lock(self):
+        self.tap("Open the sidebar")
+        self.tap("Lock now")
 
 
 def check(phone):
@@ -304,7 +337,7 @@ def check(phone):
     phone.stop()
     phone.start()
     phone.open()
-    phone.see("There are no passwords yet.", 60)
+    phone.see("Your vault is empty", 60)
     passed("setting up and opening work")
 
     for name, user in [("Home router", "admin"), ("School portal", "parent@mail.example"), ("Town library", "card 000")]:
@@ -315,37 +348,38 @@ def check(phone):
     secret = max((part for part in phone.said() if " " not in part), key=len)
     passed("a password can be shown", len(secret) == 20)
     phone.key("KEYCODE_BACK")
-    phone.see("Search passwords")
+    phone.see("Add something")
     start = time.time()
-    phone.hold("Home router")
+    phone.tap("Copy: Home router")
     phone.see("Password copied.")
     copied = phone.pasted()
     assert copied == secret, f"pasted {copied!r} instead of {secret!r} after {time.time() - start:.0f} seconds"
-    passed("holding a row copies its password")
+    passed("the button of a row copies its password")
+    phone.logins()
     phone.tap("Got it")
-    passed("a tip goes away", not phone.look("Tip: hold"))
+    passed("a tip goes away", not phone.look("Tip: the button"))
 
-    phone.tap("Settings", last=True)
+    phone.place("Settings")
     phone.tap("Clear the clipboard")
     phone.tap("Clear the clipboard")
     phone.see("15 seconds")
-    phone.tap("Passwords", last=True)
-    phone.hold("Home router")
+    phone.key("KEYCODE_BACK")
+    phone.tap("Copy: Home router")
     phone.see("Password copied. Vault clears the clipboard after 15 seconds.")
     phone.key("KEYCODE_HOME")
     time.sleep(24)
     phone.start()
-    phone.see("Search passwords")
+    phone.see("Your profile")
     passed("the clipboard is cleared while Vault is not in front", phone.pasted() != secret)
 
-    phone.tap("Settings", last=True)
+    phone.place("Settings")
     phone.tap("Screenshots")
     passed("an open one cannot be photographed", phone.light() < 0.01)
     phone.tap("Allow until Vault locks")
     time.sleep(1)
     passed("it can once somebody allows it", phone.light() > 0.3)
     phone.key("KEYCODE_BACK")
-    phone.tap("Passwords", last=True)
+    phone.logins()
     phone.tap("Home router")
     phone.see("The password is hidden")
     passed("a page without a secret on it too", phone.light() > 0.05)
@@ -353,10 +387,10 @@ def check(phone):
     phone.see("Hide")
     passed("but not a password", phone.light() < 0.01)
     phone.key("KEYCODE_BACK")
-    phone.tap("Lock")
+    phone.lock()
     phone.see("Your vault is locked")
     phone.open()
-    phone.see("Search passwords", 60)
+    phone.see("Your profile", 60)
     passed("and no longer after it was locked", phone.light() < 0.01)
 
     phone.shell("logcat", "-c")
@@ -387,7 +421,7 @@ def check(phone):
     phone.see("Home router", 60)
     passed("the recovery key opens it, and gives a new passphrase")
 
-    phone.tap("Settings", last=True)
+    phone.place("Settings")
     phone.tap("Screenshots")
     phone.tap("Always allow")
     phone.scroll()
@@ -395,11 +429,13 @@ def check(phone):
     phone.key("KEYCODE_BACK")
     phone.see("Lock after")
     walk(phone, "light")
-    phone.tap("Settings", last=True)
+    phone.place("Settings")
     phone.tap("Appearance")
     walk(phone, "dark")
+    everything(phone, passed)
 
-    phone.tap("Backups", last=True)
+    phone.place("Settings")
+    phone.tap("Backups")
     phone.tap("Make a backup on this phone")
     phone.see("Backup made.", 60)
     if phone.api >= 34:
@@ -413,7 +449,7 @@ def check(phone):
         outside = phone.shell(f"sha256sum '{there}'").split()[0]
         inside = phone.files("sha256sum files/vault/backups/backup-2.db").split()[0]
         passed("a backup can be stored somewhere else", outside == inside)
-    phone.tap("Passwords", last=True)
+    phone.key("KEYCODE_BACK")
     phone.add("Weather station", "made-up-owner")
     phone.stop()
     phone.files("cp files/vault/backups/backup-1.db files/vault/chamber.db")
@@ -427,9 +463,13 @@ def check(phone):
 
     with_a_finger(phone, passed)
 
-    phone.tap("Settings", last=True)
+    phone.place("Settings")
     phone.tap("Support")
     phone.picture("support")
+    phone.key("KEYCODE_BACK")
+    phone.see("Settings")
+    passed("going back finds a page as far down as it was", phone.look("Appearance"))
+    phone.tap("Support")
     phone.tap("Report a problem")
     phone.see("Your report")
     phone.picture("report")
@@ -463,6 +503,7 @@ def check(phone):
         phone.picture("brought")
         phone.open(OTHER)
         phone.see("Your vault is back.", 90)
+        phone.logins()
         passed("a new phone opens a backup from the old one", phone.look("Home router"))
     else:
         phone.stop()
@@ -476,7 +517,7 @@ def check(phone):
 
 def with_a_finger(phone, passed):
     prompt, button = "Open your vault", "Open with your fingerprint"
-    phone.tap("Settings", last=True)
+    phone.place("Settings")
     phone.tap("Lock after")
     phone.tap("Lock after")
     phone.see("15 minutes")
@@ -484,7 +525,7 @@ def with_a_finger(phone, passed):
     phone.shell("locksettings", "set-pin", PIN)
     phone.add_finger(1)
     phone.start()
-    phone.tap("Settings", last=True)
+    phone.place("Settings")
     phone.tap("Open with fingerprint")
     phone.see("Every fingerprint on this phone")
     phone.type("Passphrase", PHRASE)
@@ -507,20 +548,19 @@ def with_a_finger(phone, passed):
         phone.finger(number)
 
     def locked():
-        phone.tap("Passwords", last=True)
-        phone.tap("Lock")
+        phone.lock()
         phone.see(button)
 
     locked()
     phone.picture("finger-locked")
     touched(2)
-    passed("a finger that Android does not know opens nothing", not phone.look("Search passwords"))
+    passed("a finger that Android does not know opens nothing", not phone.look("Your profile"))
     phone.finger(1)
-    phone.see("Search passwords", 60)
+    phone.see("Your profile", 60)
     phone.stop()
     phone.start()
     touched()
-    phone.see("Search passwords", 60)
+    phone.see("Your profile", 60)
     passed("a fingerprint opens it, also after Android ended the app")
 
     locked()
@@ -531,8 +571,8 @@ def with_a_finger(phone, passed):
     phone.picture("finger-changed")
     passed("a fingerprint that was added opens nothing", not phone.look(button))
     phone.open(OTHER)
-    phone.see("Search passwords", 60)
-    phone.tap("Settings", last=True)
+    phone.see("Your profile", 60)
+    phone.place("Settings")
     phone.tap("Open with fingerprint")
     phone.type("Passphrase", OTHER)
     phone.tap("Turn it on")
@@ -545,64 +585,180 @@ def with_a_finger(phone, passed):
     phone.see("Your vault is locked")
     passed("after a restart it wants the passphrase", not phone.look(button) and phone.look("Passphrase"))
     phone.open(OTHER)
-    phone.see("Search passwords", 60)
+    phone.see("Your profile", 60)
     locked()
     touched()
-    phone.see("Search passwords", 60)
+    phone.see("Your profile", 60)
     passed("and after that a fingerprint is enough again")
 
-    phone.tap("Settings", last=True)
+    phone.place("Settings")
     phone.tap("Open with fingerprint")
     phone.see("Your fingerprint no longer opens Vault.")
-    phone.tap("Passwords", last=True)
-    phone.tap("Lock")
+    phone.lock()
     phone.see("Your vault is locked")
     passed("it can be turned off", not phone.look(button))
     phone.open(OTHER)
-    phone.see("Search passwords", 60)
+    phone.see("Your profile", 60)
     phone.shell("locksettings", "clear", "--old", PIN)
 
 
 def walk(phone, name):
     """Pictures of what is inside, for a person to look at."""
-    phone.tap("Passwords", last=True)
-    phone.picture(f"{name}-list")
+    def back():
+        phone.key("KEYCODE_BACK")
+
+    phone.tap("Dashboard", last=True)
+    phone.see("Your profile")
+    phone.picture(f"{name}-dashboard")
+    phone.tap("Open the sidebar")
+    phone.see("Lock now")
+    phone.picture(f"{name}-sidebar")
+    back()
+    phone.tap("Your profile")
+    phone.see("Your vault")
+    phone.picture(f"{name}-profile")
+    back()
+    phone.logins()
+    phone.picture(f"{name}-logins")
     phone.tap("School portal")
     phone.see("The password is hidden")
-    phone.picture(f"{name}-item")
+    phone.picture(f"{name}-login")
     phone.tap("Show")
     phone.see("Hide")
-    phone.picture(f"{name}-item-shown")
-    phone.key("KEYCODE_BACK")
-    phone.tap("Add a password")
+    phone.picture(f"{name}-login-shown")
+    back()
+    phone.tap("Add something")
     phone.see("Make another")
     phone.picture(f"{name}-new")
-    phone.key("KEYCODE_BACK")
-    phone.tap("Backups", last=True)
-    phone.see("Make a backup on this phone")
-    phone.picture(f"{name}-backups")
-    phone.tap("Settings", last=True)
+    back()
+    phone.tap("Generator", last=True)
+    phone.see("Another")
+    phone.picture(f"{name}-generator")
+    phone.tap("Send", last=True)
+    phone.see("Sending comes later")
+    phone.picture(f"{name}-send")
+    phone.place("Types")
+    phone.see("Cards")
+    phone.picture(f"{name}-types")
+    phone.place("Settings")
     phone.see("Lock after")
     phone.picture(f"{name}-settings")
     phone.tap("Screenshots")
     phone.see("Everything in Vault")
     phone.picture(f"{name}-screenshots")
+    back()
+    phone.tap("Backups")
+    phone.see("Make a backup on this phone")
+    phone.picture(f"{name}-backups")
     phone.shell("settings", "put", "system", "font_scale", "1.8")
     time.sleep(2)
-    phone.key("KEYCODE_BACK")
-    phone.tap("Passwords", last=True)
-    phone.picture(f"{name}-list-large")
+    back()
+    phone.picture(f"{name}-dashboard-large")
+    phone.logins()
     phone.tap("School portal")
     phone.tap("Show")
-    phone.picture(f"{name}-item-large")
-    phone.key("KEYCODE_BACK")
+    phone.picture(f"{name}-login-large")
+    back()
     phone.shell("settings", "put", "system", "font_scale", "1.0")
     time.sleep(2)
-    phone.tap("Lock")
+    phone.lock()
     phone.see("Your vault is locked")
     phone.picture(f"{name}-locked")
     phone.open(OTHER)
-    phone.see("Search passwords", 60)
+    phone.see("Your profile", 60)
+
+
+def everything(phone, passed):
+    """Every kind of item, folders, favorites, hidden items, searching and the generator."""
+    def back():
+        phone.key("KEYCODE_BACK")
+
+    number = "4111111111111111"  # made up, the kind that shops use for tests
+    phone.add_other("Card", "Family card", {"Card number": number, "Valid until": "2027-02"})
+    phone.see("Ends with 1111")
+    passed("a card number is covered", number not in "".join(phone.said()))
+    phone.picture("card")
+    phone.tap("Show: Card number")
+    passed("and shown when somebody wants it", number in phone.said())
+    phone.tap("Favorite")
+    phone.see("It is a favorite now.")
+    phone.tap("Folders")
+    phone.type("New folder", "Money")
+    phone.tap("Make the folder")
+    phone.see("The folder is made.")
+    phone.tap("Money")
+    time.sleep(1)
+    phone.picture("folders-of-an-item")
+    back()
+    phone.see("Money")
+    back()
+    phone.place("Folders")
+    phone.tap("Money")
+    phone.see("Family card")
+    phone.picture("in-a-folder")
+    back()
+    phone.place("Favorites")
+    phone.see("Family card")
+    passed("folders and favorites have what was put there")
+
+    phone.tap("Search")
+    phone.tap("Cards")
+    phone.see("1 thing")
+    phone.picture("search")
+    phone.tap("Cards")
+    phone.type("Search for", "fam")
+    phone.see("1 thing")
+    passed("searching finds it by name and by kind", phone.look("Family card"))
+    back()
+    phone.see("Your profile")
+
+    phone.logins()
+    phone.tap("Town library")
+    phone.tap("Hide it")
+    phone.see("Hidden. You find it only under Hidden Items.")
+    passed("a hidden item is not on the list", not phone.look("Town library"))
+    phone.place("Hidden Items")
+    phone.see("Is it you?")
+    phone.type("Passphrase", PHRASE)
+    phone.tap("Show them")
+    phone.see("That passphrase does not open the vault.", 60)
+    phone.picture("hidden")
+    phone.tap("Passphrase")
+    phone.shell("input", "keyevent", *["KEYCODE_DEL"] * 40)
+    phone.put_keyboard_away()
+    phone.type("Passphrase", OTHER)
+    phone.tap("Show them")
+    phone.see("Town library", 60)
+    passed("and is shown again with the passphrase")
+    phone.tap("Town library")
+    phone.tap("Put it back on the lists")
+    phone.logins()
+    phone.see("Town library")
+
+    phone.tap("Generator", last=True)
+    chips = phone.see("Password")[1]
+    for name in ("Passphrase", "PIN", "User name", "Wi-Fi password", "SSH key", "Token"):
+        for _ in range(6):
+            hit = phone.look(name)
+            if hit and hit[0] < phone.wide * 0.93:
+                break
+            phone.shell("input", "swipe", str(int(phone.wide * 0.8)), str(chips), str(int(phone.wide * 0.4)), str(chips), "300")
+            time.sleep(0.6)
+        phone.tap(name)
+        time.sleep(1)
+        phone.picture(f"generator-{name.lower().replace(' ', '-')}")
+    phone.tap("Save it in the vault")
+    phone.see("Token or API key")
+    phone.type("Name", "Made-up token")
+    phone.tap("Save")
+    phone.see("Saved.")
+    passed("what the generator made can be stored")
+    back()
+    for name, says in (("TOTP", "One-time codes come later"), ("Collections", "Sharing comes later")):
+        phone.place(name)
+        phone.see(says)
+    phone.tap("Dashboard", last=True)
+    phone.picture("dashboard-full")
 
 
 if __name__ == "__main__":
@@ -613,6 +769,7 @@ if __name__ == "__main__":
         check(phone)
     except Exception:
         phone.picture("failure")
+        print("Last tapped:", phone.tapped)
         (phone.pictures / "failure.xml").write_bytes(phone.adb("exec-out", "cat", "/sdcard/ui.xml", binary=True, ok=False))
         (phone.pictures / "failure.txt").write_text(phone.shell("logcat", "-d", "-t", "600", ok=False))
         print(phone.shell("logcat", "-d", "-b", "crash", ok=False)[-3000:])

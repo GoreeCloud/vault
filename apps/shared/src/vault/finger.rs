@@ -31,7 +31,7 @@ pub(super) struct Stored {
     /// When the passphrase was used last.
     count: u64,
     up: u64,
-    lock: QuickLock,
+    pub(super) lock: QuickLock,
     /// The secret of the lock. Only the device can open this, after a finger.
     sealed: Vec<u8>,
 }
