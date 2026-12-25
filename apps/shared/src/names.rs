@@ -28,7 +28,8 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Exactly what [`hex`] writes.
+/// Only [`parse`] uses this, and it accepts nothing that [`name`] would write
+/// differently.
 fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
     let mut out = [0; N];
     if text.len() != 2 * N {
@@ -37,7 +38,7 @@ fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
     for (byte, pair) in out.iter_mut().zip(text.as_bytes().chunks(2)) {
         *byte = u8::from_str_radix(str::from_utf8(pair).ok()?, 16).ok()?;
     }
-    (hex(&out) == text).then_some(out)
+    Some(out)
 }
 
 fn name(store: &StoreId, mark: Mark) -> String {
@@ -266,6 +267,18 @@ mod tests {
     }
 
     #[test]
+    fn two_vaults_do_not_disturb_each_other() {
+        let (_, mut counter) = counter();
+        let (one, two) = ([1; 16], [2; 16]);
+        counter.register(&one, mark(1, 1)).unwrap();
+        counter.register(&two, mark(1, 5)).unwrap();
+        counter.advance(&two, mark(1, 5), mark(2, 6)).unwrap();
+        counter.advance(&two, mark(2, 6), mark(3, 7)).unwrap();
+        assert_eq!(counter.read(&one), Ok(Some(mark(1, 1))));
+        assert_eq!(counter.read(&two), Ok(Some(mark(3, 7))));
+    }
+
+    #[test]
     fn a_silent_one_is_not_an_empty_one() {
         let (names, counter) = counter();
         assert!(counter.is_empty());
@@ -292,9 +305,12 @@ mod tests {
             name(&store, mark(7, 8)),
         ] {
             let (names, counter) = counter();
-            let mut there = names.names.lock().unwrap();
-            there.extend([good.clone(), wrong.clone()]);
-            drop(there);
+            names.names.lock().unwrap().insert(wrong.clone());
+            if wrong != name(&store, mark(7, 8)) {
+                let alone = counter.read(&store);
+                assert_eq!(alone, Err(AnchorError::Unavailable), "{wrong}");
+            }
+            names.names.lock().unwrap().insert(good.clone());
             assert_eq!(
                 counter.read(&store),
                 Err(AnchorError::Unavailable),
