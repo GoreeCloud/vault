@@ -357,7 +357,7 @@ fn passkeys_of_a_login() {
             "id": key["id"], "name": "Blue key", "device": "", "keeper": "security-key",
             "kept": "In a security key", "state": "Needs the security key",
             "website": "router.example", "account": "Zo\u{eb} \"Z\"", "made": "Dec 23",
-            "used": "Never", "ready": false, "aside": false,
+            "used": "Never", "ready": false, "aside": false, "number": "",
         })
     );
     let id = key["id"].clone();

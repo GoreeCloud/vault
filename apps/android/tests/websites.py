@@ -101,18 +101,24 @@ class Website:
             require_user_verification=True)
 
 
-def tap_android(phone, *words):
-    """A button of Android's own list, which has other words in each version."""
+GO_ON = ("Create", "Continue", "Save", "Sign in", "Next", "Use")
+
+
+def android(phone, *words):
+    """A line or a button of Android's own list, which has other words in each version."""
     end = time.time() + 40
     while True:
         nodes = phone.nodes()
         for word in words:
-            hit = phone.look(word, last=True, nodes=nodes)
-            if hit and hit[2].lower().startswith(word.lower()):
-                phone.shell("input", "tap", str(hit[0]), str(hit[1]))
-                time.sleep(1.5)
-                return
-        assert time.time() < end, f"not in Android's list: {words}. There is: {phone.said()}"
+            for node in nodes:
+                text = node.get("text") or node.get("content-desc") or ""
+                # The title of the list begins like its button, but it is a whole sentence.
+                if text.lower().startswith(word.lower()) and len(text) < len(word) + 8:
+                    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+                    phone.shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+                    time.sleep(1.5)
+                    return
+        assert time.time() < end, f"not in Android's list: {words}. There is: {phone.said(nodes)}"
         time.sleep(1)
 
 
@@ -120,6 +126,15 @@ def check(phone):
     def passed(what, good=True):
         assert good, what
         print(f"API {phone.api}: {what}", flush=True)
+
+    def finger(number=1):
+        time.sleep(1)
+        phone.finger(number)
+
+    def nothing_offered(told):
+        """No list with Vault on it, and the page heard that nothing is there."""
+        assert "refused" in told, told
+        return "NoCredential" in told["refused"] or "NO_CREDENTIAL" in told["refused"] or "NO_CREATE" in told["refused"] or "NoCreate" in told["refused"]
 
     site = Website(phone)
     for file in (APK, apk("known"), apk("stranger")):
@@ -137,23 +152,48 @@ def check(phone):
     phone.key("KEYCODE_HOME")
     time.sleep(3)
 
+    # The first passkey, in a vault that is locked, on a phone without a screen lock.
     site.register("ada")
-    phone.picture("android-list-new")
+    time.sleep(4)
+    phone.picture("android-new")
     print(phone.said(), flush=True)
-    tap_android(phone, "Create", "Continue", "Save", "Next")
+    android(phone, *GO_ON)
     phone.see("Your vault is locked")
-    passed("the vault has to be opened first")
-    phone.picture("locked-over-the-website")
+    phone.picture("locked")
     phone.open()
     phone.see("Save a new passkey", 60)
+    phone.see("ada at id.example.org")
+    passed("the vault has to be opened first")
     phone.tap("Save passkey")
     phone.see("Give this phone a screen lock")
-    passed("a phone without a screen lock cannot check anybody")
+    passed("nothing is saved on a phone that cannot check anybody")
     phone.shell("locksettings", "set-pin", PIN)
     phone.tap("Save passkey")
-    phone.see("For id.example.org")
+    phone.see("Save the passkey")
     phone.picture("android-checks")
+    phone.shell("input", "text", PIN)
+    phone.key("KEYCODE_ENTER")
+    first = site.new()
+    passed("a passkey of this phone, checked with the screen lock", first.user_verified and first.credential_device_type == "single_device")
+    phone.key("KEYCODE_HOME")
+    phone.add_finger(1)
+
+    # Signing in with it, with a finger.
+    site.sign_in()
+    time.sleep(4)
+    phone.picture("android-sign-in")
     print(phone.said(), flush=True)
+    android(phone, "Continue", "Sign in", "Open GoreeCloud Vault", "ada")
+    if phone.look("Your vault is locked"):  # it took too long
+        phone.open()
+        android(phone, "Continue", "Sign in", "ada")
+    phone.see("Sign in with a passkey", 60)
+    phone.see("Belongs to this phone. Never used")
+    phone.picture("sign-in-one")
+    phone.tap("Sign in", last=True)
+    finger()
+    done = site.signed()
+    passed("signing in with it", done.user_verified and not done.credential_backed_up)
 
 
 if __name__ == "__main__":
