@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -215,6 +216,9 @@ internal fun Press(text: String, modifier: Modifier = Modifier, loud: Boolean = 
         Say(text, size = 18, weight = 650, color = if (loud) colors.onBrand else colors.text, align = TextAlign.Center)
     }
 }
+
+/** Puts the words of a Link in line with what is above it: its own edge reaches a little further. */
+internal val IN_LINE = Modifier.offset(x = (-8).dp)
 
 @Composable
 internal fun Link(

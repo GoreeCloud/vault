@@ -129,7 +129,12 @@ class Phone:
                 nodes = self.nodes()
                 hit, now = self.look(text, nodes=nodes), self.said(nodes)
                 if hit and (self.high * 0.05 < hit[1] < self.high * 0.82 or now == before and hit[1] < self.high * 0.97):
-                    return hit
+                    # On a busy phone the list can still be gliding. What is tapped then is what comes next.
+                    again = self.look(text)
+                    if again and again[:2] == hit[:2]:
+                        return hit
+                    before = None
+                    continue
                 # A busy phone can miss a swipe, so one that did nothing is not the end yet.
                 still = still + 1 if now == before else 0
                 if still == 2:

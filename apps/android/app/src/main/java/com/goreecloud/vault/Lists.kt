@@ -268,7 +268,7 @@ internal fun Types(rows: List<Row>?, open: (String) -> Unit) = Inner(sides = fal
     }
     if (rows == null) Say("What do you want to keep?", Modifier.padding(start = SIDE, end = SIDE, bottom = 12.dp), 17, color = colors.soft)
     kinds.chunked(2).forEachIndexed { at, pair ->
-        Row(Modifier.fillMaxWidth().ruled(top = at == 0)) {
+        Row(Modifier.fillMaxWidth().ruled(top = at == 0 && rows == null)) {
             for (kind in pair) {
                 val count = rows?.count { it.kind == kind.word }
                 Row(
@@ -344,8 +344,8 @@ internal fun InFolder(keeper: Keeper, shown: Shown, id: Int) {
                 Field("Name of the folder", name, onDone = save) { keeper.touch() }
                 Press("Save the name", Modifier.fillMaxWidth(), onClick = save)
             } else {
-                Link("Rename the folder") { renaming = true }
-                Link("Remove the folder, but nothing in it", color = LocalColors.current.bad) {
+                Link("Rename the folder", IN_LINE) { renaming = true }
+                Link("Remove the folder, but nothing in it", IN_LINE, color = LocalColors.current.bad) {
                     keeper.ask("remove-folder", "folder" to id) { if (it.folders.none { folder -> folder.id == id }) keeper.arrive(Spot.Folders) }
                 }
             }

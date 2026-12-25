@@ -53,7 +53,7 @@ internal fun Item(keeper: Keeper, shown: Shown, item: Entry) {
             Back(from, keeper::closeItem)
             if (item.kind.isNotEmpty()) Link("Change") { keeper.ask("edit", "existing" to true) }
         }
-        Row(Modifier.padding(top = 10.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 10.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (row != null) Tile(row)
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                 Title(item.name, size = 28)
@@ -72,7 +72,7 @@ internal fun Item(keeper: Keeper, shown: Shown, item: Entry) {
                 ) { Star(on) }
             }
         }
-        Said(shown, Modifier.padding(bottom = 12.dp))
+        Said(shown, Modifier.padding(bottom = 8.dp))
         when {
             item.readable -> Login(keeper, shown, item)
             item.parts.isNotEmpty() -> Parts(keeper, shown, item)
@@ -92,9 +92,9 @@ internal fun Item(keeper: Keeper, shown: Shown, item: Entry) {
                 Fact("Folders", folders.joinToString { it.name }, Modifier.weight(1f))
                 Icon(RIGHT, colors.edge, 20.dp)
             }
-            Link(if (item.hidden) "Put it back on the lists" else "Hide it") { keeper.hide(!item.hidden) }
+            Link(if (item.hidden) "Put it back on the lists" else "Hide it", IN_LINE) { keeper.hide(!item.hidden) }
         }
-        Link("Remove", color = colors.bad) { keeper.remove() }
+        Link("Remove", IN_LINE, color = colors.bad) { keeper.remove() }
         if (item.readable) {
             Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
                 val hidden = shown.password == null
@@ -288,7 +288,7 @@ internal fun Edit(keeper: Keeper, shown: Shown) {
             Field("User name", user, onChange = typed)
             Column(Modifier.background(colors.canvas, RoundedCornerShape(18.dp)).padding(16.dp, 12.dp)) {
                 Characters(shown.fresh.orEmpty(), numbered = false)
-                Link("Make another", onClick = ::make)
+                Link("Make another", IN_LINE, onClick = ::make)
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     Say("Length", size = 15, weight = 600)
                     Say("$length characters", size = 15, color = colors.soft)
