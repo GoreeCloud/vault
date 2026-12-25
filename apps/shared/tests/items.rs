@@ -612,3 +612,78 @@ fn unknown_fields_are_shown_and_survive_a_change() {
     phone.save("Cellar", &[("door-code", "0001"), ("floor", "2")]);
     assert_eq!((phone.said(), parts(&phone)), ("Saved.", wanted.into()));
 }
+
+#[test]
+fn a_list_never_shows_a_secret() {
+    let mut phone = Phone::ready();
+    phone.item(
+        Kind::Token,
+        "Weather service",
+        &[("token", "made-up-token")],
+    );
+    phone.item(Kind::Note, "A plan", &[("text", "dig a pond")]);
+    phone.item(Kind::Medical, "Ada", &[("blood-type", "0")]);
+    phone.item(
+        Kind::Wifi,
+        "Guests",
+        &[("password", "made-up words"), ("network", "Attic")],
+    );
+    let seen = |name: &str| phone.row(name).user.clone();
+    assert_eq!(seen("Weather service"), "Token");
+    assert_eq!(seen("A plan"), "Secure note");
+    assert_eq!(seen("Ada"), "Medical card");
+    assert_eq!(seen("Guests"), "Attic");
+    for secret in ["made-up", "pond"] {
+        assert!(phone.search(secret).is_empty(), "{secret}");
+    }
+}
+
+#[test]
+fn a_change_after_the_backup_is_noticed() {
+    let mut phone = Phone::ready();
+    let out_of_date = |phone: &Phone| {
+        let mut looks = phone.view().looks.iter();
+        looks.any(|look| look.what == LookAt::Backup)
+    };
+    phone.login("Home router");
+    let id = phone.row("Home router").id;
+    let changes = [
+        Ask::Save(["Router", "me", "", ""].map(String::from)),
+        Ask::Favorite(true),
+        Ask::Remove,
+    ];
+    for change in changes {
+        phone.ask(Ask::BackUp);
+        assert!(!out_of_date(&phone), "{}", phone.said());
+        let id = phone.view().rows.first().map_or(id, |row| row.id);
+        phone.ask(Ask::Pick(id));
+        if matches!(change, Ask::Save(_)) {
+            phone.ask(Ask::Edit(true));
+        }
+        let sure = matches!(change, Ask::Remove);
+        phone.ask(change);
+        if sure {
+            phone.ask(Ask::Remove);
+            phone.login("Another");
+        }
+        assert!(out_of_date(&phone), "{}", phone.said());
+    }
+}
+
+#[test]
+fn a_secret_cannot_be_photographed_although_the_rest_can() {
+    use goreecloud_vault_app::vault::{Capture, Setting};
+    let mut phone = Phone::ready();
+    phone.item(Kind::Card, "Family card", &[("number", CARD)]);
+    phone.ask(Ask::Setting(Setting::Screenshots(Capture::Always)));
+    assert!(!phone.view().covered_when_left());
+    phone.ask(Ask::ShowPart(Some("number".into())));
+    assert!(phone.view().covered_when_left());
+    phone.ask(Ask::ShowPart(None));
+    assert!(!phone.view().covered_when_left());
+    phone.ask(Ask::Generate(Recipe::Pin(6)));
+    assert!(phone.view().covered_when_left());
+    phone.ask(Ask::Go(Page::Passwords));
+    phone.ask(Ask::New(Kind::Card));
+    assert!(phone.view().covered_when_left(), "a number is typed there");
+}

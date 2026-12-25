@@ -1216,7 +1216,11 @@ fn the_app_opens_the_same_vault() {
     let list = desk.say("list", "").good();
     assert!(!list.contains("Diary") && !list.contains("Hidden items") && !list.contains("Made up"));
     desk.say("name Diary diary", "").good();
-    assert_eq!(desk.get("diary").len(), 20, "its owner can still ask for it");
+    assert_eq!(
+        desk.get("diary").len(),
+        20,
+        "its owner can still ask for it"
+    );
     assert!(
         desk.say("list", "")
             .good()
@@ -1229,10 +1233,19 @@ fn the_app_opens_the_same_vault() {
     let lamp = desk.get("lamp");
     let mut helper = Assistant::start(&desk);
     let wish = |item: &str| json!({"want": "see", "item": item, "reason": "made up"});
-    assert!(!helper.tool("vault_list", json!({})).unwrap().contains("iary"));
+    assert!(
+        !helper
+            .tool("vault_list", json!({}))
+            .unwrap()
+            .contains("iary")
+    );
     let hidden = helper.tool("vault_ask", wish("diary")).unwrap_err();
     let missing = helper.tool("vault_ask", wish("nothing")).unwrap_err();
-    assert_eq!(hidden.replace("diary", "nothing"), missing, "it is not told that there is one");
+    assert_eq!(
+        hidden.replace("diary", "nothing"),
+        missing,
+        "it is not told that there is one"
+    );
     let new = json!({"kind": "token", "name": "lamp"});
     let refused = helper.tool("vault_make", new).unwrap_err();
     assert!(refused.contains("has the title lamp"), "{refused}");

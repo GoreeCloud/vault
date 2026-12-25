@@ -349,6 +349,7 @@ version = "0.0.0"
 dependencies = [
  "goreecloud-vault-app",
  "goreecloud-vault-passwords",
+ "goreecloud-vault-records",
  "jni",
  "serde",
  "serde_json",
