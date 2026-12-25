@@ -437,7 +437,7 @@ fn an_old_file_is_noticed_and_a_backup_brings_everything_back() {
     desk.ask(Ask::BackUp);
     assert_eq!(desk.note(), (Tone::Good, "Backup made."));
     assert_eq!(desk.view().page, Page::Backups);
-    assert!(desk.view().backups[0].text.ends_with("2 passwords."));
+    assert!(desk.view().backups[0].text.ends_with("2 items."));
     desk.ask(Ask::Lock);
     desk.put_back("old.db");
 
@@ -455,12 +455,12 @@ fn an_old_file_is_noticed_and_a_backup_brings_everything_back() {
     assert!(
         copies[0]
             .text
-            .contains("1 password. Backup 1 has all of it, and more.")
+            .contains("1 item. Backup 1 has all of it, and more.")
     );
     assert!(
         copies[1]
             .text
-            .contains("2 passwords. Has everything from this computer, and more.")
+            .contains("2 items. Has everything from this computer, and more.")
     );
     assert_eq!(desk.view().picked_copy, 1, "the newest one is suggested");
     assert_eq!(desk.view().total, 0, "nothing was opened");
