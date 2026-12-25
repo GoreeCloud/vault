@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.39 |
-| Last edited | 2026-12-25T04:29:39-06:00 |
+| Internal revision | rev.40 |
+| Last edited | 2026-12-25T05:39:48-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-25
 
+- Propose [how Vault becomes safe for real passwords](REAL-PASSWORDS.md): the phone first, with a counter in its protected key storage, then Linux with Keyring's service. It says from whom Vault protects, who may ask for what, which evidence is needed, and where the owner has to say yes. A proposal, no code.
 - Move in from another password manager, in the preview for Android and with `gc-vault import`. Vault shows what is in the file before it stores anything, names what stays behind, skips what is here already, and stores the rest in one step or not at all. The Android app then offers to delete the file. The app for Linux has no screens for it yet. Made-up exports only. [How it works](MOVING-IN.md).
 
 ## 2026-12-24
