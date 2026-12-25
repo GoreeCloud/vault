@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -136,9 +135,9 @@ internal fun Rows(keeper: Keeper, shown: Shown, rows: List<Row>, empty: String, 
 private val NUMBERS = listOf("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")
 
 @Composable
-internal fun Dashboard(keeper: Keeper, shown: Shown) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = underBar())) {
+internal fun Dashboard(keeper: Keeper, shown: Shown, wide: Boolean) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = underBar())) {
     val rows = shown.rows
-    item { Hero(keeper, shown) }
+    item { Hero(keeper, shown, wide) }
     item { Notice(shown) }
     if (shown.looks.isNotEmpty()) {
         item { Section("Needs a look") }
@@ -187,8 +186,7 @@ private fun Section(name: String) =
     Title(name, Modifier.fillMaxWidth().ruled().padding(start = SIDE, end = SIDE, top = 20.dp, bottom = 8.dp), 18)
 
 @Composable
-private fun Hero(keeper: Keeper, shown: Shown) {
-    val wide = LocalConfiguration.current.screenWidthDp >= 840
+private fun Hero(keeper: Keeper, shown: Shown, wide: Boolean) {
     val flagged = shown.rows.count { it.twice || it.weak || it.soon }
     val (total, looks) = shown.total to shown.looks.size
     Column(

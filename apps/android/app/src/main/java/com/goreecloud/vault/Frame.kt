@@ -125,7 +125,7 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         shown.page == "edit" -> key(shown.form) { if (shown.formName == null) Edit(keeper, shown) else ItemForm(keeper, shown) }
         shown.page == "screenshots" -> Screenshots(keeper, shown)
         keeper.reading && shown.picked != null -> Item(keeper, shown, shown.picked)
-        else -> Frame(keeper, shown) { Spots(keeper, shown, window) }
+        else -> Frame(keeper, shown) { Spots(keeper, shown, window, it) }
     }
     val up = keeper.spot.up
     val back: (() -> Unit)? = when {
@@ -146,10 +146,10 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
 }
 
 @Composable
-private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity) {
+private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity, wide: Boolean) {
     val rows = shown.rows
     when (val spot = keeper.spot) {
-        Spot.Dashboard -> Dashboard(keeper, shown)
+        Spot.Dashboard -> Dashboard(keeper, shown, wide)
         Spot.Logins -> Rows(keeper, shown, rows.filter { it.kind == "password" }, "There are no logins yet. The plus button makes the first one.")
         Spot.Favorites -> Rows(keeper, shown, rows.filter { it.favorite }, "Nothing is a favorite yet. Open something and tap the star.")
         is Spot.OfKind -> Rows(keeper, shown, rows.filter { it.kind == spot.word }, "There is nothing of this kind yet.")
@@ -223,7 +223,7 @@ internal fun underBar(): Dp = 188.dp + WindowInsets.safeDrawing.only(WindowInset
 
 /** The sidebar, the header, the four buttons and the profile, around one place. */
 @Composable
-private fun Frame(keeper: Keeper, shown: Shown, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Frame(keeper: Keeper, shown: Shown, content: @Composable (Boolean) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val colors = LocalColors.current
     val wide = maxWidth >= WIDE
     val spot = keeper.spot
@@ -235,7 +235,7 @@ private fun Frame(keeper: Keeper, shown: Shown, content: @Composable () -> Unit)
                     Spot.Dashboard, Spot.Search -> {}
                     else -> Header(keeper, shown, spot, wide)
                 }
-                content()
+                content(wide)
             }
             if (spot == Spot.Dashboard || spot == Spot.Logins || spot == Spot.Favorites || spot == Spot.Types || spot is Spot.OfKind || spot is Spot.InFolder) {
                 Add(keeper, wide)
