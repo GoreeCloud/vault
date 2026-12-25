@@ -936,6 +936,8 @@ def moving_in(phone, passed):
     passed("an export is shown before it is stored", "made-Up-1!" not in words)
     phone.picture("found")
     phone.scroll()
+    if not phone.look("Keep the folders"):  # a busy phone does not scroll as far each time
+        phone.scroll()
     phone.see("Keep the folders")
     phone.picture("found-end")
     phone.tap("Cancel")
