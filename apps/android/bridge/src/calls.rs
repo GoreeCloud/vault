@@ -7,11 +7,12 @@
 use crate::message;
 use goreecloud_vault_app::folder::Folder;
 use goreecloud_vault_app::names::Names;
-use goreecloud_vault_app::vault::{Boot, Device, Vault};
+use goreecloud_vault_app::vault::{Boot, Device, DeviceKeys, This, Vault};
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JObject};
 use jni::refs::Global;
 use jni::sys::{jint, jlong};
+use jni::strings::JNIStr;
 use jni::{Env, EnvUnowned, JValue, JavaVM, jni_sig, jni_str};
 use std::fmt;
 use std::fs::File;
@@ -46,10 +47,11 @@ impl From<&str> for Failed {
     }
 }
 
-/// The phone's place for keys. `Marks.kt` does what is asked and says how it went.
+/// The phone's place for keys, as `Marks.kt` or `Keys.kt` reaches it. They do what
+/// is asked and say how it went.
 struct Phone {
     java: JavaVM,
-    marks: Global<JObject<'static>>,
+    there: Global<JObject<'static>>,
 }
 
 impl Phone {
@@ -59,38 +61,81 @@ impl Phone {
     }
 }
 
-impl Names for Phone {
-    fn all(&self) -> Option<Vec<String>> {
-        let bytes = self.ask(|env| {
-            let answer = env.call_method(&self.marks, jni_str!("all"), jni_sig!("()[B"), &[]);
+impl Phone {
+    /// Call something that takes bytes and gives bytes. `None` if it gave none.
+    fn bytes(&self, what: &'static JNIStr, with: &[&[u8]]) -> Option<Vec<u8>> {
+        self.ask(|env| {
+            let with = with.iter().map(|bytes| env.byte_array_from_slice(bytes));
+            let with = with.collect::<Result<Vec<_>, _>>()?;
+            let given: Vec<_> = with.iter().map(|bytes| JValue::Object(bytes)).collect();
+            let answer = match given.len() {
+                0 => env.call_method(&self.there, what, jni_sig!("()[B"), &given),
+                1 => env.call_method(&self.there, what, jni_sig!("([B)[B"), &given),
+                _ => env.call_method(&self.there, what, jni_sig!("([B[B)[B"), &given),
+            };
             let answer = env.cast_local::<JByteArray>(answer?.l()?)?;
             if answer.is_null() {
-                return Err("Android did not say which keys there are.".into());
+                return Err("The phone's place for keys gave no answer.".into());
             }
             Ok(env.convert_byte_array(&answer)?)
-        })?;
-        let names = String::from_utf8(bytes).ok()?;
+        })
+    }
+
+    fn does(&self, what: &'static JNIStr, name: &str) -> bool {
+        let done = self.ask(|env| {
+            let name = env.byte_array_from_slice(name.as_bytes())?;
+            let name = [JValue::Object(&name)];
+            let done = env.call_method(&self.there, what, jni_sig!("([B)Z"), &name);
+            Ok(done?.z()?)
+        });
+        done == Some(true)
+    }
+}
+
+impl Names for Phone {
+    fn all(&self) -> Option<Vec<String>> {
+        let names = String::from_utf8(self.bytes(jni_str!("all"), &[])?).ok()?;
         Some(names.lines().map(str::to_owned).collect())
     }
 
     fn make(&self, name: &str) -> bool {
-        let made = self.ask(|env| {
-            let name = env.byte_array_from_slice(name.as_bytes())?;
-            let name = [JValue::Object(&name)];
-            let made = env.call_method(&self.marks, jni_str!("make"), jni_sig!("([B)Z"), &name);
-            Ok(made?.z()?)
-        });
-        made == Some(true)
+        self.does(jni_str!("make"), name)
     }
 
     fn remove(&self, name: &str) -> bool {
-        let gone = self.ask(|env| {
-            let name = env.byte_array_from_slice(name.as_bytes())?;
-            let name = [JValue::Object(&name)];
-            let gone = env.call_method(&self.marks, jni_str!("remove"), jni_sig!("([B)Z"), &name);
-            Ok(gone?.z()?)
-        });
-        gone == Some(true)
+        self.does(jni_str!("remove"), name)
+    }
+}
+
+fn hex(id: &[u8]) -> String {
+    id.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    let pairs = text.as_bytes().chunks(2);
+    let byte = |pair: &[u8]| u8::from_str_radix(str::from_utf8(pair).ok()?, 16).ok();
+    let id: Vec<_> = pairs.map(byte).collect::<Option<_>>()?;
+    // Whatever Vault would have written differently is none of its names.
+    (hex(&id) == text).then_some(id)
+}
+
+impl DeviceKeys for Phone {
+    fn all(&self) -> Option<Vec<Vec<u8>>> {
+        let names = String::from_utf8(self.bytes(jni_str!("all"), &[])?).ok()?;
+        Some(names.lines().filter_map(unhex).collect())
+    }
+
+    fn public(&self, id: &[u8]) -> Option<[u8; 65]> {
+        let public = self.bytes(jni_str!("public"), &[hex(id).as_bytes()])?;
+        public.try_into().ok()
+    }
+
+    fn sign(&self, id: &[u8], message: &[u8]) -> Option<Vec<u8>> {
+        self.bytes(jni_str!("sign"), &[hex(id).as_bytes(), message])
+    }
+
+    fn remove(&self, id: &[u8]) -> bool {
+        self.does(jni_str!("remove"), &hex(id))
     }
 }
 
@@ -103,16 +148,27 @@ fn clock() -> u64 {
     now.map_or(0, |time| time.as_secs())
 }
 
-fn open(folder: &[u8], starts: jlong, phone: Phone) -> Result<(), Failed> {
+fn open(
+    folder: &[u8],
+    starts: jlong,
+    marks: Phone,
+    keys: Phone,
+    name: Vec<u8>,
+) -> Result<(), Failed> {
     let folder = std::str::from_utf8(folder).map_err(|_| "That is not a folder.")?;
-    let phone: Arc<dyn Names> = Arc::new(phone);
-    let folder = Folder::open_with(Path::new(folder), Some(phone)).map_err(Failed)?;
+    let marks: Arc<dyn Names> = Arc::new(marks);
+    let folder = Folder::open_with(Path::new(folder), Some(marks)).map_err(Failed)?;
     let mut vault = Vault::new(folder, Arc::new(clock), Device::Phone);
     // A phone that does not say this could be restarted without being noticed.
     if let Ok(count) = u64::try_from(starts) {
         let up = Arc::new(|| UP.load(Ordering::Relaxed));
         vault = vault.with_finger(Boot { count, up });
     }
+    vault.is_on(This {
+        name: String::from_utf8_lossy(&name).into_owned(),
+        ..This::default()
+    });
+    let vault = vault.with_keys(Arc::new(keys));
     *VAULT.lock().map_err(|_| "Vault stopped earlier.")? = Some(vault);
     Ok(())
 }
@@ -124,8 +180,8 @@ fn with<T>(up: jlong, act: impl FnOnce(&mut Vault) -> T) -> Result<T, Failed> {
 }
 
 // SAFETY: the name belongs to this package and class alone, and the arguments
-// are what `external fun open(folder: ByteArray, starts: Long, marks: Marks)`
-// passes. The `jni` crate stops a panic from leaving Rust.
+// are what `external fun open(folder: ByteArray, starts: Long, marks: Marks,
+// keys: Keys, name: ByteArray)` passes. The `jni` crate stops a panic from leaving Rust.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_goreecloud_vault_Bridge_open<'local>(
@@ -134,13 +190,19 @@ extern "system" fn Java_com_goreecloud_vault_Bridge_open<'local>(
     folder: JByteArray<'local>,
     starts: jlong,
     marks: JObject<'local>,
+    keys: JObject<'local>,
+    name: JByteArray<'local>,
 ) {
     let done = env.with_env(|env: &mut Env| -> Result<(), Failed> {
-        let phone = Phone {
-            java: env.get_java_vm()?,
-            marks: env.new_global_ref(&marks)?,
+        let mut phone = |there: &JObject<'local>| -> Result<_, Failed> {
+            Ok(Phone {
+                java: env.get_java_vm()?,
+                there: env.new_global_ref(there)?,
+            })
         };
-        open(&env.convert_byte_array(&folder)?, starts, phone)
+        let (marks, keys) = (phone(&marks)?, phone(&keys)?);
+        let folder = env.convert_byte_array(&folder)?;
+        open(&folder, starts, marks, keys, env.convert_byte_array(&name)?)
     });
     done.resolve::<ThrowRuntimeExAndDefault>();
 }

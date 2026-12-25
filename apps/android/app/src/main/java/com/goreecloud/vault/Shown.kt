@@ -34,10 +34,36 @@ internal data class Passkey(
     val used: String,
     val ready: Boolean,
     val aside: Boolean,
+    /** Its number at the website, by which this phone finds its key. */
+    val number: String,
 )
 
 /** What becomes of two logins, while a person decides. */
 internal data class Joining(val other: Int, val lines: List<Line>)
+
+/** What a person decides about before a passkey is saved. */
+internal data class Saving(
+    val id: ByteArray,
+    val address: String,
+    val account: String,
+    val login: Folder?,
+    val fits: Boolean,
+    val passkeys: List<Passkey>,
+    val nameThere: String,
+    val nameAlone: String,
+)
+
+/** What a person can sign in with. */
+internal data class Offer(val ready: List<Passkey>, val securityKeys: List<Passkey>, val away: List<Passkey>)
+
+/** What Vault says to a website. At most one of these is there. */
+internal data class Told(
+    val accounts: List<Pair<ByteArray, String>>? = null,
+    val saving: Saving? = null,
+    val offer: Offer? = null,
+    val answer: String? = null,
+    val refused: String? = null,
+)
 
 internal data class Folder(val id: Int, val name: String)
 
@@ -135,6 +161,7 @@ internal data class Shown(
     val loose: List<Passkey>,
     val same: List<List<Int>>,
     val joining: Joining?,
+    val website: Told,
 ) {
     val open get() = place == "open"
 
@@ -165,7 +192,7 @@ internal data class Shown(
                 Passkey(
                     getInt("id"), getString("name"), getString("device"), getString("keeper"), getString("kept"),
                     getString("state"), getString("website"), getString("account"), getString("made"), getString("used"),
-                    getBoolean("ready"), getBoolean("aside"),
+                    getBoolean("ready"), getBoolean("aside"), getString("number"),
                 )
             }
         }
@@ -173,6 +200,19 @@ internal data class Shown(
         private fun JSONObject.named(name: String) = getJSONArray(name).each {
             getJSONObject(it).run { Folder(getInt("id"), getString("name")) }
         }
+
+        private fun JSONObject.told() = Told(
+            optJSONArray("accounts")?.each { getJSONObject(it).run { bytes("user")!! to getString("name") } },
+            optJSONObject("saving")?.run {
+                Saving(
+                    bytes("id")!!, getString("address"), getString("account"),
+                    optJSONObject("login")?.run { Folder(getInt("id"), getString("name")) }, getBoolean("fits"),
+                    passkeys("passkeys"), getString("nameThere"), getString("nameAlone"),
+                )
+            },
+            optJSONObject("offer")?.run { Offer(passkeys("ready"), passkeys("securityKeys"), passkeys("away")) },
+            text("answer"), text("refused"),
+        )
 
         fun from(answer: ByteArray) = JSONObject(String(answer)).run {
             Shown(
@@ -242,6 +282,7 @@ internal data class Shown(
                 loose = passkeys("loose"),
                 same = getJSONArray("same").each { getJSONArray(it).each { at -> getInt(at) } },
                 joining = optJSONObject("joining")?.run { Joining(getInt("other"), lines("lines")) },
+                website = optJSONObject("website")?.told() ?: Told(),
             )
         }
     }

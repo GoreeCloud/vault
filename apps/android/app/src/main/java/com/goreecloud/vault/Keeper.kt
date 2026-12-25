@@ -11,6 +11,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
@@ -66,9 +67,10 @@ internal class Keeper(private val app: Application) {
     private val seen = app.getSharedPreferences("tips", Context.MODE_PRIVATE)
     private var touched = 0L
     val finger = Finger(app)
+    val keys = Keys(app)
 
     /** The window, if there is one. It is told first what may be photographed. */
-    var front: MainActivity? = null
+    var front: VaultWindow? = null
 
     var shown by mutableStateOf<Shown?>(null)
         private set
@@ -127,7 +129,10 @@ internal class Keeper(private val app: Application) {
     init {
         worker.execute {
             val starts = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
-            val why = runCatching { Bridge.open(folder.path.toByteArray(), starts.toLong(), Marks()) }.exceptionOrNull()
+            val name = Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
+            val why = runCatching {
+                Bridge.open(folder.path.toByteArray(), starts.toLong(), Marks(), keys, name.toByteArray())
+            }.exceptionOrNull()
             main.post { if (why == null) ask("touch") else trouble = why.message ?: why.toString() }
         }
     }
@@ -184,10 +189,10 @@ internal class Keeper(private val app: Application) {
         new.copy?.let { copy(it, new.clearAfter) }
         // Vault forgot its part, so this one is good for nothing any more.
         if (new.finger == "off" && shown?.finger != "off") finger.forget()
-        shown = new.copy(copy = null, seal = null)
+        shown = new.copy(copy = null, seal = null, website = Told())
     }
 
-    private fun say(tone: String, note: String) {
+    fun say(tone: String, note: String) {
         shown = shown?.copy(tone = tone, note = note)
     }
 

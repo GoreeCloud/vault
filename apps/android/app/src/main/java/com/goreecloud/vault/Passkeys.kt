@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 private const val KEY = "M8 12.5A4.5 4.5 0 1 0 8 3.5A4.5 4.5 0 0 0 8 12.5ZM11.2 11.2L20 20M16.7 16.7L19.2 14.2M13.6 13.6L15.6 11.6"
 private const val SAFE =
     "M4 4.5H20V18.5H4ZM12 15A3.5 3.5 0 1 0 12 8A3.5 3.5 0 0 0 12 15ZM12 10V13M10.7 10.75L13.3 12.25M13.3 10.75L10.7 12.25M6.5 18.5V20.5M17.5 18.5V20.5"
-private const val STICK =
+internal const val STICK =
     "M8.5 3.5H15.5V8H8.5ZM7 8H17V18A2.5 2.5 0 0 1 14.5 20.5H9.5A2.5 2.5 0 0 1 7 18ZM12 14.6A1.5 1.5 0 1 0 12 11.6A1.5 1.5 0 0 0 12 14.6Z"
 private const val PHONE = "M8 3H16A1.6 1.6 0 0 1 17.6 4.6V19.4A1.6 1.6 0 0 1 16 21H8A1.6 1.6 0 0 1 6.4 19.4V4.6A1.6 1.6 0 0 1 8 3ZM11 18H13"
 private const val TABLET =
@@ -68,7 +68,7 @@ internal fun Keys(count: Int) = Row(
 }
 
 @Composable
-private fun Entry(icon: String, title: String, text: String, first: Boolean, side: Dp = 0.dp, end: @Composable () -> Unit = {}, onClick: (() -> Unit)? = null) = Row(
+internal fun Entry(icon: String, title: String, text: String, first: Boolean, side: Dp = 0.dp, end: @Composable () -> Unit = {}, onClick: (() -> Unit)? = null) = Row(
     Modifier
         .fillMaxWidth()
         .ruled(top = first)
@@ -107,7 +107,7 @@ internal fun Passkeys(keeper: Keeper, item: Entry) {
         val save = { keeper.ask("security-key", "name" to name.text.toString()) }
         Column(Modifier.padding(bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
             Say(
-                "A website asks Vault for a passkey of this phone. That comes later. " +
+                "A website asks for a passkey, and then Vault opens by itself. " +
                     "A security key you can write down here, so that you know where it works. Its key stays in it.",
                 size = 15, color = colors.soft,
             )

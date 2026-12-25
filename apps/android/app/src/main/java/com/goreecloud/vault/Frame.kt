@@ -84,14 +84,13 @@ import kotlinx.coroutines.delay
 
 /** From this width on, the sidebar stays and the buttons are in it. */
 private val WIDE = 840.dp
-private val ROUND = RoundedCornerShape(13.dp)
-private val SHADE = Color(0x8F080D1E)
-private val SIDE_LINE = Color(0xFF33457A)
+internal val ROUND = RoundedCornerShape(13.dp)
+internal val SHADE = Color(0x8F080D1E)
+internal val SIDE_LINE = Color(0xFF33457A)
 internal val PALE = Color(0xFFC6D0E8)
 internal val LocalKeeper = staticCompositionLocalOf<Keeper> { error("There is no Keeper.") }
 
 /** Whatever Vault wants to be seen. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun VaultScreen(keeper: Keeper, window: MainActivity) {
     val shown = keeper.shown
@@ -104,20 +103,22 @@ internal fun VaultScreen(keeper: Keeper, window: MainActivity) {
                 isAppearanceLightNavigationBars = shown != null && !keeper.covered && !shown.dark && !keeper.sidebar
             }
         }
-        // Ask the keyboard not to learn anything in any field of Vault.
-        InterceptPlatformTextInput({ request, next ->
-            next.startInputMethod(
-                PlatformTextInputMethodRequest { info ->
-                    val connection = request.createInputConnection(info)
-                    info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-                    connection
-                },
-            )
-        }) {
-            Screens(keeper, shown, window)
-        }
+        ForgetfulKeyboard { Screens(keeper, shown, window) }
     }
 }
+
+/** Ask the keyboard not to learn anything in any field of Vault. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun ForgetfulKeyboard(content: @Composable () -> Unit) = InterceptPlatformTextInput({ request, next ->
+    next.startInputMethod(
+        PlatformTextInputMethodRequest { info ->
+            val connection = request.createInputConnection(info)
+            info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            connection
+        },
+    )
+}, content)
 
 @Composable
 private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {

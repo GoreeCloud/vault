@@ -70,6 +70,9 @@ pub struct PasskeyRow {
     /// It works on this device now.
     pub ready: bool,
     pub aside: bool,
+    /// Its number at the website, in small hexadecimal digits. A device finds its
+    /// key by it.
+    pub number: String,
     /// `false` for one that is damaged or from a later version.
     pub readable: bool,
 }
@@ -232,6 +235,7 @@ impl Vault {
                 .map_or_else(|| "Never".into(), |at| when::day(at, now)),
             ready: reach == Reach::Here,
             aside: card.aside.is_some(),
+            number: card.id.iter().map(|byte| format!("{byte:02x}")).collect(),
             readable: true,
         }
     }

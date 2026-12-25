@@ -408,12 +408,19 @@ internal fun Choice(title: String, text: String, on: Boolean, first: Boolean, on
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.padding(top = 1.dp).size(24.dp).border(if (on) 7.dp else 2.dp, if (on) colors.brand else colors.edge, CircleShape))
+        Dot(on, Modifier.padding(top = 1.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Say(title, size = 17, weight = 650)
             Say(text, size = 15, color = colors.soft)
         }
     }
+}
+
+/** Whether this choice is on. */
+@Composable
+internal fun Dot(on: Boolean, modifier: Modifier = Modifier) {
+    val colors = LocalColors.current
+    Box(modifier.size(24.dp).border(if (on) 7.dp else 2.dp, if (on) colors.brand else colors.edge, CircleShape))
 }
 
 /** A row that does something. What is set now stands at its end. */

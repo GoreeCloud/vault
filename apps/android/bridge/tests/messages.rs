@@ -407,3 +407,71 @@ fn passkeys_of_a_login() {
         (&json!("Removed."), &nothing)
     );
 }
+
+#[test]
+fn a_website_makes_a_passkey_and_uses_it() {
+    let mut phone = Phone::ready("website");
+    let origin = "https://id.example.org";
+    let wish = json!({
+        "rp": {"id": "id.example.org", "name": "Made up"},
+        "user": {"id": "YWRh", "name": "ada", "displayName": ""},
+        "challenge": "AAAA",
+        "pubKeyCredParams": [],
+    });
+    let entry = json!({"rpId": "id.example.org", "challenge": "AAAA"}).to_string();
+    let wish = wish.to_string();
+    let asked = phone.ask(json!({"ask": "website-save", "json": wish, "origin": origin}));
+    let saving = &asked["website"]["saving"];
+    assert_eq!(
+        (&saving["address"], &saving["account"], &saving["login"]),
+        (&json!("id.example.org"), &json!("ada"), &Value::Null)
+    );
+    let hash = vec![5; 32];
+    let saved = phone.ask(json!({
+        "ask": "website-save-now", "json": wish, "origin": origin, "hash": hash,
+        "id": saving["id"], "home": "separate", "name": "Made-up phone", "on_device": false,
+    }));
+    let answer: Value = serde_json::from_str(saved["website"]["answer"].as_str().unwrap()).unwrap();
+    assert_eq!(answer["type"], "public-key");
+    assert_eq!(saved["rows"][0]["passkeys"], 1);
+
+    // It fits into that login from now on.
+    let asked = phone.ask(json!({"ask": "website-save", "json": wish, "origin": origin}));
+    let saving = &asked["website"]["saving"];
+    let row = &saving["passkeys"][0];
+    assert_eq!((&saving["fits"], &row["name"]), (&json!(true), &json!("Made-up phone")));
+    let login = &saving["login"]["id"];
+    for home in [json!({"login": login}), json!({"instead-of": row["id"]})] {
+        let saved = phone.ask(json!({
+            "ask": "website-save-now", "json": wish, "origin": origin, "hash": hash,
+            "id": saving["id"], "home": home, "name": "", "on_device": false,
+        }));
+        assert!(saved["website"]["answer"].is_string());
+    }
+
+    let asked = phone.ask(json!({"ask": "website-accounts", "json": entry, "origin": origin}));
+    let accounts = json!([{"user": [97, 100, 97], "name": "ada"}]);
+    assert_eq!(asked["website"], json!({"accounts": accounts}));
+    let asked = phone.ask(json!({
+        "ask": "website-sign-in", "json": entry, "origin": origin, "user": [97, 100, 97],
+    }));
+    let offer = &asked["website"]["offer"];
+    assert_eq!(offer["ready"].as_array().unwrap().len(), 2);
+    let sign = |origin: &str| {
+        json!({
+            "ask": "website-sign-now", "json": entry, "origin": origin, "hash": hash,
+            "id": offer["ready"][0]["id"],
+        })
+    };
+    let signed = phone.ask(sign(origin));
+    assert!(signed["website"]["answer"].is_string());
+    let signed = phone.ask(sign("https://evil.example"));
+    assert_eq!(signed["website"], json!({"refused": "SecurityError"}));
+    assert_eq!(phone.ask(json!({"ask": "touch"}))["website"], "nothing");
+    // There is no protected place in this test.
+    let saved = phone.ask(json!({
+        "ask": "website-save-now", "json": wish, "origin": origin, "hash": hash,
+        "id": saving["id"], "home": "separate", "name": "", "on_device": true,
+    }));
+    assert_eq!(saved["website"], json!({"refused": "NotAllowedError"}));
+}
