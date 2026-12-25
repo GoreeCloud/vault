@@ -317,8 +317,12 @@ impl Store {
                 Named::Unknown => {}
             }
         }
-        // Those that the app made have a title only.
-        let same = |id: &ItemId| self.read(*id).is_some_and(|read| read.title == name);
+        // Those that the app made have a title only. A folder and the card of a
+        // passkey are changed in the app, where a person sees what is in them.
+        let places = Places::read(contents);
+        let same = |id: &ItemId| {
+            !places.is_place(*id) && self.read(*id).is_some_and(|read| read.title == name)
+        };
         let mut found = contents.items().filter(same);
         match (found.next(), found.next()) {
             (Some(item), None) => Ok(item),

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-25T08:14:19-06:00 |
 | External edition | Not assigned |
 
 A chamber stores bytes for each item and does not look into them. Other kinds of items have [a format of their own](RECORDS.md). This is what the bytes of an item of the kind `Password` mean, the same for every app. The code is in [`core/passwords`](../core/passwords/src/entry.rs). Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.
@@ -31,7 +31,7 @@ For example, the name `A`, the user name `b`, no website, no note and the passwo
 
 ## Rules
 
-- Name and password are needed. The others can be empty.
+- Name and password are needed. The others can be empty. Only an account that a person signs in to [with a passkey](MANY-PASSKEYS.md) can do without a password. An app has to ask for that on purpose, so that nobody loses a password by mistake.
 - The limits are 200 bytes for the name, 1,000 for the user name, the website and the password, and 10,000 for the note. Together they fit in one item of a chamber.
 - Characters that nobody can see are refused, and so are those that change how the text around them looks. One entry could otherwise pose as another. Only a note can have several lines.
 - Nothing is shortened, trimmed or put in another form of Unicode. A password that Vault changed on its own would no longer open anything.

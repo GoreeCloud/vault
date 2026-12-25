@@ -35,7 +35,7 @@ impl Field {
     }
 
     fn required(self) -> bool {
-        matches!(self, Self::Name | Self::Password)
+        matches!(self, Self::Name)
     }
 }
 
@@ -91,6 +91,16 @@ impl Entry {
     /// `parts` in the order of [`Field::ALL`]. Nothing is shortened or repaired:
     /// a password that Vault changed on its own would no longer open anything.
     pub fn new(parts: [&str; 5], changed: u64) -> Result<Self, Problem> {
+        let [.., password] = parts;
+        match password.trim().is_empty() {
+            true => Err(Problem::Missing(Field::Password)),
+            false => Self::account(parts, changed),
+        }
+    }
+
+    /// The same for an account that may have no password, because a person signs
+    /// in there with a passkey. Leaving it out has to be on purpose.
+    pub fn account(parts: [&str; 5], changed: u64) -> Result<Self, Problem> {
         for (field, text) in Field::ALL.into_iter().zip(parts) {
             check(field, text)?;
         }
@@ -141,7 +151,7 @@ impl Entry {
             *part = std::str::from_utf8(text).ok()?;
             rest = after;
         }
-        let entry = Self::new(parts, u64::from_le_bytes(*changed)).ok()?;
+        let entry = Self::account(parts, u64::from_le_bytes(*changed)).ok()?;
         rest.is_empty().then_some(entry)
     }
 }
@@ -224,6 +234,17 @@ mod tests {
             assert_eq!(problem(field, "a\nb"), two_lines);
         }
         assert_eq!(problem(Field::Name, "Größe 日本 שלום"), None);
+    }
+
+    #[test]
+    fn an_account_can_do_without_a_password_on_purpose() {
+        let parts = ["Example", "ada", "example.org", "", ""];
+        let missing = Entry::new(parts, 7).err();
+        assert_eq!(missing, Some(Problem::Missing(Field::Password)));
+        let entry = Entry::account(parts, 7).ok().unwrap();
+        assert!(Entry::from_bytes(&entry.to_bytes()).ok().unwrap() == entry);
+        let nameless = Entry::account(["", "ada", "", "", ""], 7).err();
+        assert_eq!(nameless, Some(Problem::Missing(Field::Name)));
     }
 
     #[test]

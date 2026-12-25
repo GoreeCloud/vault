@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-24T13:40:00-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-25T08:20:12-06:00 |
 | External edition | Not assigned |
 
-Status: December 24, 2026, a proposal. Only [the passkey library](PASSKEYS.md) exists. It is about Android first; [Linux](#linux) is at the end.
+Status: December 24, 2026, a proposal. Only [the passkey library](PASSKEYS.md) and [the rules for several passkeys in one login](MANY-PASSKEYS.md) exist. It is about Android first; [Linux](#linux) is at the end.
 
 ## The problem
 

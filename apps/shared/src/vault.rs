@@ -8,6 +8,7 @@ mod entries;
 mod finger;
 mod looks;
 mod making;
+mod passkeys;
 mod records;
 mod rest;
 mod setup;
@@ -30,6 +31,7 @@ use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
 use goreecloud_vault_trial::counter::FileCounter;
+pub use passkeys::{Home, NewPasskey, Offer, PasskeyAsk, PasskeyRow, This};
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -97,6 +99,7 @@ pub enum Ask {
     /// here: this preview has no way to give it a real one.
     Save([String; 4]),
     Remove,
+    Passkey(PasskeyAsk),
     /// The picked one becomes a favorite, or no longer is one.
     Favorite(bool),
     /// Take the picked one off every list, or put it back.
@@ -272,6 +275,8 @@ pub struct Row {
     pub twice: bool,
     /// Runs out within four months, or did already.
     pub soon: bool,
+    /// How many passkeys it has, without those that are put aside.
+    pub passkeys: usize,
 }
 
 /// A field of an item that is no password, as it is shown.
@@ -326,6 +331,10 @@ pub struct Picked {
     /// Not for a password.
     pub parts: Vec<Part>,
     pub hidden: bool,
+    /// Only of a login. Those that are put aside come last.
+    pub passkeys: Vec<PasskeyRow>,
+    /// What else belongs to this account: number and name.
+    pub with: Vec<(u32, String)>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -385,6 +394,10 @@ pub struct View {
     pub found: Option<Found>,
     /// How many things were stored just now.
     pub moved: Option<usize>,
+    /// Passkeys whose login is gone. They are never removed with it.
+    pub loose: Vec<PasskeyRow>,
+    /// Logins that look like one account, by their numbers.
+    pub same: Vec<Vec<u32>>,
 }
 
 impl View {
@@ -417,6 +430,15 @@ pub enum Effect {
     Seal(DeviceSecret),
 }
 
+/// What a person was asked to press once more for.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Sure {
+    Remove(u32),
+    RemovePasskey(u32),
+    /// The first one stays.
+    Join(u32, u32),
+}
+
 /// A copy that opened, while a person decides.
 struct Copy {
     name: String,
@@ -446,8 +468,9 @@ pub struct Vault {
     moving: Option<Moving>,
     /// The latest backup has everything that is in the vault.
     backed_up: bool,
-    /// "Remove" was pressed once.
-    sure: bool,
+    /// Something that cannot be undone was asked for once.
+    sure: Option<Sure>,
+    this: This,
     /// When somebody last did something.
     active: u64,
     view: View,
@@ -476,7 +499,8 @@ impl Vault {
             revealed: false,
             moving: None,
             backed_up: false,
-            sure: false,
+            sure: None,
+            this: This::default(),
             view: View {
                 lock_after: device.lock_after(),
                 clear_after: 30,
@@ -550,7 +574,7 @@ impl Vault {
         Effect::None
     }
 
-    fn inside(&mut self, ask: Ask, sure: bool) -> Effect {
+    fn inside(&mut self, ask: Ask, sure: Option<Sure>) -> Effect {
         match ask {
             Ask::NewPassphrase => {
                 self.leave_page();
@@ -581,8 +605,8 @@ impl Vault {
                 self.make(length, kinds);
             }
             Ask::Save(parts) if self.view.page == Page::Edit => self.save(&parts),
-            Ask::Remove if sure => self.remove(),
-            Ask::Remove => self.ask_before_removing(),
+            Ask::Remove => self.remove_picked(sure),
+            Ask::Passkey(ask) => self.passkey(ask, sure),
             Ask::Favorite(on) => self.favorite(on),
             Ask::Hide(on) => self.hide(on),
             Ask::PutInto(folder, on) => self.put_into(folder, on),
@@ -698,7 +722,7 @@ impl Vault {
         self.places = Places::default();
         self.revealed = false;
         self.moving = None;
-        self.sure = false;
+        self.sure = None;
         // A new view, so that nothing can be forgotten here.
         self.view = View {
             place: Place::Locked,

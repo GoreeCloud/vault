@@ -14,7 +14,7 @@ mod request;
 #[cfg(test)]
 mod tests;
 
-pub use answer::{Page, Truth, make, sign};
+pub use answer::{DeviceKey, OnDevice, Page, Truth, make, make_on_device, sign, sign_on_device};
 pub use entry::{Passkey, Unreadable, is_address};
 pub use request::{Making, SigningIn};
 
@@ -35,6 +35,8 @@ pub enum Refusal {
     NotAsked,
     /// The website wants the person to be checked, and that did not happen.
     NotChecked,
+    /// The protected place of this device did not do its part.
+    Device,
     /// The system gave no random numbers.
     NoRandomness,
 }
@@ -47,7 +49,7 @@ impl Refusal {
             Self::Address | Self::OtherWebsite => "SecurityError",
             Self::Algorithm => "NotSupportedError",
             Self::Exists => "InvalidStateError",
-            Self::NotAsked | Self::NotChecked => "NotAllowedError",
+            Self::NotAsked | Self::NotChecked | Self::Device => "NotAllowedError",
             Self::NoRandomness => "UnknownError",
         }
     }

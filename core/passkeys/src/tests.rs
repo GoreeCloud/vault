@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use base64ct::{Base64UrlUnpadded, Encoding};
-use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+use p256::ecdsa::signature::{Signer, Verifier};
+use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use p256::pkcs8::DecodePublicKey;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -505,4 +506,140 @@ fn every_refusal_has_a_name_that_websites_know() {
     for (refusal, name) in names {
         assert_eq!(refusal.website_name(), name);
     }
+}
+
+/// Plays the protected place of a device.
+struct Chip {
+    key: SigningKey,
+    /// What it does wrong.
+    fault: u8,
+}
+
+impl DeviceKey for Chip {
+    fn public(&self) -> [u8; 65] {
+        let point = self.key.verifying_key().to_sec1_point(false);
+        let mut point: [u8; 65] = point.as_bytes().try_into().unwrap();
+        if self.fault == 1 {
+            point[64] ^= 1;
+        }
+        point
+    }
+
+    fn sign(&self, message: &[u8]) -> Option<Vec<u8>> {
+        let message = match self.fault {
+            2 => b"something else",
+            _ => message,
+        };
+        let signature: Signature = self.key.sign(message);
+        match self.fault {
+            3 => None,
+            4 => Some(vec![0x30, 0]),
+            _ => Some(signature.to_der().as_bytes().to_vec()),
+        }
+    }
+}
+
+fn chip(number: u8, fault: u8) -> Chip {
+    let key = SigningKey::from_slice(&[number; 32]).unwrap();
+    Chip { key, fault }
+}
+
+#[test]
+fn a_key_that_belongs_to_a_device() {
+    let copied = Truth {
+        checked: true,
+        copied: true,
+    };
+    let asked = making(&wish()).ok().unwrap();
+    let chip_one = chip(1, 0);
+    let (passkey, answer) = make_on_device(&asked, [], copied, PAGE, &chip_one)
+        .ok()
+        .unwrap();
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(bytes(&answer["id"]), passkey.id);
+    assert_eq!(
+        (&*passkey.address, &*passkey.account),
+        ("example.org", "ada")
+    );
+    assert_eq!(
+        (&passkey.user[..], &*passkey.shown),
+        (&b"user 1"[..], "Ada Example")
+    );
+    // There, checked, a key follows. It cannot be copied, whoever says so.
+    let about = bytes(&answer["response"]["authenticatorData"]);
+    assert_eq!(about[32], 0x45);
+    let der = bytes(&answer["response"]["publicKey"]);
+    assert_eq!(der[der.len() - 65..], chip_one.public());
+
+    let asked = signing(&entry()).ok().unwrap();
+    let answer = sign_on_device(&asked, &passkey, copied, PAGE, &chip_one);
+    let answer: Value = serde_json::from_str(&answer.ok().unwrap()).unwrap();
+    assert_eq!(bytes(&answer["response"]["userHandle"]), b"user 1");
+    let about = bytes(&answer["response"]["authenticatorData"]);
+    assert_eq!(about[32], 0x05);
+    let hash = Sha256::digest(b"what the browser says");
+    let signature = Signature::from_der(&bytes(&answer["response"]["signature"])).unwrap();
+    let key = VerifyingKey::from_public_key_der(&der).unwrap();
+    assert!(
+        key.verify(&[&about[..], &hash[..]].concat(), &signature)
+            .is_ok()
+    );
+
+    // What the device does wrong never reaches the website.
+    for fault in 1..=4 {
+        let answer = sign_on_device(&asked, &passkey, copied, PAGE, &chip(1, fault));
+        assert_eq!(answer.err(), Some(Refusal::Device), "{fault}");
+    }
+    let new = making(&wish()).ok().unwrap();
+    let made = make_on_device(&new, [], copied, PAGE, &chip(1, 1));
+    assert_eq!(made.err(), Some(Refusal::Device));
+    assert_eq!(Refusal::Device.website_name(), "NotAllowedError");
+}
+
+#[test]
+fn a_key_that_belongs_to_a_device_has_the_same_rules() {
+    let unchecked = Truth {
+        checked: false,
+        copied: false,
+    };
+    let chip = chip(1, 0);
+    let made = |asked: &Making, have: &[(&str, &[u8])], truth| {
+        make_on_device(asked, have.iter().copied(), truth, PAGE, &chip)
+    };
+    // The website knows two passkeys of this account.
+    let (here, away) = ([1; 32], [2; 32]);
+    let known = [here, away].map(|id| json!({"type": "public-key", "id": text(&id)}));
+    let asked = making(&change(wish(), "/excludeCredentials", json!(known)));
+    let asked = asked.ok().unwrap();
+    let exists = |have: &[(&str, &[u8])]| made(&asked, have, CHECKED).err();
+    // One on another device is no reason against one here.
+    assert_eq!(exists(&[]), None);
+    assert_eq!(exists(&[("example.org", &[3; 32])]), None);
+    assert_eq!(exists(&[("other.example", &here)]), None);
+    assert_eq!(exists(&[("example.org", &here)]), Some(Refusal::Exists));
+
+    let asked = change(
+        wish(),
+        "/authenticatorSelection",
+        json!({"userVerification": "required"}),
+    );
+    let asked = making(&asked).ok().unwrap();
+    assert_eq!(
+        made(&asked, &[], unchecked).err(),
+        Some(Refusal::NotChecked)
+    );
+    let (passkey, _) = made(&asked, &[], CHECKED).ok().unwrap();
+    let signed = |asked: &Value, truth| {
+        let asked = signing(asked).ok().unwrap();
+        sign_on_device(&asked, &passkey, truth, PAGE, &chip).err()
+    };
+    let strict = change(entry(), "/userVerification", "required".into());
+    assert_eq!(signed(&strict, unchecked), Some(Refusal::NotChecked));
+    assert_eq!(signed(&strict, CHECKED), None);
+    let other = json!([{"type": "public-key", "id": text(&away)}]);
+    let other = change(entry(), "/allowCredentials", other);
+    assert_eq!(signed(&other, CHECKED), Some(Refusal::NotAsked));
+    let site = change(entry(), "/rpId", "www.example.org".into());
+    assert_eq!(signed(&site, CHECKED), Some(Refusal::OtherWebsite));
+    assert_eq!(signing(&other).ok().unwrap().wanted(), [away.to_vec()]);
 }

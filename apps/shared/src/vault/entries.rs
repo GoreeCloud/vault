@@ -3,7 +3,7 @@
 
 use super::looks::{SOON, weak};
 use super::words::{bad, good, plain, problem};
-use super::{Device, Effect, Page, Picked, Row, Secret, Vault};
+use super::{Device, Effect, Page, Picked, Row, Secret, Sure, Vault};
 use crate::places::Places;
 use crate::when;
 use goreecloud_vault_catalog::RecordKind;
@@ -99,7 +99,7 @@ impl Vault {
 
     /// The first value, in an order that does not depend on the device. This
     /// preview has one device, so there is never a second one.
-    fn read(&self, item: ItemId) -> Result<Entry, Unreadable> {
+    pub(super) fn read(&self, item: ItemId) -> Result<Entry, Unreadable> {
         let live = self.live.iter();
         let values = live.flat_map(|live| live.contents().values(item));
         let value = values.min_by(|a, b| a.payload.cmp(&b.payload));
@@ -155,8 +155,9 @@ impl Vault {
                     row.user = entry.get(Field::User).into();
                     row.changed_at = entry.changed;
                     let password = entry.get(Field::Password);
-                    row.weak = weak(password);
-                    if !is_hidden {
+                    row.weak = !password.is_empty() && weak(password);
+                    row.passkeys = self.passkeys_of(item);
+                    if !is_hidden && !password.is_empty() {
                         passwords.push((password.to_owned().into(), id));
                     }
                 }
@@ -206,6 +207,7 @@ impl Vault {
         let found = sites.filter(|(site, row)| wanted.fits(row, site));
         self.view.rows = found.map(|(_, row)| row).collect();
         self.view.hidden = self.revealed.then_some(hidden);
+        self.gather();
         let picked = self.view.picked.as_ref().map(|(id, _)| *id);
         let shown = self
             .view
@@ -254,6 +256,8 @@ impl Vault {
             picked.site = entry.get(Field::Site).into();
             picked.note = entry.get(Field::Note).into();
             picked.readable = true;
+            picked.passkeys = self.passkey_rows(item);
+            picked.with = self.belongings(item);
         } else if let Some((kind, record)) = self.record(item) {
             picked.parts = Self::parts(kind, &record);
             // The app for Linux has no screens for these yet.
@@ -266,6 +270,7 @@ impl Vault {
 
     pub(super) fn show_password(&mut self, show: bool) {
         let entry = self.picked_entry().filter(|_| show);
+        let entry = entry.filter(|e| !e.get(Field::Password).is_empty());
         self.view.password = entry.map(|e| e.get(Field::Password).to_owned().into());
     }
 
@@ -279,6 +284,10 @@ impl Vault {
 
     pub(super) fn copy_password(&mut self) -> Effect {
         match self.picked_entry() {
+            Some(entry) if entry.get(Field::Password).is_empty() => {
+                self.view.note = plain("This login has no password.");
+                Effect::None
+            }
             Some(entry) => self.copy("Password", entry.get(Field::Password).to_owned().into()),
             None => Effect::None,
         }
@@ -334,7 +343,14 @@ impl Vault {
         };
         let [name, user, site] = [name, user, site].map(|text| text.trim());
         let parts = [name, user, site, note.trim_end(), fresh];
-        let entry = match Entry::new(parts, (self.clock)()) {
+        // A login that has passkeys only can stay that way.
+        let old = self.picked_entry().filter(|_| self.view.editing);
+        let none = old.is_some_and(|old| old.get(Field::Password).is_empty());
+        let make = match none {
+            true => Entry::account,
+            false => Entry::new,
+        };
+        let entry = match make(parts, (self.clock)()) {
             Ok(entry) => entry,
             Err(why) => {
                 self.view.note = bad(problem(why));
@@ -375,17 +391,28 @@ impl Vault {
         }
     }
 
-    pub(super) fn ask_before_removing(&mut self) {
-        if let Some((_, picked)) = &self.view.picked {
-            self.view.note = bad(format!(
-                "{} will be gone for good. Press Remove once more to agree.",
-                picked.name
-            ));
-            self.sure = true;
+    pub(super) fn remove_picked(&mut self, sure: Option<Sure>) {
+        let Some((id, picked)) = &self.view.picked else {
+            return;
+        };
+        if sure == Some(Sure::Remove(*id)) {
+            self.remove();
+            return;
         }
+        let kept = match picked.passkeys.len() {
+            0 => "",
+            1 => " Its passkey stays in the vault.",
+            _ => " Its passkeys stay in the vault.",
+        };
+        let text = format!(
+            "{} will be gone for good.{kept} Press Remove once more to agree.",
+            picked.name
+        );
+        self.sure = Some(Sure::Remove(*id));
+        self.view.note = bad(text);
     }
 
-    pub(super) fn remove(&mut self) {
+    fn remove(&mut self) {
         let (Some(item), Some(live)) = (self.picked_item(), &mut self.live) else {
             return;
         };
