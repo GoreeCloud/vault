@@ -55,6 +55,8 @@ fn show(app: &App, view: &View, form: u32) {
         vault::Page::Edit => Page::Edit,
         vault::Page::Backups => Page::Backups,
         vault::Page::Settings => Page::Settings,
+        // Moving in has no screens here yet, and nothing in this window asks for it.
+        vault::Page::Found | vault::Page::Moved => Page::Settings,
         vault::Page::Screenshots => Page::Screenshots,
     });
     state.set_step(view.step.into());

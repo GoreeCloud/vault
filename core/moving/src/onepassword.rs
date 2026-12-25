@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The unencrypted export of 1Password 8 (`.1pux`).
 
-use crate::Brought;
+use crate::{Brought, Why};
 use crate::build::{Raw, day, month};
 use goreecloud_vault_records::kinds::Kind;
 use serde_json::Value;
@@ -143,11 +143,11 @@ fn section_field(raw: &mut Raw, one: &Value) {
             return;
         }
         "file" => {
-            raw.left("A file that was attached to it was not brought along.");
+            raw.left(Why::File, "A file that was attached to it was not brought along.");
             return;
         }
         "reference" => {
-            raw.left("It pointed to another item. Vault cannot keep that yet.");
+            raw.left(Why::Pointer, "It pointed to another item. Vault cannot keep that yet.");
             return;
         }
         _ => {}
@@ -214,10 +214,10 @@ fn item(item: &Value, vault: &str, now: u64) -> Raw {
     let tags: Vec<_> = list(&overview["tags"]).iter().map(text).collect();
     raw.other("tags", &tags.join(", "), false);
     if !list(&details["passkeys"]).is_empty() || details["passkey"].is_object() {
-        raw.left("Its passkey was not brought along. Make a new one on the website.");
+        raw.left(Why::Passkey, "Its passkey was not brought along. Make a new one on the website.");
     }
     if item["file"].is_object() || details["documentAttributes"].is_object() {
-        raw.left("The file in it was not brought along.");
+        raw.left(Why::File, "The file in it was not brought along.");
     }
     if item["state"] == "archived" {
         raw.other("archived", "Yes", false);

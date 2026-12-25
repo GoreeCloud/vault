@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
         place?.let(keeper::backUpTo)
     }
     private val find = registerForActivityResult(OpenDocument()) { file: Uri? -> file?.let(keeper::bring) }
+    private val findExport = registerForActivityResult(OpenDocument()) { file: Uri? -> file?.let(keeper::lookInto) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +80,8 @@ class MainActivity : ComponentActivity() {
     internal fun chooseWhereToStore() = open { store.launch("GoreeCloud Vault ${LocalDate.now()}.db") }
 
     internal fun chooseBackup() = open { find.launch(arrayOf("*/*")) }
+
+    internal fun chooseExport() = open { findExport.launch(arrayOf("*/*")) }
 
     internal fun share(report: String) = open {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)

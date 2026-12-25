@@ -433,6 +433,7 @@ def check(phone):
     phone.tap("Appearance")
     walk(phone, "dark")
     everything(phone, passed)
+    moving_in(phone, passed)
 
     phone.place("Settings")
     phone.tap("Backups")
@@ -759,6 +760,57 @@ def everything(phone, passed):
         phone.see(says)
     phone.tap("Dashboard", last=True)
     phone.picture("dashboard-full")
+
+
+def moving_in(phone, passed):
+    """From the export of another password manager to deleting that file. All of it is made up."""
+    export = pathlib.Path(__file__).resolve().parents[3] / "core/moving/tests/files/bitwarden.json"
+    there = "/sdcard/Download/made-up-export.json"
+    phone.adb("push", str(export), there)
+    phone.place("Settings")
+    phone.tap("Move in from another app")
+    phone.see("Where the file comes from")
+    phone.picture("move-in")
+    if phone.api < 34:  # this one has no app for choosing files
+        phone.key("KEYCODE_BACK")
+        phone.see("Lock after")
+        return
+
+    def choose():
+        phone.tap("Choose the file")
+        time.sleep(2)
+        if not phone.look("made-up-export"):
+            phone.tap("Show roots")
+            phone.tap("Downloads")
+        phone.tap("made-up-export")
+        phone.see("What was found", 30)
+
+    choose()
+    phone.see("7 things found")
+    words = "".join(phone.said())
+    passed("an export is shown before it is stored", "made-Up-1!" not in words)
+    phone.picture("found")
+    phone.scroll()
+    phone.see("Keep the folders")
+    phone.picture("found-end")
+    phone.tap("Cancel")
+    phone.see("Where the file comes from")
+    choose()
+    phone.tap("Bring in 7 things")
+    phone.see("7 things are in your vault", 60)
+    phone.see("made-up-export.json")
+    phone.picture("moved")
+    phone.tap("Delete the file")
+    phone.see("Deleted.")
+    phone.picture("moved-and-deleted")
+    left = phone.shell("ls", there, ok=False)
+    passed("the export can be deleted from inside of Vault", "No such file" in left or not left.strip())
+    phone.tap("Look at the vault")
+    phone.see("Your profile")
+    phone.place("Folders")
+    phone.tap("Home")
+    passed("what was brought in is in its folder", phone.see("Home router"))
+    phone.key("KEYCODE_BACK")
 
 
 if __name__ == "__main__":

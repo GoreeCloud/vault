@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The two calls of `com.goreecloud.vault.Bridge`.
+//! The calls of `com.goreecloud.vault.Bridge`.
 //!
 //! If anything goes wrong in here, Java gets an exception and the app ends. The
 //! vault is then closed, which is the safe side.
@@ -9,9 +9,11 @@ use goreecloud_vault_app::folder::Folder;
 use goreecloud_vault_app::vault::{Boot, Device, Vault};
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JObject};
-use jni::sys::jlong;
+use jni::sys::{jint, jlong};
 use jni::{Env, EnvUnowned};
 use std::fmt;
+use std::fs::File;
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -64,11 +66,10 @@ fn open(folder: &[u8], starts: jlong) -> Result<(), Failed> {
     Ok(())
 }
 
-fn ask(text: &[u8], up: jlong) -> Result<Zeroizing<Vec<u8>>, Failed> {
+fn with<T>(up: jlong, act: impl FnOnce(&mut Vault) -> T) -> Result<T, Failed> {
     UP.store(u64::try_from(up).unwrap_or(u64::MAX), Ordering::Relaxed);
     let mut vault = VAULT.lock().map_err(|_| "Vault stopped earlier.")?;
-    let vault = vault.as_mut().ok_or("There is no vault yet.")?;
-    Ok(message::answer(vault, text)?)
+    Ok(act(vault.as_mut().ok_or("There is no vault yet.")?))
 }
 
 // SAFETY: the name belongs to this package and class alone, and the arguments
@@ -99,7 +100,30 @@ extern "system" fn Java_com_goreecloud_vault_Bridge_ask<'local>(
 ) -> JByteArray<'local> {
     let answer = env.with_env(|env: &mut Env| -> Result<_, Failed> {
         let message = Zeroizing::new(env.convert_byte_array(&message)?);
-        Ok(env.byte_array_from_slice(&ask(&message, up)?)?)
+        let answer = with(up, |vault| message::answer(vault, &message))??;
+        Ok(env.byte_array_from_slice(&answer)?)
+    });
+    answer.resolve::<ThrowRuntimeExAndDefault>()
+}
+
+// SAFETY: as above, for `external fun lookInto(file: Int, up: Long): ByteArray`.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_goreecloud_vault_Bridge_lookInto<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    file: jint,
+    up: jlong,
+) -> JByteArray<'local> {
+    let answer = env.with_env(|env: &mut Env| -> Result<_, Failed> {
+        if file < 0 {
+            return Err("That is not a file.".into());
+        }
+        // SAFETY: Java took this number out of its own object with `detachFd`,
+        // so nobody else closes it.
+        let file = File::from(unsafe { OwnedFd::from_raw_fd(file) });
+        let answer = with(up, |vault| message::look_into(vault, file))??;
+        Ok(env.byte_array_from_slice(&answer)?)
     });
     answer.resolve::<ThrowRuntimeExAndDefault>()
 }

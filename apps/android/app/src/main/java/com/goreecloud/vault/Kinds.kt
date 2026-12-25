@@ -59,6 +59,9 @@ internal sealed class Spot(val name: String, val icon: String = "", val page: St
     data object Adding : Spot("Add something")
     data object Icons : Spot("Website icons", page = "settings")
     data object Assistant : Spot("AI", page = "settings")
+    data object MoveIn : Spot("Move in", page = "settings")
+    data object Found : Spot("What was found", page = "settings")
+    data object Moved : Spot("Done", page = "settings")
     data class OfKind(val word: String) : Spot(kind(word)?.many ?: "Items")
     data class InFolder(val id: Int) : Spot("Folder")
 
@@ -68,10 +71,14 @@ internal sealed class Spot(val name: String, val icon: String = "", val page: St
             Dashboard -> null
             is OfKind -> Types
             is InFolder -> Folders
-            Icons, Assistant -> Settings
+            Icons, Assistant, MoveIn -> Settings
+            Found -> MoveIn
             else -> Dashboard
         }
 }
+
+/** One thing after the other, without the buttons that lead elsewhere. */
+internal val Spot.isStep get() = this == Spot.MoveIn || this == Spot.Found || this == Spot.Moved
 
 /** The four buttons, and the sidebar. */
 internal val BUTTONS get() = listOf(Spot.Dashboard, Spot.Logins, Spot.Send, Spot.Generator)
@@ -102,6 +109,7 @@ internal data class Filters(
     }
 }
 
+internal const val DONE = "M5 12.5L10 17.5L19.5 7"
 internal const val STARRED = "M12 3.6L14.5 9L20.4 9.7L16 13.7L17.2 19.5L12 16.6L6.8 19.5L8 13.7L3.6 9.7L9.5 9Z"
 internal const val FOLDER = "M3.5 18.5V5.5H9.5L11.5 8H20.5V18.5Z"
 internal const val SLIDERS = "M4 7H11M17 7H20M4 17H7M13 17H20M14 4.5V9.5M10 14.5V19.5"

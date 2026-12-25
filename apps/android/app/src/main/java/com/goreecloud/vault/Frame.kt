@@ -172,6 +172,9 @@ private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity, wide: Bool
         Spot.Generator -> Generator(keeper, shown)
         Spot.Settings -> Settings(keeper, shown)
         Spot.Backups -> Backups(keeper, shown, window)
+        Spot.MoveIn -> MoveIn(keeper, shown, window)
+        Spot.Found -> shown.found?.let { WhatWasFound(keeper, shown, it) }
+        Spot.Moved -> shown.moved?.let { MovedIn(keeper, shown, it) }
         Spot.Totp -> Later(
             spot.icon, "One-time codes come later",
             "Vault will show the codes of your logins here. The part that makes them is still being checked.",
@@ -213,7 +216,7 @@ internal fun Page(sides: Boolean = true, content: @Composable ColumnScope.() -> 
 
 /** The same inside of the frame. */
 @Composable
-internal fun Inner(sides: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Inner(sides: Boolean = true, over: Dp = 14.dp, under: Dp = underBar(), content: @Composable ColumnScope.() -> Unit) {
     val keeper = LocalKeeper.current
     val read = remember(keeper.spot) { keeper.column() }
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
@@ -223,7 +226,7 @@ internal fun Inner(sides: Boolean = true, content: @Composable ColumnScope.() ->
                 .verticalScroll(read)
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .padding(start = if (sides) SIDE else 0.dp, end = if (sides) SIDE else 0.dp, top = 14.dp, bottom = underBar()),
+                .padding(start = if (sides) SIDE else 0.dp, end = if (sides) SIDE else 0.dp, top = over, bottom = under),
             content = content,
         )
     }
@@ -232,6 +235,10 @@ internal fun Inner(sides: Boolean = true, content: @Composable ColumnScope.() ->
 /** The bar floats, so the last line needs this much room under it. */
 @Composable
 internal fun underBar(): Dp = 188.dp + WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+
+/** The same without the bar. */
+@Composable
+internal fun underNothing(): Dp = 28.dp + WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
 
 /** The sidebar, the header, the four buttons and the profile, around one place. */
 @Composable
@@ -254,7 +261,7 @@ private fun Frame(keeper: Keeper, shown: Shown, content: @Composable (Boolean) -
             if (spot == Spot.Dashboard || spot == Spot.Logins || spot == Spot.Favorites || spot == Spot.Types || spot is Spot.OfKind || spot is Spot.InFolder) {
                 Add(keeper, wide)
             }
-            if (!wide && spot != Spot.Search) Buttons(keeper)
+            if (!wide && spot != Spot.Search && !spot.isStep) Buttons(keeper)
             // The other places have room for it where something was done.
             val lists = spot in setOf(Spot.Dashboard, Spot.Logins, Spot.Favorites, Spot.Search) || spot is Spot.OfKind || spot is Spot.InFolder
             if (lists || spot == Spot.Hidden && shown.hidden != null) Notice(shown, if (wide || spot == Spot.Search) 24.dp else 96.dp)
@@ -331,7 +338,7 @@ private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Ro
     Arrangement.spacedBy(6.dp),
     Alignment.CenterVertically,
 ) {
-    val deep = spot.up.let { it != null && it != Spot.Dashboard } || spot == Spot.Adding || spot == Spot.Backups
+    val deep = spot.up.let { it != null && it != Spot.Dashboard } || spot == Spot.Adding || spot == Spot.Backups || spot.isStep
     when {
         deep -> Tool(LEFT, "Back", RING) { keeper.go(spot.up ?: Spot.Dashboard) }
         !wide -> Tool(MENU, "Open the sidebar", RING) { keeper.sidebar = true }

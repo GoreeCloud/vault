@@ -2,6 +2,7 @@
 //! One vault as a person uses it: setting up, locked, open, or in need of a
 //! decision because its file is not the latest one.
 
+mod coming;
 mod copies;
 mod entries;
 mod finger;
@@ -14,6 +15,7 @@ mod sorting;
 mod words;
 
 use crate::folder::Folder;
+use crate::moving::{Found, Moving};
 use crate::places::Places;
 pub use finger::Boot;
 use finger::Stored;
@@ -28,6 +30,7 @@ use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
 use goreecloud_vault_trial::counter::FileCounter;
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
 pub use words::explain;
@@ -119,6 +122,10 @@ pub enum Ask {
     CopyMade,
     /// Go on to the form that stores what was made.
     KeepMade,
+    /// Look into the export of another password manager. Nothing is stored.
+    LookInto(Box<dyn Read + Send>),
+    /// Store what was found, and with `true` its folders too.
+    BringIn(bool),
     BackUp,
     PickCopy(usize),
     Restore,
@@ -187,6 +194,10 @@ pub enum Page {
     Backups,
     Settings,
     Screenshots,
+    /// What is in the export of another password manager.
+    Found,
+    /// It is stored.
+    Moved,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -370,6 +381,10 @@ pub struct View {
     /// The form is for an item of this kind. `None` for a password.
     pub form_kind: Option<Kind>,
     pub blanks: Vec<Blank>,
+    /// Only while a person decides about it.
+    pub found: Option<Found>,
+    /// How many things were stored just now.
+    pub moved: Option<usize>,
 }
 
 impl View {
@@ -427,6 +442,8 @@ pub struct Vault {
     places: Places,
     /// The hidden ones may be shown.
     revealed: bool,
+    /// Read from an export, and not stored yet.
+    moving: Option<Moving>,
     /// The latest backup has everything that is in the vault.
     backed_up: bool,
     /// "Remove" was pressed once.
@@ -457,6 +474,7 @@ impl Vault {
             query: String::new(),
             places: Places::default(),
             revealed: false,
+            moving: None,
             backed_up: false,
             sure: false,
             view: View {
@@ -539,7 +557,7 @@ impl Vault {
                 self.view.step = 1;
                 self.view.replacing = true;
             }
-            Ask::Go(page) if page != Page::Edit => {
+            Ask::Go(page) if !matches!(page, Page::Edit | Page::Found | Page::Moved) => {
                 self.leave_page();
                 self.cover();
                 self.view.page = page;
@@ -582,6 +600,8 @@ impl Vault {
             Ask::Generate(recipe) => self.generate(recipe),
             Ask::CopyMade => return self.copy_made(),
             Ask::KeepMade => self.keep_made(),
+            Ask::LookInto(file) => self.look_into(file),
+            Ask::BringIn(folders) if self.view.page == Page::Found => self.bring_in(folders),
             Ask::BackUp => self.back_up(),
             Ask::Setting(setting) => self.set(setting),
             Ask::FingerOn(phrase) => return self.finger_on(&phrase),
@@ -677,6 +697,7 @@ impl Vault {
         self.query.clear();
         self.places = Places::default();
         self.revealed = false;
+        self.moving = None;
         self.sure = false;
         // A new view, so that nothing can be forgotten here.
         self.view = View {

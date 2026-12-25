@@ -39,6 +39,16 @@ internal data class Blank(
 /** What the generator made. */
 internal data class Made(val text: String, val tone: String, val note: String)
 
+/** What is in the export of another password manager. */
+internal data class Found(
+    val from: String,
+    val all: Int,
+    val new: Int,
+    val kinds: List<Pair<String, Int>>,
+    val notes: List<Line>,
+    val folders: List<String>,
+)
+
 internal data class Entry(
     val id: Int,
     val name: String,
@@ -96,6 +106,8 @@ internal data class Shown(
     val made: Made?,
     val formName: String?,
     val blanks: List<Blank>,
+    val found: Found?,
+    val moved: Int?,
 ) {
     val open get() = place == "open"
 
@@ -178,6 +190,14 @@ internal data class Shown(
                         )
                     }
                 },
+                found = optJSONObject("found")?.run {
+                    Found(
+                        getString("from"), getInt("all"), getInt("new"),
+                        getJSONArray("kinds").each { getJSONObject(it).run { getString("word") to getInt("count") } },
+                        lines("notes"), getJSONArray("folders").each { getString(it) },
+                    )
+                },
+                moved = if (isNull("moved")) null else getInt("moved"),
             )
         }
     }

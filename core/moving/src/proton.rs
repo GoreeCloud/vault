@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The JSON of Proton Pass, alone or in the ZIP file that it writes.
 
-use crate::Brought;
+use crate::{Brought, Why};
 use crate::build::{Raw, month};
 use goreecloud_vault_records::kinds::Kind;
 use serde_json::Value;
@@ -34,7 +34,7 @@ fn login(raw: &mut Raw, content: &Value) {
     }
     raw.other("totp", text(&content["totpUri"]), true);
     if !list(&content["passkeys"]).is_empty() {
-        raw.left("Its passkey was not brought along. Make a new one on the website.");
+        raw.left(Why::Passkey, "Its passkey was not brought along. Make a new one on the website.");
     }
 }
 
@@ -159,7 +159,7 @@ pub fn read(export: &Value, now: u64) -> Brought {
             }
             if sort == "alias" {
                 raw.other("email alias", text(&item["aliasEmail"]), false);
-                raw.left("Proton forwards the mail of this alias. It ends if you give up Proton.");
+                raw.left(Why::Alias, "Proton forwards the mail of this alias. It ends if you give up Proton.");
             }
             for section in list(&content["sections"]) {
                 extra(&mut raw, list(&section["sectionFields"]));
@@ -168,7 +168,7 @@ pub fn read(export: &Value, now: u64) -> Brought {
             let note = if kind == Kind::Note { "text" } else { "note" };
             raw.known(note, text(&meta["note"]));
             if !list(&item["files"]).is_empty() {
-                raw.left("Files that were attached to it were not brought along.");
+                raw.left(Why::File, "Files that were attached to it were not brought along.");
             }
             raw.finish(&mut out);
         }

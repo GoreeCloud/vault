@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 const MAX_MESSAGE: usize = 8 << 20;
@@ -106,6 +106,20 @@ pub enum Request {
         user: String,
         item: String,
     },
+    /// Look into the export of another password manager. Nothing is stored.
+    LookInto {
+        user: String,
+        path: PathBuf,
+    },
+    /// Store what was found there.
+    BringIn {
+        user: String,
+        folders: bool,
+    },
+    /// Forget what was found there.
+    Forget {
+        user: String,
+    },
     /// Hand secrets to the program that takes the place of the one asking.
     Run {
         user: String,
@@ -193,6 +207,11 @@ pub enum Reply {
     },
     Secret {
         text: Secret,
+    },
+    /// What an export has, and how many things in it are new.
+    Found {
+        text: String,
+        new: usize,
     },
     /// Variables with their values, and the paths of files by their name.
     Ready {

@@ -10,13 +10,16 @@
 
 mod bitwarden;
 mod build;
+mod notes;
 mod onepassword;
 mod proton;
 mod table;
 mod zip;
 
 use goreecloud_vault_records::kinds::Kind;
+pub use notes::Note;
 use serde_json::Value;
+use std::io::Read;
 use zeroize::Zeroizing;
 
 /// More than any export without attachments. Those stay in the archive.
@@ -39,6 +42,35 @@ pub struct Item {
 pub struct Told {
     pub name: String,
     pub what: String,
+    pub why: Why,
+    /// How many things of the file this is about.
+    pub count: usize,
+}
+
+/// What such a sentence is about, so that many of them can be said in one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Why {
+    /// The item was not brought along at all.
+    Lost,
+    Passkey,
+    /// Files that were attached to an item.
+    File,
+    /// It pointed to another item.
+    Pointer,
+    /// A kind of item that this version does not know.
+    Unknown,
+    /// Its line does not fit the first one.
+    Line,
+    /// It has more than a login of Vault, and the rest is kept beside it.
+    Beside,
+    /// Signs that nobody can see were taken out.
+    Cleaned,
+    /// Another company forwards the mail of an address.
+    Alias,
+    Trash,
+    Earlier,
+    /// All files in an archive.
+    Archive,
 }
 
 pub struct Brought {
@@ -59,6 +91,8 @@ pub enum Problem {
     KeePass,
     Damaged,
     TooBig,
+    /// The file itself could not be read.
+    Unread,
 }
 
 impl Problem {
@@ -76,6 +110,7 @@ impl Problem {
             }
             Self::Damaged => "This file is damaged, or it was cut off.",
             Self::TooBig => "This file is too big for an export of passwords.",
+            Self::Unread => "That file could not be read.",
         }
     }
 }
@@ -125,9 +160,36 @@ fn from_archive(file: &[u8], now: u64) -> Result<Brought, Problem> {
             what: format!(
                 "Vault cannot keep files yet, so {files} stay in the export. Save them somewhere else before you delete it."
             ),
+            why: Why::Archive,
+            count: files,
         });
     }
     Ok(brought)
+}
+
+/// The whole file, with nothing of it left in memory that was given back.
+pub fn load(mut from: impl Read) -> Result<Zeroizing<Vec<u8>>, Problem> {
+    let mut file = Zeroizing::new(vec![0; 64 * 1024]);
+    let mut length = 0;
+    loop {
+        if length > MAX_FILE {
+            return Err(Problem::TooBig);
+        }
+        if length == file.len() {
+            // A buffer that grows by itself would leave copies.
+            let mut bigger = Zeroizing::new(vec![0; length * 2]);
+            bigger[..length].copy_from_slice(&file);
+            file = bigger;
+        }
+        match from.read(&mut file[length..]) {
+            Ok(0) => break,
+            Ok(more) => length += more,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return Err(Problem::Unread),
+        }
+    }
+    file.truncate(length);
+    Ok(file)
 }
 
 /// Read an export. `now` is for items whose file does not say when they were

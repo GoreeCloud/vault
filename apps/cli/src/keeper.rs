@@ -9,10 +9,11 @@
 use crate::action::{Action, Ready, prepare};
 use crate::project::Wanted;
 use crate::store::{ACTION, Item, Kind, Store, field};
-use crate::terminal::{Terminal, plain};
+use crate::terminal::{Terminal, calm, plain};
 use crate::users::{ME, Users};
 use crate::wire::{Allowed, NewField, OpenVault, Reply, Request, Value, Waiting, Wish};
 use crate::{Done, ssh};
+use goreecloud_vault_app::moving::{Found, Moving};
 use goreecloud_vault_app::vault::{Clock, Secret};
 use goreecloud_vault_passwords::{Kinds, generate};
 use goreecloud_vault_records::Field;
@@ -39,6 +40,8 @@ struct Opened {
     used: u64,
     minutes: u64,
     running: Vec<Weak<crate::action::Running>>,
+    /// Read from an export, while a person decides about it, and since when.
+    moving: Option<(u64, Moving)>,
 }
 
 enum State {
@@ -68,6 +71,27 @@ pub struct Keeper {
 
 fn done(text: impl Into<String>) -> Reply {
     Reply::Done { text: text.into() }
+}
+
+fn things(count: usize) -> String {
+    match count {
+        1 => "1 thing".into(),
+        count => format!("{count} things"),
+    }
+}
+
+/// What an export has, for a person to read in a terminal.
+fn described(found: &Found) -> String {
+    let mut lines = vec![format!("From {}: {}", found.from, things(found.all))];
+    let kinds = found.kinds.iter();
+    lines.extend(kinds.map(|(kind, count)| format!("{count:>6}  {}", kind.facts().name)));
+    for note in &found.notes {
+        lines.push(format!("\n{}\n  {}", calm(&note.title), calm(&note.text)));
+    }
+    if !found.folders.is_empty() {
+        lines.push(format!("\nFolders: {}", calm(&found.folders.join(", "))));
+    }
+    lines.join("\n")
 }
 
 fn with(text: String, doubts: &[String]) -> String {
@@ -157,6 +181,10 @@ impl Keeper {
             idle >= opened.minutes * 60
         };
         self.open.retain(|_, opened| !old(opened));
+        for opened in self.open.values_mut() {
+            let waits = |(at, _): &(u64, Moving)| now.saturating_sub(*at) < PATIENCE;
+            opened.moving = opened.moving.take().filter(waits);
+        }
         self.asked
             .retain(|_, asked| now.saturating_sub(asked.at) < PATIENCE);
     }
@@ -299,6 +327,31 @@ impl Keeper {
                     "{item} is gone. Backups that were made before still have it."
                 ))
             }
+            Request::LookInto { user, path } => {
+                let moving = self.mine(who, &user)?.look_into(&path)?;
+                let found = moving.found();
+                let now = (self.clock)();
+                self.opened(&user)?.moving = Some((now, moving));
+                Reply::Found {
+                    text: described(&found),
+                    new: found.new,
+                }
+            }
+            Request::BringIn { user, folders } => {
+                self.mine(who, &user)?;
+                let opened = self.opened(&user)?;
+                let (_, moving) = opened.moving.take().ok_or(
+                    "Vault no longer has what it read. Nothing was stored. Start again with: gc-vault import FILE",
+                )?;
+                let count = things(opened.store.bring_in(&moving, folders)?);
+                self.note(who, &format!("moved in {count}"));
+                done(format!("Now in your vault: {count}."))
+            }
+            Request::Forget { user } => {
+                self.mine(who, &user)?;
+                self.opened(&user)?.moving = None;
+                done("Nothing was stored.")
+            }
             Request::Allow { user, name, action } => {
                 let text = serde_json::to_string(&action).map_err(|e| e.to_string())?;
                 // Try it now: what does not work would only annoy an assistant.
@@ -376,6 +429,7 @@ impl Keeper {
                     used: now,
                     minutes,
                     running: Vec::new(),
+                    moving: None,
                 };
                 self.open.insert(user.into(), opened);
             }

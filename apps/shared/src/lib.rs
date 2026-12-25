@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod folder;
+pub mod moving;
 pub mod places;
 pub mod ssh;
 pub mod vault;

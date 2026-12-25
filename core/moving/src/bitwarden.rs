@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Bitwarden's JSON, which Vaultwarden writes too.
 
-use crate::Brought;
+use crate::{Brought, Why};
 use crate::build::{Raw, month, seconds};
 use goreecloud_vault_records::kinds::Kind;
 use serde_json::Value;
@@ -25,7 +25,7 @@ fn login(raw: &mut Raw, login: &Value) {
     }
     raw.other("totp", text(&login["totp"]), true);
     if !list(&login["fido2Credentials"]).is_empty() {
-        raw.left("Its passkey was not brought along. Make a new one on the website.");
+        raw.left(Why::Passkey, "Its passkey was not brought along. Make a new one on the website.");
     }
 }
 
@@ -108,7 +108,7 @@ pub fn read(export: &Value, now: u64) -> Brought {
                 raw.known("public", text(&item["sshKey"]["publicKey"]));
             }
             Kind::Other => {
-                raw.left("Vault does not know this kind of item. Compare it with the original.")
+                raw.left(Why::Unknown, "Vault does not know this kind of item. Compare it with the original.")
             }
             _ => {}
         }
@@ -142,20 +142,26 @@ pub fn read(export: &Value, now: u64) -> Brought {
 impl Brought {
     /// What a person threw away before, and passwords that were replaced.
     pub(crate) fn count(&mut self, removed: usize, earlier: usize) {
-        let mut tell = |name: &str, what: String| {
+        let mut tell = |why: Why, count: usize, name: &str, what: String| {
             self.told.push(crate::Told {
                 name: name.into(),
                 what,
+                why,
+                count,
             });
         };
         if removed > 0 {
             tell(
+                Why::Trash,
+                removed,
                 "The trash",
                 format!("{removed} in the trash were left there."),
             );
         }
         if earlier > 0 {
             tell(
+                Why::Earlier,
+                earlier,
                 "Earlier passwords",
                 format!("{earlier} that were replaced long ago were left out."),
             );

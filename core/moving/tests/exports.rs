@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Reads made-up exports in the form of each product. No real one was used.
 
-use goreecloud_vault_moving::{Brought, Item, Problem, read};
+use goreecloud_vault_moving::{Brought, Item, Problem, load, read};
 use goreecloud_vault_passwords::{Entry, Field};
 use goreecloud_vault_records::Record;
 use goreecloud_vault_records::kinds::{KIND, Kind};
@@ -48,6 +48,14 @@ fn fields(brought: &Brought, name: &str, kind: Kind) -> Vec<String> {
     let star = |secret| if secret { "*" } else { "" };
     fields
         .map(|field| format!("{}{}={}", star(field.secret), field.label, *field.text))
+        .collect()
+}
+
+/// What a person reads before anything is stored.
+fn notes(brought: &Brought) -> Vec<String> {
+    let notes = brought.notes().into_iter();
+    notes
+        .map(|note| format!("{}: {}", note.title, note.text))
         .collect()
 }
 
@@ -381,7 +389,7 @@ fn nothing_is_left_out_without_a_word() {
     let all = brought(text.as_bytes());
     assert_eq!(
         told(&all, "Hidden"),
-        ["It was NOT brought along: its user name has a sign that nobody can see."]
+        ["Its user name has a sign that nobody can see."]
     );
     assert_eq!(
         told(&all, "Emoji"),
@@ -396,7 +404,7 @@ fn nothing_is_left_out_without_a_word() {
     let all = brought("title,password\nCode,made\u{200b}up".as_bytes());
     assert_eq!(
         told(&all, "Code"),
-        ["It was NOT brought along: its password has a sign that nobody can see."]
+        ["Its password has a sign that nobody can see."]
     );
     assert!(
         all.items.is_empty(),
@@ -405,6 +413,59 @@ fn nothing_is_left_out_without_a_word() {
     for told in &all.told {
         assert!(!told.what.contains("made"), "no secret is repeated");
     }
+}
+
+#[test]
+fn a_whole_file_is_told_in_a_few_lines() {
+    assert_eq!(
+        notes(&brought(BITWARDEN.as_bytes())),
+        [
+            "1 passkey cannot come along: Home router. Make a new one on its website.",
+            "1 has more than a login of Vault holds: One-time codes and extra fields are kept beside it, covered.",
+            "1 in the trash stays there: You threw it away before.",
+            "1 earlier password stays there: It was replaced before.",
+        ]
+    );
+    let text = "title,username,password\nLost,a\u{200b}da,made-Up\nShort,ada\nTiny,bob\nWhole,ada,made-Up";
+    assert_eq!(
+        notes(&brought(text.as_bytes())),
+        [
+            "Lost is not brought along: Its user name has a sign that nobody can see.",
+            "2 lines do not fit the first one: Short and Tiny. Compare with the original.",
+        ]
+    );
+    // However many are lost, none of them is lost without a word.
+    let lines: String = (0..60).map(|n| format!("\nL{n},made\u{200b}up")).collect();
+    let many = brought(format!("title,password{lines}").as_bytes()).notes();
+    assert_eq!(many.len(), 51);
+    assert_eq!(many[50].title, "10 were not brought along");
+    assert_eq!(
+        many[50].text,
+        "L50, L51, L52, L53, L54, L55, L56, L57, L58 and L59."
+    );
+}
+
+/// Gives a little at a time, as a file from another app can.
+struct Slowly<'a>(&'a [u8]);
+
+impl std::io::Read for Slowly<'_> {
+    fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+        let most = to.len().min(7_001);
+        self.0.read(&mut to[..most])
+    }
+}
+
+#[test]
+fn a_file_is_loaded_whole_or_not_at_all() {
+    for length in [0, 1, 64 * 1024, 64 * 1024 + 1, 300_000] {
+        let file: Vec<u8> = (0..length).map(|n: usize| (n % 251) as u8).collect();
+        assert_eq!(*load(Slowly(&file)).unwrap(), file);
+    }
+    let endless = std::io::repeat(b'x');
+    assert_eq!(load(endless).unwrap_err(), Problem::TooBig);
+    // A folder opens like a file, and then cannot be read.
+    let folder = std::fs::File::open(".").unwrap();
+    assert_eq!(load(folder).unwrap_err(), Problem::Unread);
 }
 
 #[test]

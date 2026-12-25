@@ -81,6 +81,9 @@ impl Vault {
         self.view.made = None;
         self.view.form_kind = None;
         self.view.blanks.clear();
+        self.view.found = None;
+        self.view.moved = None;
+        self.moving = None;
         self.view.editing = false;
         self.view.page = Page::Passwords;
     }
@@ -409,7 +412,8 @@ impl Vault {
                 1 => "1 more change".into(),
                 left => format!("{left} more changes"),
             };
-            self.view.note.text += &format!(" The counter allows only {left}.");
+            let text = format!("{} The counter allows only {left}.", self.view.note.text);
+            self.view.note.text = text.trim_start().into();
         }
     }
 }
