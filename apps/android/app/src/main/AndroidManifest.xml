@@ -41,7 +41,8 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:theme="@style/Vault.Over"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize"
+            tools:targetApi="34" />
 
         <!-- Answers websites once a person has chosen Vault for that in Android's settings.
              The permission lets nobody but Android itself ask. -->
