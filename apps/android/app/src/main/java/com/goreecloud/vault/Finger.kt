@@ -61,7 +61,7 @@ internal class Finger(private val app: Context) {
     }
 
     /** What was sealed, after a finger. Null if there was none. `gone` if the key does not work any more. */
-    fun open(window: Activity, sealed: ByteArray, gone: () -> Unit, then: (ByteArray?) -> Unit) {
+    fun open(window: Activity, why: String, sealed: ByteArray, gone: () -> Unit, then: (ByteArray?) -> Unit) {
         val cipher = try {
             val key = keys.getKey(NAME, null) ?: return gone()
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, IV)) }
@@ -72,7 +72,7 @@ internal class Finger(private val app: Context) {
         } catch (_: GeneralSecurityException) {
             return then(null)
         }
-        touch(window, "Open your vault", cipher, sealed.copyOfRange(IV, sealed.size), then)
+        touch(window, why, cipher, sealed.copyOfRange(IV, sealed.size), then)
     }
 
     private fun make() = try {

@@ -1,0 +1,475 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.goreecloud.vault
+
+import android.view.inputmethod.EditorInfo
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+
+/** From this width on, the sidebar stays and the buttons are in it. */
+private val WIDE = 840.dp
+private val ROUND = RoundedCornerShape(13.dp)
+private val SHADE = Color(0x8F080D1E)
+private val SIDE_LINE = Color(0xFF33457A)
+internal val PALE = Color(0xFFC6D0E8)
+
+/** Whatever Vault wants to be seen. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun VaultScreen(keeper: Keeper, window: MainActivity) {
+    val shown = keeper.shown
+    CompositionLocalProvider(LocalColors provides if (shown?.dark == true) DARK else LIGHT) {
+        val atTheDoor = shown == null || keeper.covered || !shown.open || shown.step > 0
+        val framed = shown?.page != "edit" && shown?.page != "screenshots" && keeper.help == null && !keeper.reading
+        SideEffect {
+            WindowCompat.getInsetsController(window.window, window.window.decorView).run {
+                isAppearanceLightStatusBars = !(atTheDoor || framed || shown.dark)
+                isAppearanceLightNavigationBars = shown != null && !keeper.covered && !shown.dark && !keeper.sidebar
+            }
+        }
+        // Ask the keyboard not to learn anything in any field of Vault.
+        InterceptPlatformTextInput({ request, next ->
+            next.startInputMethod(
+                PlatformTextInputMethodRequest { info ->
+                    val connection = request.createInputConnection(info)
+                    info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                    connection
+                },
+            )
+        }) {
+            Screens(keeper, shown, window)
+        }
+    }
+}
+
+@Composable
+private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
+    val trouble = keeper.trouble
+    when {
+        trouble != null -> Page { Title("Vault cannot start"); Gap(8); Say(trouble) }
+        shown == null || keeper.covered -> ClosedDoor()
+        shown.step > 0 -> SettingUp(keeper, shown, window::chooseBackup)
+        shown.place == "locked" -> Locked(keeper, shown)
+        shown.place == "old-file" -> OldFile(keeper, shown)
+        keeper.help == "report" -> Report(keeper, window)
+        keeper.help == "finger" -> WithFinger(keeper, shown)
+        keeper.help == "sort" && shown.picked != null -> Sort(keeper, shown, shown.picked)
+        keeper.help != null -> Support(keeper, shown, window)
+        shown.page == "edit" -> key(shown.form) { if (shown.formName == null) Edit(keeper, shown) else ItemForm(keeper, shown) }
+        shown.page == "screenshots" -> Screenshots(keeper, shown)
+        keeper.reading && shown.picked != null -> Item(keeper, shown, shown.picked)
+        else -> Frame(keeper, shown) { Spots(keeper, shown, window) }
+    }
+    val up = keeper.spot.up
+    val back: (() -> Unit)? = when {
+        shown == null || trouble != null -> null
+        keeper.busy -> ({}) // nothing can be taken back now
+        shown.step > 1 || shown.replacing || shown.brought -> ({ keeper.ask("back-a-step") })
+        !shown.open -> null
+        keeper.sidebar || keeper.profile -> ({ keeper.sidebar = false; keeper.profile = false })
+        keeper.help == "report" -> ({ keeper.help = "support" })
+        keeper.help != null -> ({ keeper.help = null })
+        shown.page == "edit" -> keeper::leaveForm
+        shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
+        keeper.reading -> keeper::closeItem
+        up != null -> ({ keeper.go(up) })
+        else -> null
+    }
+    BackHandler(back != null) { back?.invoke() }
+}
+
+@Composable
+private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity) {
+    val rows = shown.rows
+    when (val spot = keeper.spot) {
+        Spot.Dashboard -> Dashboard(keeper, shown)
+        Spot.Logins -> Rows(keeper, shown, rows.filter { it.kind == "password" }, "There are no logins yet. The plus button makes the first one.")
+        Spot.Favorites -> Rows(keeper, shown, rows.filter { it.favorite }, "Nothing is a favorite yet. Open something and tap the star.")
+        is Spot.OfKind -> Rows(keeper, shown, rows.filter { it.kind == spot.word }, "There is nothing of this kind yet.")
+        is Spot.InFolder -> InFolder(keeper, shown, spot.id)
+        Spot.Types -> Types(rows) { keeper.go(if (it == "password") Spot.Logins else Spot.OfKind(it)) }
+        Spot.Adding -> Types(null, keeper::add)
+        Spot.Folders -> Folders(keeper, shown)
+        Spot.Hidden -> Hidden(keeper, shown)
+        Spot.Search -> Search(keeper, shown)
+        Spot.Generator -> Generator(keeper, shown)
+        Spot.Settings -> Settings(keeper, shown)
+        Spot.Backups -> Backups(keeper, shown, window)
+        Spot.Totp -> Later(
+            spot.icon, "One-time codes come later",
+            "Vault will show the codes of your logins here. The part that makes them is still being checked.",
+        )
+        Spot.Send -> Later(
+            spot.icon, "Sending comes later",
+            "Vault cannot use the internet yet, so nothing can leave this phone. Sending gets a design of its own first.",
+        )
+        Spot.Collections -> Later(
+            spot.icon, "Sharing comes later",
+            "A collection shares things with other people. That needs Vault on more than one device first. Folders sort things for you alone.",
+        )
+        Spot.Icons -> Later(
+            KINDS[0].icon, "Website icons are off",
+            "Vault shows the first letter of each login and asks no website for anything. Turning icons on comes later, when Vault can use the internet.",
+        )
+        Spot.Assistant -> Later(
+            "M12 3.5L13.8 10.2L20.5 12L13.8 13.8L12 20.5L10.2 13.8L3.5 12L10.2 10.2Z", "AI is off",
+            "Nothing is connected, and Vault asks nobody. Connecting an AI server or OpenRouter comes later, when Vault can use the internet.",
+        )
+    }
+}
+
+/** A screen that is read from top to bottom and has no frame around it. */
+@Composable
+internal fun Page(sides: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().background(LocalColors.current.surface), Alignment.TopCenter) {
+        Column(
+            Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .padding(horizontal = if (sides) SIDE else 0.dp, vertical = 12.dp),
+            content = content,
+        )
+    }
+}
+
+/** The same inside of the frame. */
+@Composable
+internal fun Inner(sides: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
+        Column(
+            Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .verticalScroll(rememberScrollState())
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .padding(start = if (sides) SIDE else 0.dp, end = if (sides) SIDE else 0.dp, top = 14.dp, bottom = underBar()),
+            content = content,
+        )
+    }
+}
+
+/** The bar floats, so the last line needs this much room under it. */
+@Composable
+internal fun underBar(): Dp = 188.dp + WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+
+/** The sidebar, the header, the four buttons and the profile, around one place. */
+@Composable
+private fun Frame(keeper: Keeper, shown: Shown, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val colors = LocalColors.current
+    val wide = maxWidth >= WIDE
+    val spot = keeper.spot
+    Row {
+        if (wide) Sidebar(keeper, shown, true)
+        Box(Modifier.weight(1f).fillMaxHeight().background(colors.surface)) {
+            Column {
+                when (spot) {
+                    Spot.Dashboard, Spot.Search -> {}
+                    else -> Header(keeper, shown, spot, wide)
+                }
+                content()
+            }
+            if (spot == Spot.Dashboard || spot == Spot.Logins || spot == Spot.Favorites || spot == Spot.Types || spot is Spot.OfKind || spot is Spot.InFolder) {
+                Add(keeper, wide)
+            }
+            if (!wide && spot != Spot.Search) Buttons(keeper)
+        }
+    }
+    if (!wide) {
+        Shade(keeper.sidebar) { keeper.sidebar = false }
+        AnimatedVisibility(keeper.sidebar, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) { Sidebar(keeper, shown, false) }
+    }
+    Shade(keeper.profile) { keeper.profile = false }
+    AnimatedVisibility(
+        keeper.profile, Modifier.align(if (wide) Alignment.TopEnd else Alignment.BottomCenter),
+        enter = slideInVertically { if (wide) -it else it }, exit = slideOutVertically { if (wide) -it else it },
+    ) { Profile(keeper, shown, wide) }
+}
+
+@Composable
+private fun Shade(on: Boolean, close: () -> Unit) = AnimatedVisibility(on, enter = fadeIn(), exit = fadeOut()) {
+    val nothing = remember { MutableInteractionSource() }
+    Box(
+        Modifier.fillMaxSize().background(SHADE)
+            .clickable(nothing, null, onClickLabel = "Close", role = Role.Button, onClick = close)
+            .semantics { contentDescription = "Close" },
+    )
+}
+
+/** A button that is only a drawing. What it does is said to a screen reader. */
+@Composable
+internal fun Tool(icon: String, says: String, color: Color, onClick: () -> Unit) = Box(
+    Modifier
+        .size(48.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = says },
+    Alignment.Center,
+) { Icon(icon, color, 24.dp) }
+
+@Composable
+private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Row(
+    Modifier
+        .fillMaxWidth()
+        .background(NAVY)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+        .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
+    Arrangement.spacedBy(6.dp),
+    Alignment.CenterVertically,
+) {
+    val deep = spot.up.let { it != null && it != Spot.Dashboard } || spot == Spot.Adding || spot == Spot.Backups
+    when {
+        deep -> Tool(LEFT, "Back", RING) { keeper.go(spot.up ?: Spot.Dashboard) }
+        !wide -> Tool(MENU, "Open the sidebar", RING) { keeper.sidebar = true }
+        else -> Box(Modifier.size(12.dp))
+    }
+    val name = if (spot is Spot.InFolder) shown.folders.find { it.id == spot.id }?.name ?: "Folder" else spot.name
+    Title(name, Modifier.weight(1f), 26, RING)
+    if (spot == Spot.Logins) Say("${shown.rows.count { it.kind == "password" }}", color = PALE)
+    Tool(LENS, "Search", RING) { keeper.go(Spot.Search) }
+}
+
+@Composable
+private fun BoxScope.Add(keeper: Keeper, wide: Boolean) = Box(
+    Modifier
+        .align(Alignment.BottomEnd)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+        .padding(end = 18.dp, bottom = if (wide) 24.dp else 96.dp)
+        .size(60.dp)
+        .shadow(10.dp, RoundedCornerShape(22.dp))
+        .background(LocalColors.current.brand)
+        .clickable(role = Role.Button) {
+            // Where only one kind is, that kind is meant.
+            when (val spot = keeper.spot) {
+                Spot.Logins -> keeper.add("password")
+                is Spot.OfKind -> keeper.add(spot.word)
+                else -> keeper.go(Spot.Adding)
+            }
+        }
+        .semantics { contentDescription = "Add something" },
+    Alignment.Center,
+) { Icon(PLUS, LocalColors.current.onBrand, 28.dp, 2.4f) }
+
+@Composable
+private fun BoxScope.Buttons(keeper: Keeper) {
+    val colors = LocalColors.current
+    Row(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .widthIn(max = 560.dp)
+            .shadow(10.dp, RoundedCornerShape(26.dp))
+            .background(colors.bar)
+            .selectableGroup()
+            .padding(6.dp),
+    ) { for (spot in BUTTONS) Tab(spot, spot == keeper.spot) { keeper.go(spot) } }
+}
+
+@Composable
+private fun RowScope.Tab(spot: Spot, on: Boolean, onClick: () -> Unit) {
+    val colors = LocalColors.current
+    Column(
+        Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (on) colors.pick else colors.bar)
+            .selectable(on, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(spot.icon, colors.text, 22.dp, 2f)
+        // Four words share one line. Above this size they would break apart.
+        val usual = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(usual.density, usual.fontScale.coerceAtMost(1.15f))) {
+            Say(spot.name, size = 13, weight = if (on) 700 else 550, align = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun Sidebar(keeper: Keeper, shown: Shown, stays: Boolean) = Column(
+    Modifier
+        .fillMaxHeight()
+        .width(if (stays) 272.dp else 308.dp)
+        .clip(if (stays) RoundedCornerShape(0.dp) else RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
+        .background(NAVY)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+        .semantics { paneTitle = "Sidebar" },
+) {
+    Row(Modifier.padding(SIDE, 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        // The approved icon, as the launcher shows it.
+        Box(Modifier.size(50.dp).clip(ROUND).background(NAVY).border(1.dp, SIDE_LINE, ROUND), Alignment.Center) {
+            Image(painterResource(R.drawable.vault_launcher_foreground), null, Modifier.requiredSize(75.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Title("Vault", size = 20, color = RING)
+            Say("On this phone", size = 15, color = PALE)
+        }
+    }
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+        if (stays) {
+            Ruled()
+            for (spot in BUTTONS) Entry(spot, spot == keeper.spot, null) { keeper.go(spot) }
+        }
+        Ruled()
+        for (spot in PLACES) {
+            val count = when (spot) {
+                Spot.Favorites -> shown.rows.count { it.favorite }
+                Spot.Folders -> shown.folders.size
+                else -> 0
+            }
+            val here = keeper.spot == spot || keeper.spot.up == spot
+            Entry(spot, here, count.takeIf { it > 0 }) { keeper.go(spot) }
+        }
+    }
+    Row(
+        Modifier
+            .padding(SIDE, 16.dp)
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(GOLD)
+            .clickable(role = Role.Button) { keeper.ask("lock") },
+        Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
+    ) {
+        Bolts()
+        Say("Lock now", size = 17, weight = 700, color = NIGHT)
+    }
+}
+
+/** The three bolts of the door, slid shut. */
+@Composable
+private fun Bolts() = Canvas(Modifier.size(24.dp, 18.dp)) {
+    val by = size.width / 26f
+    listOf(Offset(0f, 0f) to 20f, Offset(4f, 7.5f) to 22f, Offset(0f, 15f) to 20f).forEach { (from, wide) ->
+        drawRoundRect(NIGHT, from * by, Size(wide * by, 5f * by), CornerRadius(2.5f * by))
+    }
+}
+
+@Composable
+private fun Ruled() = Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().heightIn(min = 1.dp).background(SIDE_LINE))
+
+@Composable
+private fun Entry(spot: Spot, on: Boolean, count: Int?, onClick: () -> Unit) = Row(
+    Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(if (on) SIDE_LINE else NAVY)
+        .selectable(on, role = Role.Tab, onClick = onClick)
+        .heightIn(min = 52.dp)
+        .padding(horizontal = 14.dp),
+    Arrangement.spacedBy(16.dp),
+    Alignment.CenterVertically,
+) {
+    Icon(spot.icon, RING, 24.dp, 1.9f)
+    Say(spot.name, Modifier.weight(1f), 17, if (on) 700 else 550, RING)
+    if (count != null) Say("$count", size = 15, color = PALE)
+}
+
+@Composable
+private fun Profile(keeper: Keeper, shown: Shown, wide: Boolean) = Column(
+    Modifier
+        .then(if (wide) Modifier.padding(top = 84.dp, end = 24.dp).width(400.dp) else Modifier.fillMaxWidth())
+        .clip(if (wide) RoundedCornerShape(24.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+        .background(LocalColors.current.surface)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+        .padding(top = 24.dp, bottom = 8.dp)
+        .semantics { paneTitle = "Your profile" },
+) {
+    Row(Modifier.padding(start = SIDE, end = SIDE, bottom = 18.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).background(GOLD, CircleShape), Alignment.Center) { Icon(KINDS[3].icon, NIGHT, 32.dp) }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Title("Your vault", size = 22)
+            Say("${things(shown.total)}, only on this phone", size = 15, color = LocalColors.current.soft)
+        }
+    }
+    Action("Backups", "Keep one somewhere else.", first = true) { keeper.go(Spot.Backups) }
+    Action("Passphrase and recovery key", "Changing one always changes both.") { keeper.go(Spot.Settings); keeper.ask("new-passphrase") }
+    Action("Settings", "Locking, fingerprint, screenshots and more.") { keeper.go(Spot.Settings) }
+}
+
+internal fun things(count: Int) = if (count == 1) "1 thing" else "$count things"
+
+/** Says honestly that something is not here yet. */
+@Composable
+private fun Later(icon: String, title: String, text: String) = Inner {
+    Column(Modifier.fillMaxWidth().padding(top = 44.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.size(116.dp).background(LocalColors.current.tonal, CircleShape), Alignment.Center) {
+            Icon(icon, LocalColors.current.wheel, 56.dp, 1.6f)
+        }
+        Title(title, Modifier.padding(top = 8.dp), 24)
+        Say(text, size = 16, color = LocalColors.current.soft, align = TextAlign.Center)
+    }
+}
