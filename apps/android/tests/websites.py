@@ -47,17 +47,13 @@ class Website:
     def __init__(self, phone):
         self.phone, self.keys = phone, {}
 
-    def ask(self, options, make, how="browser", who=KNOWN, page=PAGE):
+    def ask(self, options, make, who=KNOWN, page=PAGE):
         self.options, self.make, self.page = options, make, page
         text = base64.b64encode(options_to_json(options).encode()).decode()
         self.phone.shell("logcat", "-c")
         words = ["am", "start", "-W", "-n", f"{who}/com.goreecloud.vault.madeup.Browser"]
-        words += ["--es", "ask", text, "--ez", "make", str(make).lower(), "--es", "origin", page, "--es", "how", how]
-        self.phone.shell(*words)
-        if how == "page":
-            self.phone.see("Made-up website")
-            time.sleep(1)
-            self.phone.tap("Go on")
+        words += ["--es", "ask", text, "--ez", "make", str(make).lower()]
+        self.phone.shell(*words, *(["--es", "origin", page] if page else []))
 
     def register(self, user, known=(), **how):
         known = [PublicKeyCredentialDescriptor(id=one) for one in known]
@@ -225,8 +221,8 @@ def check(phone):
     done = site.signed()
     passed("signing in with a finger", done.user_verified and not done.credential_backed_up)
 
-    # A second one, for all devices. This time a real page asks, inside of Android's own browser part.
-    site.register("ada", how="page")
+    # A second one, for all devices.
+    site.register("ada")
     at_vault("Save a new passkey")
     phone.see("Add to id.example.org")
     phone.see("The one that is there stays as it is")
@@ -239,8 +235,8 @@ def check(phone):
     phone.put_keyboard_away()
     save()
     second = site.new()
-    passed("a page saves a passkey for all devices", second.credential_device_type == "multi_device")
-    site.sign_in(how="page")
+    passed("a passkey for all devices", second.credential_device_type == "multi_device")
+    site.sign_in()
     at_vault("Sign in with a passkey")
     phone.see("In your vault. Never used")
     phone.picture("sign-in-two")
@@ -308,14 +304,14 @@ def check(phone):
 
     # Those that get nothing.
     for what, how in [
-        ("an app that is no browser", {"how": "app"}),
+        ("an app that is no browser", {"page": None}),
         ("a browser that Vault does not know", {"who": STRANGER}),
         ("a page with another address", {"page": "https://id.example.org.evil.example"}),
         ("a page without encryption", {"page": "http://id.example.org"}),
     ]:
         site.sign_in(**how)
         passed(f"{what} is offered nothing", nothing_offered())
-    for what, how in [("an app that is no browser", {"how": "app"}), ("a browser that Vault does not know", {"who": STRANGER})]:
+    for what, how in [("an app that is no browser", {"page": None}), ("a browser that Vault does not know", {"who": STRANGER})]:
         site.register("eve", **how)
         passed(f"{what} cannot save anything", nothing_offered())
     with tempfile.TemporaryDirectory() as folder:

@@ -70,7 +70,7 @@ A new fingerprint on the phone does not end the passkeys of the phone. Otherwise
 ## Not solved
 
 - **Real browsers.** Each one needs its certificate from whoever makes it, and the owner's yes. GoreeCloud Browser comes first.
-- Chrome and Firefox do more than the made-up browser. Some of it can only be tried with them.
+- Chrome and Firefox do more than the made-up browser, which shows no real page. Some of it can only be tried with them.
 - Asking for the finger in Android's own list, which newer versions can. It saves a tap and shows less.
 - Suggesting a passkey while somebody types a user name was not tried.
 - [Vault Passkey](PASSKEY-APP.md), the small app of its own.
@@ -80,7 +80,7 @@ A new fingerprint on the phone does not end the passkeys of the phone. Otherwise
 ## Tests
 
 - [The rules](../apps/shared/tests/websites.rs), with a made-up website, a made-up browser and keys in memory.
-- [The whole way](../apps/android/tests/websites.py), on emulated phones with Android 14 and 16: a page asks, Android shows its list, Vault opens, saves and signs, and [a foreign program that websites use](../qualification/passkeys/requirements.txt) judges the answer.
+- [The whole way](../apps/android/tests/websites.py), on emulated phones with Android 14 and 16: the browser asks as real ones do, Android shows its list, Vault opens, saves and signs, and [a foreign program that websites use](../qualification/passkeys/requirements.txt) judges the answer.
 - The attacks from the table above, with apps that are signed differently or have another name.
 
 Sources: Android's guides for [apps that keep passkeys](https://developer.android.com/identity/sign-in/credential-provider), read on December 25, 2026, and [WebAuthn](https://www.w3.org/TR/webauthn-3/).
