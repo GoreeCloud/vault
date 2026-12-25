@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T19:13:00-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-25T03:23:43-06:00 |
 | External edition | Not assigned |
 
-Status: December 24, 2026. The owner wants to bring vaults from other products, from CSV, JSON and their own files. The part that reads them is in [`core/moving`](../core/moving/src/lib.rs) and tested with made-up exports in each form. No app uses it yet, and no real export was tried. **Do not bring a real vault into a preview of Vault.** The [drawings](https://claude.ai/artifact/7HVSNP7DjDyerqJNyxSDqb) are private to the owner.
+Status: December 25, 2026. The preview for Android has the screens for it, which the owner approved, and the command line has `gc-vault import`. The part that reads the files is in [`core/moving`](../core/moving/src/lib.rs). All of it was tested with made-up exports in each form, and no real export was tried. **Do not bring a real vault into a preview of Vault.** The app for Linux has no screens for it yet. The [drawings](https://claude.ai/artifact/7HVSNP7DjDyerqJNyxSDqb) are private to the owner.
 
 ## What can be read
 
@@ -30,19 +30,19 @@ Not yet: exports that are protected with a password, KeePass databases (`.kdbx`)
 1. **Nothing is lost without a word.** What does not come along is named, item by item: passkeys, files, links to other items, what was in the trash, earlier passwords.
 2. **What has no place in a login is kept beside it.** A login of Vault has a name, a user name, a website, a note and a password. One-time codes, more websites and extra fields go into a record called "Name, more".
 3. **A password is never changed.** Not even a space at its end. If it has a sign that nobody can see, the item is not brought along, and Vault says which one. In names and notes such signs are taken out, and Vault says that too.
-4. **First look, then store.** A person sees how many there are of each kind, what is different and what is here already, and then agrees. All of it is stored in one step, or none of it.
+4. **First look, then store.** A person sees how many there are of each kind, what is different and what is here already, and then agrees. All of it is stored in one step, or none of it. What is the same in every field is not added again, whatever its date. Until then nothing is written, and locking or going elsewhere forgets it.
 5. **No secret is repeated** in what Vault says about a file, nor in an error.
 6. **A file from elsewhere is not trusted.** At most 256 MB is read and 64 MB of text unpacked. A damaged archive or one that promises too much is refused.
 
 ## The file itself
 
-An export shows every password to whoever opens it. Vault cannot protect it. It says so before a person chooses the file, and afterwards offers to delete it. A copy can still be in the trash, in a cloud or in the mail. While it is read, its text is in memory, and not all of that can be cleared.
+An export shows every password to whoever opens it. Vault cannot protect it. It says so before a person chooses the file. Afterwards the app offers to delete it, and the command line says where it is. Vault makes no copy of the file. On Android, Vault reads it itself, so its text is never in the part of the app that draws the screens. A copy can still be in the trash, in a cloud or in the mail. While it is read, its text is in memory, and not all of that can be cleared.
 
 ## Order
 
-1. The reading part, with made-up files. Done as a draft.
-2. The owner agrees to the drawings: choosing the file, what was found, and deleting it.
-3. The screens for Android, and `gc-vault import` on the command line.
+1. The reading part, with made-up files. Done.
+2. The owner agrees to the drawings: choosing the file, what was found, and deleting it. Done.
+3. The screens for Android, and `gc-vault import` on the command line. Done.
 4. Tried with real exports of test accounts that hold made-up data, one for each product.
 5. Exports with a password, and KeePass databases.
 

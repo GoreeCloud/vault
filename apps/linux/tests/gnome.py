@@ -94,8 +94,12 @@ class Session:
         self.ask(f"{WINDOWS}.filter(w => w.title == '{title}').forEach(w => {{ {do} }})")
 
     def use(self, title):
-        self.each(title, "w.activate(global.get_current_time());")
-        self.wait(lambda: [title, True] in [window[:2] for window in self.windows()], f"{title} does not come to the front")
+        def in_front():
+            # A desktop that is still busy can miss it once.
+            self.each(title, "if (!w.has_focus()) w.activate(global.get_current_time());")
+            return [title, True] in [window[:2] for window in self.windows()]
+
+        self.wait(in_front, f"{title} does not come to the front")
         time.sleep(1.2)
 
     def plug_in_a_keyboard(self):

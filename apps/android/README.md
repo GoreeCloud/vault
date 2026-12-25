@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-24T19:12:00-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-25T03:23:43-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -28,6 +28,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
 | TOTP, Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
 | Backups | A sealed copy on the phone, or in a place that you choose |
+| Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
 | An old file | Noticed when an old vault file was put back. The copies are compared, and a person picks one |
 | Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
 
