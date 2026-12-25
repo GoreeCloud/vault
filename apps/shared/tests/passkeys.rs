@@ -328,7 +328,8 @@ fn each_passkey_can_be_named_moved_put_aside_and_removed() {
     assert_eq!(phone.pick(login).len(), 6);
     phone.passkey(PasskeyAsk::Remove(tablet));
     phone.passkey(PasskeyAsk::Remove(tablet));
-    assert_eq!((phone.note(), phone.pick(login).len()), ("Removed.", 5));
+    assert_eq!(phone.note(), "Removed.");
+    assert_eq!(phone.pick(login).len(), 5);
 
     let laptop = find(&phone.pick(login), "Windows Laptop");
     phone.passkey(PasskeyAsk::Move(laptop, Some(other)));
