@@ -751,7 +751,17 @@ fn moving_in_shows_first_and_stores_after_that() {
     phone.pick("Home router");
     assert_eq!(copied(phone.ask(Ask::CopyPassword)), "made-Up-1!");
 
-    // The same file once more has nothing new, whatever is hidden here.
+    // The same file once more has nothing new, whatever is hidden here, and
+    // although this one was saved again today.
+    phone.ask(Ask::Edit(true));
+    let parts = [
+        "Home router",
+        "admin",
+        "https://router.example",
+        "On\ntwo lines",
+    ];
+    phone.ask(Ask::Save(parts.map(String::from)));
+    assert_eq!(phone.said(), "Saved.");
     phone.ask(Ask::Hide(true));
     phone.look_into(EXPORT);
     let (all, new, notes) = phone.found();

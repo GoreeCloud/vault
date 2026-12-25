@@ -48,3 +48,42 @@ impl Vault {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::folder::Folder;
+    use crate::vault::{Ask, Device, Secret};
+    use std::sync::Arc;
+
+    /// It holds every password of the file, so it must not stay in memory.
+    #[test]
+    fn what_was_read_does_not_stay_in_memory() {
+        let name = format!("vault-coming-test-{}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let secret = |text: &str| Secret::new(text.to_owned());
+        let phrase = || secret("made-up words for a test");
+        let clock = Arc::new(|| 1_798_027_200);
+        let mut vault = Vault::new(Folder::open(&path).unwrap(), clock, Device::Phone);
+        vault.handle(Ask::Choose(phrase()));
+        let groups: Vec<_> = vault.view().groups.iter().map(|g| g.to_string()).collect();
+        vault.handle(Ask::WroteItDown);
+        vault.handle(Ask::Confirm(secret(&groups.join("-"))));
+        vault.handle(Ask::Unlock(phrase(), false));
+        let ways = [
+            || Ask::Go(Page::Settings),
+            || Ask::BringIn(true),
+            || Ask::Edit(false),
+            || Ask::Lock,
+        ];
+        for way in ways {
+            let table: &[u8] = b"title,password\nMade up,made-Up-1";
+            vault.handle(Ask::LookInto(Box::new(table)));
+            assert!(vault.moving.is_some());
+            vault.handle(way());
+            assert!(vault.moving.is_none());
+        }
+        drop(vault);
+        let _ = std::fs::remove_dir_all(&path);
+    }
+}
