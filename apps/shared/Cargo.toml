@@ -12,6 +12,7 @@ description = "What every GoreeCloud Vault app does, without a window. Made-up d
 [dependencies]
 goreecloud-vault-catalog = { path = "../../core/catalog" }
 goreecloud-vault-chamber = { path = "../../core/chamber" }
+goreecloud-vault-moving = { path = "../../core/moving" }
 goreecloud-vault-passwords = { path = "../../core/passwords" }
 goreecloud-vault-records = { path = "../../core/records" }
 # Only for its counter in an ordinary file, which protects nothing.

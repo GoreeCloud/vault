@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-24T17:27:04-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-25T03:23:43-06:00 |
 | External edition | Not assigned |
 
 A preview of `gc-vault`. **Made-up data only.** Its counter is an ordinary file, like that of [the Linux app](../linux/README.md), and it opens the same vault. Unlike the apps, it lets you type a password or token of your own. Type only made-up ones until Vault has a counter for real use.
@@ -51,6 +51,15 @@ gc-vault add wifi home --with network=Home      # does not ask for that one
 - `gc-vault show` tells the last four characters of long numbers, so that you can tell two cards apart.
 
 [What each kind holds](../../docs/ITEM-KINDS.md)
+
+## Moving in from another password manager
+
+```sh
+gc-vault import export.json                     # shows what is in it, and asks
+gc-vault import export.json --no-folders
+```
+
+It reads exports of 1Password, Bitwarden, Vaultwarden, Proton Pass, browsers and others. Use made-up files only. Nothing is stored before you agree, and what is here already is not added again. The file stays where it is, and shows every password to whoever opens it, so delete it afterwards. What came in has a title and no name yet: `gc-vault name TITLE NAME`. An assistant cannot do any of this. [What can be read](../../docs/MOVING-IN.md)
 
 ## Secrets without typing them
 

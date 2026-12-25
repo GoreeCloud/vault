@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import androidx.compose.foundation.ScrollState
@@ -95,6 +96,10 @@ internal class Keeper(private val app: Application) {
     var tip by mutableStateOf(!seen.getBoolean("hold", false))
         private set
 
+    /** The export that was brought in, until somebody goes elsewhere. */
+    var export by mutableStateOf<Export?>(null)
+        private set
+
     // How far each place was read, for coming back to it. Android never stores this, and locking forgets it.
     private val columns = HashMap<Spot, ScrollState>()
     private val lists = HashMap<Spot, LazyListState>()
@@ -163,6 +168,7 @@ internal class Keeper(private val app: Application) {
             filters = Filters()
             sidebar = false
             profile = false
+            export = null
             if (BuildConfig.DEBUG && shown?.open == true) Log.i("Vault", "Locked.")
         }
         new.copy?.let { copy(it, new.clearAfter) }
@@ -190,12 +196,14 @@ internal class Keeper(private val app: Application) {
         sidebar = false
         profile = false
         filters = only
+        export = null
         if (query.isNotEmpty()) search("")
         ask("go", "page" to to.page)
     }
 
     /** Go there without covering what Vault just said. */
     fun arrive(at: Spot) {
+        columns -= at
         spot = at
     }
 
@@ -391,6 +399,55 @@ internal class Keeper(private val app: Application) {
         }
     }
 
+    // The export of another password manager. It is not sealed at all.
+
+    fun lookInto(source: Uri) {
+        if (busy) return
+        busy = true
+        worker.execute {
+            val file = runCatching { app.contentResolver.openFileDescriptor(source, "r")?.detachFd() }.getOrNull()
+            val new = file?.let { Shown.from(Bridge.lookInto(it, SystemClock.elapsedRealtime() / 1_000)) }
+            val name = nameOf(source)
+            main.post {
+                busy = false
+                if (new != null) accept(new)
+                when {
+                    new == null -> say("bad", "That file could not be read.")
+                    !new.open -> say("bad", "Vault locked itself before that, so nothing was read. Open it, and choose the file once more.")
+                    new.found != null -> {
+                        export = Export(source, name)
+                        arrive(Spot.Found)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun nameOf(file: Uri) = runCatching {
+        app.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    }.getOrNull() ?: "The file"
+
+    fun bringIn(folders: Boolean) = ask("bring-in", "folders" to folders, slow = true) {
+        if (it.moved != null) arrive(Spot.Moved)
+    }
+
+    fun deleteExport() {
+        val old = export ?: return
+        if (busy) return
+        busy = true
+        worker.execute {
+            val gone = runCatching { DocumentsContract.deleteDocument(app.contentResolver, old.file) }.getOrDefault(false)
+            main.post {
+                busy = false
+                if (gone && export == old) export = old.copy(gone = true)
+                if (gone) say("good", "Deleted. Look in the trash of your files app too.")
+                else say("bad", "Android did not let Vault delete it. Delete it in the app that you chose it from.")
+            }
+        }
+    }
+
     fun bring(source: Uri) {
         if (busy) return
         busy = true
@@ -415,6 +472,9 @@ internal class Keeper(private val app: Application) {
         }
     }
 }
+
+/** `gone` once Android says that it deleted the file. */
+internal data class Export(val file: Uri, val name: String, val gone: Boolean = false)
 
 /** Android calls this when it is time to lock, or to clear the clipboard. */
 class Alarm : JobService() {

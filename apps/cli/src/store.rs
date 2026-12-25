@@ -3,6 +3,7 @@
 
 use crate::Done;
 use goreecloud_vault_app::folder::Folder;
+use goreecloud_vault_app::moving::Moving;
 use goreecloud_vault_app::places::Places;
 use goreecloud_vault_app::vault::{Clock, Secret, explain};
 use goreecloud_vault_catalog::ChamberId;
@@ -486,6 +487,24 @@ impl Store {
         let (id, full) = (self.find(title)?, self.full(name));
         let named = self.live.change(|draft| draft.add_reference(&full, id));
         named.map_err(failed)
+    }
+
+    /// What another password manager exported. Nothing is stored.
+    pub fn look_into(&self, path: &Path) -> Done<Moving> {
+        let unread = |error| format!("{} cannot be read: {error}.", path.display());
+        // Anything else could keep everybody waiting.
+        if !std::fs::metadata(path).map_err(unread)?.is_file() {
+            return Err(format!("{} is not a file.", path.display()));
+        }
+        let file = std::fs::File::open(path).map_err(unread)?;
+        let moving = Moving::look(file, self.live.contents(), (self.clock)());
+        moving.map_err(|why| why.explain().into())
+    }
+
+    /// All of it, or nothing.
+    pub fn bring_in(&mut self, moving: &Moving, folders: bool) -> Done<usize> {
+        let stored = moving.store(&mut self.live, folders, (self.clock)());
+        stored.map_err(failed)
     }
 
     pub fn remove(&mut self, name: &str) -> Done<()> {

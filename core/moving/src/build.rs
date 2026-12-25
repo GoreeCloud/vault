@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Making an item of Vault from what a file said.
 
-use crate::{Brought, Item, Told};
+use crate::{Brought, Item, Told, Why};
 use goreecloud_vault_passwords::{Entry, Field as Part, Problem as EntryProblem};
 use goreecloud_vault_records::kinds::{KIND, Kind};
 use goreecloud_vault_records::{Field, MAX_FIELDS, Problem, Record, hidden, is_label};
@@ -16,7 +16,7 @@ pub struct Raw {
     pub changed: u64,
     fields: Vec<Field>,
     /// What could not come along.
-    left: Vec<String>,
+    left: Vec<(Why, String)>,
 }
 
 /// A label from any text: `Security question 1` becomes `security-question-1`.
@@ -64,8 +64,8 @@ impl Raw {
         }
     }
 
-    pub fn left(&mut self, what: impl Into<String>) {
-        self.left.push(what.into());
+    pub fn left(&mut self, why: Why, what: impl Into<String>) {
+        self.left.push((why, what.into()));
     }
 
     fn free(&self, wanted: &str) -> String {
@@ -126,10 +126,12 @@ impl Raw {
         at.map(|at| self.fields.remove(at).text).unwrap_or_default()
     }
 
-    fn tell(&self, out: &mut Brought, what: String) {
+    fn tell(&self, out: &mut Brought, why: Why, what: String) {
         out.told.push(Told {
             name: self.name.clone(),
             what,
+            why,
+            count: 1,
         });
     }
 
@@ -149,6 +151,10 @@ impl Raw {
             "" => format!("{} without a name", self.kind.facts().name),
             name => name.to_owned(),
         };
+        let folder = self.folder.take().map(|folder| seen(&folder).0);
+        self.folder = folder
+            .map(|folder| folder.trim().to_owned())
+            .filter(|folder| !folder.is_empty());
         let mut cleaned = changed;
         for field in &mut self.fields {
             // A password or a key is never touched: it would open nothing.
@@ -162,11 +168,12 @@ impl Raw {
         if cleaned {
             self.tell(
                 out,
+                Why::Cleaned,
                 "Signs that nobody can see were taken out of its text.".into(),
             );
         }
-        for left in std::mem::take(&mut self.left) {
-            self.tell(out, left);
+        for (why, left) in std::mem::take(&mut self.left) {
+            self.tell(out, why, left);
         }
         if self.kind == Kind::Password && !self.get("password").is_empty() {
             self.finish_login(out);
@@ -200,7 +207,7 @@ impl Raw {
                     Part::Note => "note",
                     Part::Password => "password",
                 };
-                self.tell(out, format!("It was NOT brought along: its {part} {what}."));
+                self.tell(out, Why::Lost, format!("Its {part} {what}."));
                 return;
             }
         };
@@ -216,6 +223,7 @@ impl Raw {
                 .collect();
             self.tell(
                 out,
+                Why::Beside,
                 format!(
                     "Vault keeps this beside it, in \u{201c}{name}\u{201d}: {}.",
                     names.join(", ")
@@ -257,14 +265,14 @@ impl Raw {
             }
             Err(why) => {
                 let why = match why {
-                    Problem::BadName => "its name is too long",
-                    Problem::TooMuch => "it is bigger than one item of Vault",
+                    Problem::BadName => "Its name is too long.",
+                    Problem::TooMuch => "It is bigger than one item of Vault.",
                     Problem::NoName | Problem::BadLabel | Problem::Twice(_) => {
-                        "Vault could not store it"
+                        "Vault could not store it."
                     }
-                    Problem::Hidden(_) => "a field has a sign that nobody can see",
+                    Problem::Hidden(_) => "A field has a sign that nobody can see.",
                 };
-                self.tell(out, format!("It was NOT brought along: {why}."));
+                self.tell(out, Why::Lost, why.into());
             }
         }
     }

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use vault_bridge::message::answer;
+use vault_bridge::message::{answer, look_into};
 
 const PHRASE: &str = "made-up words for a test";
 
@@ -309,4 +309,31 @@ fn items_of_other_kinds_and_places() {
         *text
     );
     assert_eq!(phone.ask(json!({"ask": "keep-made"}))["fresh"], *text);
+}
+
+#[test]
+fn an_export_is_looked_into_and_brought_in() {
+    let export = include_bytes!("../../../../core/moving/tests/files/proton.json");
+    let mut phone = Phone::ready("export");
+    let out = look_into(&mut phone.vault, &export[..]).unwrap();
+    let shown: Value = serde_json::from_slice(&out).unwrap();
+    let found = &shown["found"];
+    assert_eq!(
+        (&shown["page"], &found["from"], &shown["total"]),
+        (&json!("found"), &json!("Proton Pass"), &json!(0))
+    );
+    let count = |kind: &Value| kind["count"].as_u64().unwrap();
+    let kinds = found["kinds"].as_array().unwrap();
+    assert_eq!(kinds[0]["word"], "password");
+    let all = kinds.iter().map(count).sum::<u64>();
+    assert_eq!((&found["all"], &found["new"]), (&json!(all), &json!(all)));
+    assert!(found["notes"][0]["title"].is_string());
+    let shown = phone.ask(json!({"ask": "bring-in", "folders": true}));
+    assert_eq!(
+        (&shown["page"], &shown["moved"], &shown["total"]),
+        (&json!("moved"), &json!(all), &json!(all))
+    );
+    assert_eq!(shown["found"], Value::Null);
+    let shown = phone.ask(json!({"ask": "go", "page": "passwords"}));
+    assert_eq!(shown["moved"], Value::Null);
 }

@@ -9,7 +9,7 @@ use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use zeroize::Zeroizing;
 
@@ -115,6 +115,9 @@ enum Message {
     },
     CopyMade {},
     KeepMade {},
+    BringIn {
+        folders: bool,
+    },
     BackUp {},
     PickCopy {
         index: usize,
@@ -308,6 +311,7 @@ impl From<Message> for Ask {
             Message::Generate { what } => Self::Generate(what.into()),
             Message::CopyMade {} => Self::CopyMade,
             Message::KeepMade {} => Self::KeepMade,
+            Message::BringIn { folders } => Self::BringIn(folders),
             Message::BackUp {} => Self::BackUp,
             Message::PickCopy { index } => Self::PickCopy(index),
             Message::Restore {} => Self::Restore,
@@ -460,6 +464,23 @@ struct Whole<'a> {
 }
 
 #[derive(Serialize)]
+struct Many<'a> {
+    word: &'a str,
+    count: usize,
+}
+
+/// What is in the export of another password manager.
+#[derive(Serialize)]
+struct Found<'a> {
+    from: &'a str,
+    all: usize,
+    new: usize,
+    kinds: Vec<Many<'a>>,
+    notes: Vec<Words<'a>>,
+    folders: &'a [String],
+}
+
+#[derive(Serialize)]
 struct Copied<'a> {
     text: &'a str,
     seconds: u64,
@@ -511,6 +532,8 @@ struct Answer<'a> {
     /// The kind that the form is for, unless it is a password.
     form_name: Option<&'a str>,
     blanks: Vec<Empty<'a>>,
+    found: Option<Found<'a>>,
+    moved: Option<usize>,
 }
 
 impl<'a> Answer<'a> {
@@ -558,6 +581,8 @@ impl<'a> Answer<'a> {
                 Page::Backups => "backups",
                 Page::Settings => "settings",
                 Page::Screenshots => "screenshots",
+                Page::Found => "found",
+                Page::Moved => "moved",
             },
             tone: tone(view.note.tone),
             note: &view.note.text,
@@ -636,6 +661,29 @@ impl<'a> Answer<'a> {
             }),
             form_name: view.form_kind.map(|kind| kind.facts().name),
             blanks: view.blanks.iter().map(Empty::new).collect(),
+            found: view.found.as_ref().map(|found| Found {
+                from: &found.from,
+                all: found.all,
+                new: found.new,
+                kinds: found
+                    .kinds
+                    .iter()
+                    .map(|&(kind, count)| Many {
+                        word: kind.facts().word,
+                        count,
+                    })
+                    .collect(),
+                notes: found
+                    .notes
+                    .iter()
+                    .map(|note| Words {
+                        title: &note.title,
+                        text: &note.text,
+                    })
+                    .collect(),
+                folders: &found.folders,
+            }),
+            moved: view.moved,
         }
     }
 }
@@ -668,7 +716,20 @@ fn written(answer: &Answer) -> serde_json::Result<Zeroizing<Vec<u8>>> {
 pub fn answer(vault: &mut Vault, message: &[u8]) -> Result<Zeroizing<Vec<u8>>, &'static str> {
     let message: Message =
         serde_json::from_slice(message).map_err(|_| "Vault did not understand its own app.")?;
-    let effect = vault.handle(message.into());
+    answered(vault, message.into())
+}
+
+/// Look into the export of another password manager. It is no message, so that
+/// the file never has to be in the memory of Java, which nobody can clear.
+pub fn look_into(
+    vault: &mut Vault,
+    file: impl Read + Send + 'static,
+) -> Result<Zeroizing<Vec<u8>>, &'static str> {
+    answered(vault, Ask::LookInto(Box::new(file)))
+}
+
+fn answered(vault: &mut Vault, ask: Ask) -> Result<Zeroizing<Vec<u8>>, &'static str> {
+    let effect = vault.handle(ask);
     let answer = Answer::new(vault.view(), &effect);
     written(&answer).map_err(|_| "Vault could not answer its own app.")
 }

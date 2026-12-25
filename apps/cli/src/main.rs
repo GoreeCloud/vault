@@ -47,6 +47,8 @@ What is in it
   gc-vault set NAME --title TEXT    Give it another title
   gc-vault name TITLE NAME          Name something that you made in the app
   gc-vault remove NAME[.FIELD]      Asks first
+  gc-vault import FILE              From 1Password, Bitwarden, Proton Pass and others.
+      [--no-folders]                Shows what is in the file, and asks first
 
 Using secrets without typing them
   gc-vault run -- PROGRAM ...       With the secrets that vault.env names
@@ -85,7 +87,15 @@ const WITH_TEXT: [&str; 13] = [
     "about", "comment", "file", "fill", "length", "login", "minutes", "set", "site", "ssh",
     "title", "user", "with",
 ];
-const ALONE: [&str; 6] = ["make", "no-symbols", "open", "stdin", "type", "yes"];
+const ALONE: [&str; 7] = [
+    "make",
+    "no-folders",
+    "no-symbols",
+    "open",
+    "stdin",
+    "type",
+    "yes",
+];
 
 impl Words {
     fn split(mut words: impl Iterator<Item = String>) -> Done<Self> {
@@ -583,6 +593,46 @@ fn remove(words: &Words) -> Done<()> {
     order(&Request::Remove { user, item })
 }
 
+/// First look, then store.
+fn import(words: &Words) -> Done<()> {
+    let [_, file] = &words.plain[..] else {
+        return Err("Say which file: gc-vault import FILE".into());
+    };
+    // The one who reads it is in another folder.
+    let path = std::fs::canonicalize(file);
+    let path = path.map_err(|error| format!("{file} cannot be read: {error}."))?;
+    let (user, person) = (words.user(), words.person());
+    let mut link = link()?;
+    let look = Request::LookInto {
+        user: user.clone(),
+        path: path.clone(),
+    };
+    let Reply::Found { text, new } = link.ask(&look)? else {
+        return Err(ODD.into());
+    };
+    println!("{text}\n");
+    if new == 0 {
+        println!("Nothing in it is new.");
+        return order(&Request::Forget { user });
+    }
+    eprintln!("Preview: only made-up data. Do not bring your real vault here yet.");
+    if let Err(why) = person.agrees(&format!("Bring in what is new, {new} of them?")) {
+        link.ask(&Request::Forget { user })?;
+        return Err(why);
+    }
+    let folders = !words.has("no-folders");
+    match link.ask(&Request::BringIn { user, folders })? {
+        Reply::Done { text } => println!("{text}"),
+        _ => return Err(ODD.into()),
+    }
+    eprintln!(
+        "\nThe file is still there, and shows every password to whoever opens it. Delete it once you have looked at your vault:\n  {}",
+        path.display()
+    );
+    eprintln!("To use one of them in a project, give it a name: gc-vault name TITLE NAME");
+    Ok(())
+}
+
 /// What a program gets, from the options and the files of the project.
 fn plan(words: &Words) -> Done<(Plan, Vec<String>)> {
     let open = |path: &str| {
@@ -830,6 +880,7 @@ fn start() -> Done<()> {
             "with",
         ],
         "set" => &["title", "make", "open"],
+        "import" => &["no-folders"],
         "run" => &["file", "set", "fill", "ssh"],
         "action" => &["about", "file", "set", "fill", "ssh"],
         _ => &[],
@@ -877,6 +928,7 @@ fn start() -> Done<()> {
             _ => Err("gc-vault name TITLE NAME".into()),
         },
         "remove" => remove(&words),
+        "import" => import(&words),
         "run" => run(&words),
         "user" => user(&words, &users),
         "action" => action(&words),

@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T21:46:41-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-25T04:20:10-06:00 |
 | External edition | Not assigned |
 
-Status: December 24, 2026. The owner wrote down everything that Vault is meant to become, in 32 areas. This page compares that with what exists. It is a goal, not a description of a product: Vault is a preview, and nothing in it may hold a real password. What can be tried is in [implemented features](IMPLEMENTED%20FEATURES.md).
+Status: December 25, 2026. The owner wrote down everything that Vault is meant to become, in 32 areas. This page compares that with what exists. It is a goal, not a description of a product: Vault is a preview, and nothing in it may hold a real password. What can be tried is in [implemented features](IMPLEMENTED%20FEATURES.md).
 
 "Preview" means that a person can use it in one of the preview apps, with made-up data. "Part" means that tested code exists and no app uses it. "Planned" was planned before. "New" came with the list.
 
@@ -34,12 +34,12 @@ Status: December 24, 2026. The owner wrote down everything that Vault is meant t
 | 18 What happened | Part: a review of permissions | A record that no server can read |
 | 19 Developer secrets | Preview: `gc-vault run` | Services that start by themselves, containers, build servers |
 | 20 SSH keys | Preview: making, using and copying the public half | New: an SSH agent, signing Git commits, finding unprotected keys |
-| 21 Command line | Preview: [`gc-vault`](../apps/cli/README.md) | Codes, backups, moving in, output for scripts, libraries for programs |
+| 21 Command line | Preview: [`gc-vault`](../apps/cli/README.md) | Codes, backups, output for scripts, libraries for programs |
 | 22 AI agents | Preview: may use a secret, and asks each time before seeing one | An identity and a vault for each agent, permissions that end |
 | 23 Other products | New | Each one is a decision of its own |
 | 24 Several devices | Part: [sharing a chamber](SHARED-CHAMBERS.md) | Carrying copies over a network |
 | 25 Vault as a file | Preview: works without a network or account | New: opening KeePass files |
-| 26 Moving in and out | Part: [reading exports](MOVING-IN.md) | The screens, KeePass and protected exports, moving out |
+| 26 Moving in and out | Preview: [moving in](MOVING-IN.md), on Android and the command line | The screens for Linux, KeePass and protected exports, moving out |
 | 27 Backups | Preview: made by hand, stored elsewhere, brought back | New: by themselves |
 | 28 Your own server | Planned | All of it |
 | 29 Running a server | Part: a model with made-up services | All of it |

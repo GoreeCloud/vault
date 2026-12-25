@@ -142,6 +142,22 @@ impl Phone {
     }
 }
 
+const EXPORT: &str = include_str!("../../../core/moving/tests/files/bitwarden.json");
+
+impl Phone {
+    fn look_into(&mut self, file: &str) {
+        let file = std::io::Cursor::new(file.as_bytes().to_vec());
+        self.ask(Ask::LookInto(Box::new(file)));
+    }
+
+    /// The titles of what is good to know, and whether there is a file at all.
+    fn found(&self) -> (usize, usize, Vec<&str>) {
+        let found = self.view().found.as_ref().expect("something was found");
+        let notes = found.notes.iter().map(|note| &*note.title).collect();
+        (found.all, found.new, notes)
+    }
+}
+
 fn copied(effect: Effect) -> String {
     match effect {
         Effect::Copy(text, _) => text.to_string(),
@@ -686,4 +702,154 @@ fn a_secret_cannot_be_photographed_although_the_rest_can() {
     phone.ask(Ask::Go(Page::Passwords));
     phone.ask(Ask::New(Kind::Card));
     assert!(phone.view().covered_when_left(), "a number is typed there");
+}
+
+#[test]
+fn moving_in_shows_first_and_stores_after_that() {
+    let mut phone = Phone::ready();
+    phone.login("Here before");
+    phone.look_into(EXPORT);
+    assert_eq!(phone.view().page, Page::Found);
+    let (all, new, notes) = phone.found();
+    assert_eq!((all, new), (7, 7));
+    assert_eq!(
+        notes,
+        [
+            "1 passkey cannot come along",
+            "1 has more than a login of Vault holds",
+            "1 in the trash stays there",
+            "1 earlier password stays there",
+        ]
+    );
+    let found = phone.view().found.clone().unwrap();
+    assert_eq!(found.from, "Bitwarden or Vaultwarden");
+    assert_eq!(found.kinds[0], (Kind::Password, 1));
+    assert_eq!(found.kinds.iter().map(|(_, count)| count).sum::<usize>(), 7);
+    assert_eq!(found.folders, ["Home"]);
+    let told = format!("{found:?}");
+    for secret in ["made-Up-1!", "4111", "JBSWY", "made-up private"] {
+        assert!(
+            !told.contains(secret),
+            "{secret} is shown before it is kept"
+        );
+    }
+    assert_eq!(phone.view().total, 1, "nothing is stored yet");
+
+    phone.ask(Ask::BringIn(true));
+    assert_eq!(
+        (phone.view().page, phone.view().moved, phone.view().total),
+        (Page::Moved, Some(7), 8)
+    );
+    assert!(phone.view().found.is_none());
+    // And it is really in the file.
+    phone.ask(Ask::Lock);
+    phone.open();
+    assert_eq!(phone.view().total, 8);
+    let home = phone.folder("Home");
+    let router = phone.row("Home router");
+    assert_eq!((&router.folders[..], router.favorite), (&[home][..], true));
+    phone.pick("Home router");
+    assert_eq!(copied(phone.ask(Ask::CopyPassword)), "made-Up-1!");
+
+    // The same file once more has nothing new, whatever is hidden here, and
+    // although this one was saved again today.
+    phone.ask(Ask::Edit(true));
+    let parts = [
+        "Home router",
+        "admin",
+        "https://router.example",
+        "On\ntwo lines",
+    ];
+    phone.ask(Ask::Save(parts.map(String::from)));
+    assert_eq!(phone.said(), "Saved.");
+    phone.ask(Ask::Hide(true));
+    phone.look_into(EXPORT);
+    let (all, new, notes) = phone.found();
+    assert_eq!((all, new, notes[0]), (7, 0, "7 are here already"));
+    phone.ask(Ask::BringIn(true));
+    assert_eq!((phone.view().page, phone.view().total), (Page::Found, 7));
+}
+
+#[test]
+fn what_was_found_is_forgotten_when_somebody_goes_elsewhere() {
+    let mut phone = Phone::ready();
+    let gone: [fn(&mut Phone); 4] = [
+        |phone| drop(phone.ask(Ask::Go(Page::Settings))),
+        |phone| drop(phone.ask(Ask::New(Kind::Note))),
+        |phone| phone.look_into("just some words"),
+        |phone| {
+            phone.ask(Ask::Lock);
+            phone.open();
+        },
+    ];
+    for go in gone {
+        phone.look_into(EXPORT);
+        assert_eq!(phone.found().0, 7);
+        go(&mut phone);
+        assert!(phone.view().found.is_none());
+        phone.ask(Ask::BringIn(true));
+        assert_eq!((phone.view().total, phone.view().moved), (0, None));
+    }
+    // Nobody gets to these pages without a file.
+    for page in [Page::Found, Page::Moved] {
+        phone.ask(Ask::Go(page));
+        assert_eq!(phone.view().page, Page::Passwords);
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_read_says_why() {
+    struct Broken;
+    impl std::io::Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+    let mut phone = Phone::ready();
+    phone.ask(Ask::LookInto(Box::new(Broken)));
+    assert_eq!(
+        (phone.view().note.tone, phone.said(), phone.view().page),
+        (Tone::Bad, "That file could not be read.", Page::Settings)
+    );
+    phone.look_into("{\"encrypted\": true, \"data\": \"x\"}");
+    assert!(phone.said().contains("protected with a password"));
+    phone.ask(Ask::Lock);
+    phone.look_into(EXPORT);
+    assert!(phone.view().found.is_none(), "it is locked");
+}
+
+#[test]
+fn folders_come_along_only_if_somebody_wants_them() {
+    let table = "title,password,folder,favorite\nOne,made-Up-1,HOME,\nTwo,made-Up-2,Work,1\nThree,made-Up-3,";
+    let long = "x".repeat(400);
+    let table = format!("{table}{long},");
+    let mut phone = Phone::ready();
+    phone.look_into(&table);
+    phone.ask(Ask::BringIn(false));
+    assert_eq!((phone.view().total, phone.view().folders.len()), (3, 0));
+
+    let mut phone = Phone::ready();
+    phone.ask(Ask::NewFolder("Home".into()));
+    phone.look_into(&table);
+    let (_, _, notes) = phone.found();
+    assert_eq!(notes, ["1 folder has a name that Vault cannot keep"]);
+    phone.ask(Ask::BringIn(true));
+    let names: Vec<_> = phone.view().folders.iter().map(|(_, n)| &**n).collect();
+    assert_eq!(names, ["Home", "Work"], "the one that was here is used");
+    assert_eq!(phone.row("One").folders, [phone.folder("Home")]);
+    assert_eq!(phone.row("Two").folders, [phone.folder("Work")]);
+    assert!(phone.row("Three").folders.is_empty());
+}
+
+#[test]
+fn moving_in_makes_the_backup_old() {
+    let mut phone = Phone::ready();
+    phone.login("Forum");
+    phone.ask(Ask::BackUp);
+    let backup = |phone: &Phone| phone.view().looks.iter().any(|l| l.what == LookAt::Backup);
+    assert!(!backup(&phone));
+    phone.look_into(EXPORT);
+    assert!(!backup(&phone), "looking changes nothing");
+    phone.ask(Ask::BringIn(true));
+    assert!(backup(&phone));
 }

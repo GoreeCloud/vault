@@ -71,6 +71,7 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
     Action("Passphrase and recovery key", "Changing one always changes both.", "Change") { keeper.ask("new-passphrase") }
     Part("Your vault")
     Action("Backups", "Keep one somewhere else.", "Open", first = true) { keeper.go(Spot.Backups) }
+    Action("Move in from another app", "1Password, Bitwarden, Proton Pass and more.", "Open") { keeper.go(Spot.MoveIn) }
     Action("Website icons", "Off for your privacy.", "Off") { keeper.go(Spot.Icons) }
     Action("Clear the clipboard", "So that a copied password does not stay there.", "${shown.clearAfter} seconds") { keeper.ask("clear-after") }
     Part("AI")

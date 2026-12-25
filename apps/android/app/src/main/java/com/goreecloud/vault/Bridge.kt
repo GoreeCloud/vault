@@ -15,4 +15,10 @@ internal object Bridge {
 
     /** `up`: seconds since it was started last, also while it slept. */
     external fun ask(message: ByteArray, up: Long): ByteArray
+
+    /**
+     * Look into the export of another password manager. `file` is an open file,
+     * which Vault reads and closes. So its passwords are never in this part.
+     */
+    external fun lookInto(file: Int, up: Long): ByteArray
 }

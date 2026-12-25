@@ -82,17 +82,17 @@ impl Person {
     }
 }
 
-/// Text from somebody else, without anything that could change the terminal or
-/// look like something that Vault says.
+/// Text from somebody else, without anything that could change the terminal.
+pub fn calm(text: &str) -> String {
+    let hidden = goreecloud_vault_records::hidden;
+    text.chars()
+        .map(|c| if hidden(c) { ' ' } else { c })
+        .collect()
+}
+
+/// The same, and too short to look like something that Vault says.
 pub fn plain(text: &str) -> String {
-    let calm = |c: char| {
-        if goreecloud_vault_records::hidden(c) {
-            ' '
-        } else {
-            c
-        }
-    };
-    let mut text: String = text.chars().map(calm).take(300).collect();
+    let mut text: String = calm(text).chars().take(300).collect();
     text.truncate(text.trim_end().len());
     text
 }

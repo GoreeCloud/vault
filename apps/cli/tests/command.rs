@@ -1253,3 +1253,87 @@ fn the_app_opens_the_same_vault() {
     desk.say("name lamp lamp", "").good();
     assert_eq!(desk.get("lamp"), lamp);
 }
+
+#[test]
+fn an_export_is_shown_first_and_then_brought_in() {
+    let desk = Desk::ready();
+    let export = include_str!("../../../core/moving/tests/files/bitwarden.json");
+    std::fs::write(desk.0.join("shop/export.json"), export).unwrap();
+    // Whoever says no keeps the vault as it was.
+    let no = desk.say("import export.json --stdin", "n");
+    for part in [
+        "From Bitwarden or Vaultwarden: 7 things",
+        "1 passkey cannot come along",
+        "Folders: Home",
+    ] {
+        assert!(no.out.contains(part), "{}", no.out);
+    }
+    for secret in ["made-Up-1!", "4111", "JBSWY", "made-up private"] {
+        assert!(!no.out.contains(secret), "{secret} is on the screen");
+    }
+    assert!(no.bad().contains("Nothing was done."));
+    assert!(!desk.say("list", "").good().contains("Home router"));
+
+    let yes = desk.say("import export.json --yes", "");
+    assert!(yes.err.contains("Delete it"), "{}", yes.err);
+    assert!(yes.good().contains("Now in your vault: 7 things."));
+    let list = desk.say("list", "").good();
+    for title in ["Home router", "Home router, more", "Family card", "Ada"] {
+        assert!(list.contains(title), "{list}");
+    }
+    desk.words(&["name", "Home router", "router"], "").good();
+    assert_eq!(
+        desk.say("get router.password --stdin", PHRASE).good(),
+        "made-Up-1!\n"
+    );
+    assert!(desk.say("history", "").good().contains("moved in 7 things"));
+
+    let again = desk.say("import export.json", "").good();
+    assert!(again.contains("7 are here already"), "{again}");
+    assert!(again.contains("Nothing in it is new."), "{again}");
+
+    // What is no file, and what is no export.
+    assert!(
+        desk.say("import gone.json", "")
+            .bad()
+            .contains("cannot be read")
+    );
+    assert!(desk.say("import .", "").bad().contains("is not a file"));
+    std::fs::write(desk.0.join("shop/list.txt"), "just some words").unwrap();
+    assert!(
+        desk.say("import list.txt", "")
+            .bad()
+            .contains("does not know this kind")
+    );
+    // Another terminal has to open the vault first.
+    assert!(
+        desk.elsewhere("import export.json", "")
+            .bad()
+            .contains("another terminal")
+    );
+}
+
+#[test]
+fn an_assistant_cannot_bring_anything_in() {
+    let desk = Desk::ready();
+    let path = desk.0.join("shop/export.csv");
+    std::fs::write(&path, "title,password\nMade up,made-Up-1").unwrap();
+    let mut link = Link::to(&desk.socket()).unwrap().unwrap();
+    link.ask(&Request::Hello {
+        assistant: "Helper".into(),
+    })
+    .ok()
+    .unwrap();
+    let user = || "me".to_owned();
+    for request in [
+        Request::LookInto { user: user(), path },
+        Request::BringIn {
+            user: user(),
+            folders: true,
+        },
+        Request::Forget { user: user() },
+    ] {
+        let why = link.ask(&request).err().unwrap();
+        assert!(why.contains("An assistant cannot do that"), "{why}");
+    }
+}

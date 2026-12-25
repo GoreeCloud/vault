@@ -3,7 +3,7 @@
 //! what they are called, and a column that is not known comes along by its name.
 
 use crate::build::Raw;
-use crate::{Brought, Problem};
+use crate::{Brought, Problem, Why};
 use goreecloud_vault_records::kinds::Kind;
 use zeroize::Zeroizing;
 
@@ -241,6 +241,7 @@ pub fn read(text: &str, now: u64) -> Result<Brought, Problem> {
         let mut raw = item(&head, &columns, row, now);
         if row.len() != head.len() {
             raw.left(
+                Why::Line,
                 "Its line has not as many columns as the first one. Compare it with the original.",
             );
         }
