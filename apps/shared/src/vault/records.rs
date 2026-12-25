@@ -193,7 +193,8 @@ impl Vault {
             .filter(|field| !field.text.is_empty())
             .collect();
         self.view.blanks = blanks;
-        if kind == Kind::SshKey && !self.view.editing && self.view.made.is_none() {
+        let typed = self.view.blanks.iter().any(|blank| blank.label == "private");
+        if kind == Kind::SshKey && !typed {
             match ssh::make(name.trim()) {
                 Ok((private, public)) => {
                     let half = |label: &str, text, secret| Field {
