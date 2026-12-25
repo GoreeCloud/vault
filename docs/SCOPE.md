@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-25T08:20:12-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-25T10:04:16-06:00 |
 | External edition | Not assigned |
 
 Status: December 25, 2026. The owner wrote down everything that Vault is meant to become, in 32 areas. This page compares that with what exists. It is a goal, not a description of a product: Vault is a preview, and nothing in it may hold a real password. What can be tried is in [implemented features](IMPLEMENTED%20FEATURES.md).
@@ -18,7 +18,7 @@ Status: December 25, 2026. The owner wrote down everything that Vault is meant t
 | 2 What can be kept | Preview: 20 kinds of items, and records of your own | New: files and pictures, security questions, templates of your own |
 | 3 Generator | Preview: passwords, passphrases, PINs, user names, Wi-Fi, SSH keys, tokens | Look-alike letters are always left out. New: choosing that, own separators, at least so many digits, made-up people, a list of what was made |
 | 4 Filling in | Planned: [the rules](AUTOFILL.md) | All of it. New: typing into desktop programs |
-| 5 Passkeys | Part: [the library](PASSKEYS.md) and [several in one login](MANY-PASSKEYS.md) | The screens, the app, saving and signing in through the system |
+| 5 Passkeys | Part: [the library](PASSKEYS.md) and [several in one login](MANY-PASSKEYS.md) | The app, saving and signing in through the system |
 | 6 One-time codes | Part: the engine | All screens. New: codes for Steam, reading a picture of a code, codes without any account |
 | 7 Email aliases | New | All of it, together with GoreeCloud Mail |
 | 8 Identities | Preview: personal details | New: several identities, linked with their logins, aliases and codes |
