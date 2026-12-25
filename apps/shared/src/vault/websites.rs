@@ -66,8 +66,14 @@ pub struct Asking {
 pub enum WebsiteAsk {
     /// Which accounts could sign in there? Nobody has to be there for this, so
     /// it does not keep the vault open.
-    Accounts { json: String, origin: String },
-    Save { json: String, origin: String },
+    Accounts {
+        json: String,
+        origin: String,
+    },
+    Save {
+        json: String,
+        origin: String,
+    },
     /// A person agreed and was checked.
     SaveNow(Asking, Box<New>),
     /// To sign in to the account with this number of the website.

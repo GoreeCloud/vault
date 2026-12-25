@@ -104,7 +104,8 @@ pub fn address_of(origin: &str) -> Option<&str> {
         Some((address, port)) => (address, Some(port)),
         None => (rest, None),
     };
-    let number = |port: &str| (1..=5).contains(&port.len()) && port.bytes().all(|b| b.is_ascii_digit());
+    let number =
+        |port: &str| (1..=5).contains(&port.len()) && port.bytes().all(|b| b.is_ascii_digit());
     (is_address(address) && port.is_none_or(number)).then_some(address)
 }
 

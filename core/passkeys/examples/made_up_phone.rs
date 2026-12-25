@@ -66,7 +66,8 @@ fn main() -> io::Result<()> {
             Making::read(&request.asked, &request.page).and_then(|asked| {
                 let chip = chip();
                 let have = phone.iter().map(|(p, _)| (&*p.address, &p.id[..]));
-                let (passkey, answer) = make_on_device(&asked, have, truth, page, new_number()?, &chip)?;
+                let (passkey, answer) =
+                    make_on_device(&asked, have, truth, page, new_number()?, &chip)?;
                 phone.push((passkey, chip));
                 Ok(answer)
             })
