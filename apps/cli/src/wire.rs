@@ -76,6 +76,7 @@ pub enum Request {
     },
     Add {
         user: String,
+        #[serde(with = "crate::store::word")]
         kind: Kind,
         name: String,
         title: String,

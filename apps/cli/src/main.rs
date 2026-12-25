@@ -15,6 +15,7 @@ use goreecloud_vault_app::vault::{Secret, explain};
 use goreecloud_vault_app::when;
 use goreecloud_vault_chamber::live::LiveChamber;
 use goreecloud_vault_chamber::unlock::{MIN_PASSPHRASE_CHARS, Passphrase, Proposal};
+use goreecloud_vault_records::kinds::Form;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 
@@ -36,6 +37,9 @@ What is in it
   gc-vault add token NAME           Vault makes it
   gc-vault add ssh-key NAME         Vault makes it, and shows the public part
   gc-vault add note NAME            Reads the text until Ctrl-D
+  gc-vault add card NAME            Asks for each field   [--with FIELD=TEXT]
+                                    The same for bank, person, wifi and more
+  gc-vault kinds [KIND]             All kinds, or the fields of one
   gc-vault add other NAME           A record of your own, for set
       [--title TEXT] [--login TEXT] [--site TEXT] [--comment TEXT]
       [--type]                      Type the password or token yourself
@@ -77,9 +81,9 @@ struct Words {
     program: Vec<String>,
 }
 
-const WITH_TEXT: [&str; 12] = [
+const WITH_TEXT: [&str; 13] = [
     "about", "comment", "file", "fill", "length", "login", "minutes", "set", "site", "ssh",
-    "title", "user",
+    "title", "user", "with",
 ];
 const ALONE: [&str; 6] = ["make", "no-symbols", "open", "stdin", "type", "yes"];
 
@@ -304,9 +308,11 @@ fn list(words: &Words) -> Done<()> {
     let items: Vec<_> = items.iter().filter(fits).collect();
     let name = |item: &Item| item.name.clone().unwrap_or("-".into());
     let wide = items.iter().map(|item| name(item).len()).max().unwrap_or(0);
+    let kinds = items.iter().map(|item| item.kind.called().len());
+    let kinds = kinds.max().unwrap_or(0).max(8);
     for item in &items {
-        let kind = item.kind.word();
-        println!("{:wide$}  {kind:8}  {}", name(item), item.title);
+        let kind = item.kind.called();
+        println!("{:wide$}  {kind:kinds$}  {}", name(item), item.title);
     }
     if items.is_empty() {
         eprintln!("There is nothing.");
@@ -326,13 +332,16 @@ fn show(words: &Words) -> Done<()> {
     let Reply::Item { item } = ask(&request)? else {
         return Err(ODD.into());
     };
-    println!("{} ({})", item.title, item.kind.word());
+    println!("{} ({})", item.title, item.kind.called());
     println!("Changed {}", when::minute(item.changed, now()));
     for field in &item.fields {
         match &field.text {
             Some(text) if text.is_empty() => {}
             Some(text) => println!("{}: {text}", field.label),
-            None => println!("{}: secret", field.label),
+            None => match &field.ending {
+                Some(ending) => println!("{}: secret, ends with {ending}", field.label),
+                None => println!("{}: secret", field.label),
+            },
         }
     }
     Ok(())
@@ -378,14 +387,21 @@ fn add(words: &Words) -> Done<()> {
     let [_, kind, name] = &words.plain[..] else {
         return Err("Say what: gc-vault add password NAME".into());
     };
-    let kind = match &**kind {
-        "password" => Kind::Password,
-        "token" => Kind::Token,
-        "ssh-key" => Kind::SshKey,
-        "note" => Kind::Note,
-        "other" => Kind::Other,
-        _ => return Err("Vault can add a password, token, ssh-key, note or other.".into()),
-    };
+    let kind = Kind::of_word(kind)
+        .ok_or_else(|| format!("Vault does not know {kind}. See: gc-vault kinds"))?;
+    // These five came first, and have options of their own.
+    words.only(match kind {
+        Kind::Password | Kind::Token | Kind::SshKey | Kind::Note | Kind::Other => &[
+            "title",
+            "login",
+            "site",
+            "comment",
+            "length",
+            "no-symbols",
+            "type",
+        ],
+        _ => &["title", "with"],
+    })?;
     let person = words.person();
     // Before anything is typed for nothing.
     let mut link = link()?;
@@ -418,6 +434,10 @@ fn add(words: &Words) -> Done<()> {
             Some(("text", Value::Given(text)))
         }
         (Kind::SshKey | Kind::Other, _) => None,
+        _ => {
+            fields.extend(asked(words, kind)?);
+            None
+        }
     };
     fields.extend(secret.map(|(label, value)| NewField {
         label: label.into(),
@@ -434,6 +454,77 @@ fn add(words: &Words) -> Done<()> {
     match link.ask(&request)? {
         Reply::Done { text } => println!("{text}"),
         _ => return Err(ODD.into()),
+    }
+    Ok(())
+}
+
+/// Every field that this kind usually has, one after the other.
+fn asked(words: &Words, kind: Kind) -> Done<Vec<NewField>> {
+    let person = words.person();
+    let mut given = Vec::new();
+    for text in words.all("with") {
+        let (label, text) = text.split_once('=').ok_or("--with needs FIELD=TEXT.")?;
+        let part = kind.part(label).ok_or_else(|| {
+            let word = kind.facts().word;
+            format!("There is no field {label}. See: gc-vault kinds {word}")
+        })?;
+        if part.secret {
+            return Err(format!(
+                "{label} is a secret, so it is never a word of a command. Vault asks for it."
+            ));
+        }
+        given.push((label, text));
+    }
+    eprintln!("Preview: made-up data only. Press Enter to leave a field out.");
+    let mut fields = Vec::new();
+    for part in kind.facts().parts {
+        let known = given.iter().find(|(label, _)| *label == part.label);
+        let makes = part.label == "password";
+        let question = match part.form {
+            Form::Date => format!("{}, like 2026-12-24", part.name),
+            Form::Month => format!("{}, like 2026-12", part.name),
+            Form::Choice(all) => format!("{} ({})", part.name, all.join(", ")),
+            _ if makes => format!("{} (Enter: Vault makes one)", part.name),
+            _ => part.name.into(),
+        };
+        let text = match known {
+            Some((_, text)) => Secret::new((*text).into()),
+            None if part.secret => person.secret(&question)?,
+            None => person.text(&question)?,
+        };
+        let value = match text.is_empty() {
+            false => Value::Given(text),
+            // Without symbols, because it is typed on televisions and phones.
+            true if makes => Value::Password {
+                length: 20,
+                symbols: false,
+            },
+            true => continue,
+        };
+        fields.push(NewField {
+            label: part.label.into(),
+            value,
+            secret: part.secret,
+        });
+    }
+    Ok(fields)
+}
+
+fn kinds(words: &Words) -> Done<()> {
+    let Some(word) = words.plain.get(1) else {
+        for kind in Kind::ALL {
+            println!("{:12} {}", kind.facts().word, kind.facts().name);
+        }
+        return Ok(());
+    };
+    let kind = Kind::of_word(word)
+        .ok_or_else(|| format!("Vault does not know {word}. See: gc-vault kinds"))?;
+    for part in kind.facts().parts {
+        let secret = if part.secret { "  secret" } else { "" };
+        println!("{:16} {}{secret}", part.label, part.name);
+    }
+    if kind == Kind::Other {
+        println!("It has the fields that you give it: gc-vault set NAME.FIELD");
     }
     Ok(())
 }
@@ -486,7 +577,7 @@ fn remove(words: &Words) -> Done<()> {
     }
     person.agrees(&format!(
         "Remove the {} {}? It is gone for good, and its name is not given again.",
-        found.kind.word(),
+        found.kind.called(),
         found.title
     ))?;
     order(&Request::Remove { user, item })
@@ -736,6 +827,7 @@ fn start() -> Done<()> {
             "length",
             "no-symbols",
             "type",
+            "with",
         ],
         "set" => &["title", "make", "open"],
         "run" => &["file", "set", "fill", "ssh"],
@@ -772,6 +864,7 @@ fn start() -> Done<()> {
         },
         "list" => list(&words),
         "show" => show(&words),
+        "kinds" => kinds(&words),
         "get" => get(&words),
         "add" => add(&words),
         "set" => set(&words),

@@ -70,6 +70,23 @@ fn done(text: impl Into<String>) -> Reply {
     Reply::Done { text: text.into() }
 }
 
+fn with(text: String, doubts: &[String]) -> String {
+    [&[text], doubts].concat().join("\n")
+}
+
+/// An assistant does not learn anything about a person or their money, only that
+/// there is something, and which fields it has.
+fn told(who: &Who, mut items: Vec<Item>) -> Vec<Item> {
+    if let Who::Assistant { .. } = who {
+        let personal = items.iter_mut().filter(|item| item.kind.facts().personal);
+        for field in personal.flat_map(|item| &mut item.fields) {
+            field.text = None;
+            field.ending = None;
+        }
+    }
+    items
+}
+
 fn made(value: Value) -> Done<Secret> {
     let kinds = |symbols| Kinds {
         symbols,
@@ -207,10 +224,10 @@ impl Keeper {
             } => return self.unlock(who, &user, &phrase, minutes),
             Request::Lock { user } => self.lock(who, user.as_deref()),
             Request::List { user } => Reply::Items {
-                items: self.ours(who, &user)?.items(),
+                items: told(who, self.ours(who, &user)?.items()),
             },
             Request::Look { user, item } => Reply::Item {
-                item: self.ours(who, &user)?.look(&item)?,
+                item: told(who, vec![self.ours(who, &user)?.look(&item)?]).remove(0),
             },
             Request::See {
                 user,
@@ -236,9 +253,11 @@ impl Keeper {
             Request::Set { user, item, new } => {
                 let label = new.label.clone();
                 let new = finished(new)?;
-                self.mine(who, &user)?.set(&item, &label, Some(new))?;
+                let store = self.mine(who, &user)?;
+                store.set(&item, &label, Some(new))?;
+                let doubts = store.doubts(&item);
                 self.note(who, &format!("changed {item}.{label}"));
-                done(format!("{item}.{label} is saved."))
+                done(with(format!("{item}.{label} is saved."), &doubts))
             }
             Request::Unset { user, item, field } => {
                 self.mine(who, &user)?.set(&item, &field, None)?;
@@ -392,9 +411,12 @@ impl Keeper {
             });
         }
         let title = if title.is_empty() { name } else { title };
-        self.ours(who, user)?.add(kind, name, title, fields)?;
-        self.note(who, &format!("added the {} {name}", kind.word()));
-        Ok(done(format!("The {} {name} is saved.{told}", kind.word())))
+        let store = self.ours(who, user)?;
+        store.add(kind, name, title, fields)?;
+        let doubts = store.doubts(name);
+        self.note(who, &format!("added the {} {name}", kind.called()));
+        let saved = format!("The {} {name} is saved.{told}", kind.called());
+        Ok(done(with(saved, &doubts)))
     }
 
     /// Everything for one program. Names without a user are of `user`.

@@ -2,15 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T13:53:00-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-24T17:27:04-06:00 |
 | External edition | Not assigned |
 
-Status: December 24, 2026, a proposal. The owner asked for "identity and Wi-Fi item types, cards, banks, ssh key generation, and much more". This says which kinds Vault gets and what each one holds. [Filling them in](AUTOFILL.md) is described apart from this.
+Status: December 24, 2026. The list of kinds is a draft in [`core/records`](../core/records/src/kinds.rs), and [the command line](../apps/cli/README.md) uses it. The apps do not have the screens yet. The owner asked for "identity and Wi-Fi item types, cards, banks, ssh key generation, and much more". This says which kinds Vault gets and what each one holds. [Filling them in](AUTOFILL.md) is described apart from this.
 
 ## Today
 
-The apps make passwords only. [The command line](../apps/cli/README.md) also makes secure notes, SSH keys, tokens and records of your own, and the apps show those only by title. [The format of a chamber](CHAMBER-FORMAT.md) knows 24 kinds already, most of them without fields.
+The apps make passwords only. [The command line](../apps/cli/README.md#kinds-of-items) makes all kinds below except passkeys, and the apps show those only by title. All of it is for made-up data.
 
 ## The kinds
 
@@ -62,6 +62,7 @@ A person can add fields of their own and a note to every kind.
 - **Wi-Fi.** Show a code that another phone can scan. It is made on the device and never stored. The picture counts as a secret for [screenshots](../apps/android/README.md#screenshots).
 - **Checking for typing mistakes.** Card numbers and IBANs have a check digit. If it does not fit, Vault says so and stores it all the same.
 - **Dates.** What runs out soon is shown inside of Vault. Notifications come later and never name the item.
+- **Assistants** learn that there is a card, a bank account, personal details, a document, an insurance, a membership, a medical card or a wallet, and which fields it has. They do not learn what is in any field, not even the open ones, without asking.
 - **Finding.** Search looks at names and at fields that are not secret. The list can be narrowed to one kind.
 - **Asking again.** For any item a person can choose that Vault wants a finger or the passphrase again before it shows or fills in a secret. It starts turned on for cards, bank accounts, documents and recovery words.
 
@@ -71,7 +72,7 @@ The security code of a card is optional. The page says that leaving it out makes
 
 - [`core/records`](RECORDS.md) stays as it is. It holds a name and up to 32 labeled fields, and that is enough for every kind above except passwords and passkeys, which have formats of their own.
 - What is new is a list in the source: for each kind its labels, which are secret, how each is typed, and what may be filled in with it. A field that this version does not know is shown under its label and kept.
-- Kinds that have no number in [the chamber format](CHAMBER-FORMAT.md#body) yet get the next ones. The present ones never change. "Payment record" becomes the card, and "identity document" the document.
+- [The chamber format](CHAMBER-FORMAT.md#body) does not change. A card is stored as its "payment record", and a document as its "identity document". A kind without a number there is stored as a record of your own, with its word in the field `vault-kind`. A version of Vault that does not know the kind therefore still shows everything in it, as a record of your own, and keeps the word. A new number would have made older versions refuse the whole vault.
 - Pictures and files are not part of this. An item has at most 65,536 bytes, and a photo of a passport needs a place of its own.
 
 ## Accepted when

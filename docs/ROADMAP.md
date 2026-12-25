@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.11 |
-| Last edited | 2026-12-24T18:29:00-06:00 |
+| Internal revision | rev.12 |
+| Last edited | 2026-12-24T18:41:00-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.

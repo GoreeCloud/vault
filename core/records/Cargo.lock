@@ -3,9 +3,14 @@
 version = 4
 
 [[package]]
+name = "goreecloud-vault-catalog"
+version = "0.1.0"
+
+[[package]]
 name = "goreecloud-vault-records"
 version = "0.1.0"
 dependencies = [
+ "goreecloud-vault-catalog",
  "zeroize",
 ]
 
