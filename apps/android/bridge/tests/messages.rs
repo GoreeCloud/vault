@@ -439,7 +439,10 @@ fn a_website_makes_a_passkey_and_uses_it() {
     let asked = phone.ask(json!({"ask": "website-save", "json": wish, "origin": origin}));
     let saving = &asked["website"]["saving"];
     let row = &saving["passkeys"][0];
-    assert_eq!((&saving["fits"], &row["name"]), (&json!(true), &json!("Made-up phone")));
+    assert_eq!(
+        (&saving["fits"], &row["name"]),
+        (&json!(true), &json!("Made-up phone"))
+    );
     let login = &saving["login"]["id"];
     for home in [json!({"login": login}), json!({"instead-of": row["id"]})] {
         let saved = phone.ask(json!({
