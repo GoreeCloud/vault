@@ -2,7 +2,7 @@
 //! Items of every kind, folders, favorites, hidden items, searching and the
 //! generator, as a person uses them on a phone. Made-up data only.
 
-use goreecloud_vault_app::folder::Folder;
+use goreecloud_vault_app::folder::{Counter, Folder};
 use goreecloud_vault_app::vault::{
     Ask, Boot, Clock, Device, Effect, LookAt, Page, Place, Recipe, Row, Secret, Tone, Vault, View,
 };
@@ -12,7 +12,7 @@ use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
 use goreecloud_vault_passwords::{Entry, Kinds};
 use goreecloud_vault_records::Record;
 use goreecloud_vault_records::kinds::Kind;
-use goreecloud_vault_trial::counter::FileCounter;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -129,7 +129,7 @@ impl Phone {
     }
 
     /// The vault as another program finds it.
-    fn behind(&mut self, act: impl FnOnce(&mut LiveChamber<FileCounter>)) {
+    fn behind(&mut self, act: impl FnOnce(&mut LiveChamber<Counter>)) {
         self.vault = None;
         let folder = Folder::open(&self.path).unwrap();
         let phrase = Passphrase::new(PHRASE).unwrap();

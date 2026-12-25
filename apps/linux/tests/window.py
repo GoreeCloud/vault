@@ -79,6 +79,25 @@ def unlock(desk, phrase):
     desk.key("Return")
 
 
+def nobody_looks_in(desk):
+    """Another program of the same person, which even started Vault, cannot read its memory."""
+    def read(process, name):
+        try:
+            with open(f"/proc/{process.pid}/{name}", "rb"):
+                return True
+        except PermissionError:
+            return False
+
+    names = ("mem", "maps", "environ")
+    usual = subprocess.Popen(["sleep", "60"])
+    try:
+        assert all(read(usual, name) for name in names), "this computer protects every program, so this proves nothing"
+    finally:
+        usual.kill()
+        usual.wait()
+    assert not any(read(desk.program, name) for name in names), "another program can read the memory of Vault"
+
+
 DOOR, PAPER = "1B2A52", "FFFFFF"  # of `theme.slint`: the cover, and the page by day
 COVER = "Covered while you use another window"
 EVERYTHING = ["Block as far as possible. Vault is covered whenever another window is in front.", "Always allow. Vault is never covered."]
@@ -182,6 +201,7 @@ def main():
         unlock(desk, phrase)
         desk.sees("Your vault is empty")
         desk.picture("5-empty")
+        nobody_looks_in(desk)
 
         for name in NAMES:
             desk.press("Add a password")

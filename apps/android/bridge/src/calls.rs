@@ -6,11 +6,13 @@
 
 use crate::message;
 use goreecloud_vault_app::folder::Folder;
+use goreecloud_vault_app::names::Names;
 use goreecloud_vault_app::vault::{Boot, Device, Vault};
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JObject};
+use jni::refs::Global;
 use jni::sys::{jint, jlong};
-use jni::{Env, EnvUnowned};
+use jni::{Env, EnvUnowned, JValue, JavaVM, jni_sig, jni_str};
 use std::fmt;
 use std::fs::File;
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -44,6 +46,54 @@ impl From<&str> for Failed {
     }
 }
 
+/// The phone's place for keys. `Marks.kt` does what is asked and says how it went.
+struct Phone {
+    java: JavaVM,
+    marks: Global<JObject<'static>>,
+}
+
+impl Phone {
+    /// If Java does not answer, nobody knows what happened.
+    fn ask<T>(&self, act: impl FnOnce(&mut Env) -> Result<T, Failed>) -> Option<T> {
+        self.java.attach_current_thread(act).ok()
+    }
+}
+
+impl Names for Phone {
+    fn all(&self) -> Option<Vec<String>> {
+        let bytes = self.ask(|env| {
+            let answer = env.call_method(&self.marks, jni_str!("all"), jni_sig!("()[B"), &[]);
+            let answer = env.cast_local::<JByteArray>(answer?.l()?)?;
+            if answer.is_null() {
+                return Err("Android did not say which keys there are.".into());
+            }
+            Ok(env.convert_byte_array(&answer)?)
+        })?;
+        let names = String::from_utf8(bytes).ok()?;
+        Some(names.lines().map(str::to_owned).collect())
+    }
+
+    fn make(&self, name: &str) -> bool {
+        let made = self.ask(|env| {
+            let name = env.byte_array_from_slice(name.as_bytes())?;
+            let name = [JValue::Object(&name)];
+            let made = env.call_method(&self.marks, jni_str!("make"), jni_sig!("([B)Z"), &name);
+            Ok(made?.z()?)
+        });
+        made == Some(true)
+    }
+
+    fn remove(&self, name: &str) -> bool {
+        let gone = self.ask(|env| {
+            let name = env.byte_array_from_slice(name.as_bytes())?;
+            let name = [JValue::Object(&name)];
+            let gone = env.call_method(&self.marks, jni_str!("remove"), jni_sig!("([B)Z"), &name);
+            Ok(gone?.z()?)
+        });
+        gone == Some(true)
+    }
+}
+
 static VAULT: Mutex<Option<Vault>> = Mutex::new(None);
 /// Seconds since the phone was started. Android tells it with every message.
 static UP: AtomicU64 = AtomicU64::new(0);
@@ -53,9 +103,10 @@ fn clock() -> u64 {
     now.map_or(0, |time| time.as_secs())
 }
 
-fn open(folder: &[u8], starts: jlong) -> Result<(), Failed> {
+fn open(folder: &[u8], starts: jlong, phone: Phone) -> Result<(), Failed> {
     let folder = std::str::from_utf8(folder).map_err(|_| "That is not a folder.")?;
-    let folder = Folder::open(Path::new(folder)).map_err(Failed)?;
+    let phone: Arc<dyn Names> = Arc::new(phone);
+    let folder = Folder::open_with(Path::new(folder), Some(phone)).map_err(Failed)?;
     let mut vault = Vault::new(folder, Arc::new(clock), Device::Phone);
     // A phone that does not say this could be restarted without being noticed.
     if let Ok(count) = u64::try_from(starts) {
@@ -73,8 +124,8 @@ fn with<T>(up: jlong, act: impl FnOnce(&mut Vault) -> T) -> Result<T, Failed> {
 }
 
 // SAFETY: the name belongs to this package and class alone, and the arguments
-// are what `external fun open(folder: ByteArray, starts: Long)` passes. The `jni`
-// crate stops a panic from leaving Rust.
+// are what `external fun open(folder: ByteArray, starts: Long, marks: Marks)`
+// passes. The `jni` crate stops a panic from leaving Rust.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_goreecloud_vault_Bridge_open<'local>(
@@ -82,9 +133,14 @@ extern "system" fn Java_com_goreecloud_vault_Bridge_open<'local>(
     _this: JObject<'local>,
     folder: JByteArray<'local>,
     starts: jlong,
+    marks: JObject<'local>,
 ) {
     let done = env.with_env(|env: &mut Env| -> Result<(), Failed> {
-        open(&env.convert_byte_array(&folder)?, starts)
+        let phone = Phone {
+            java: env.get_java_vm()?,
+            marks: env.new_global_ref(&marks)?,
+        };
+        open(&env.convert_byte_array(&folder)?, starts, phone)
     });
     done.resolve::<ThrowRuntimeExAndDefault>();
 }

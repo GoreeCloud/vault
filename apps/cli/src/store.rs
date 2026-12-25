@@ -2,7 +2,7 @@
 //! One open vault: finding, reading, adding, changing and removing items.
 
 use crate::Done;
-use goreecloud_vault_app::folder::Folder;
+use goreecloud_vault_app::folder::{Counter, Folder};
 use goreecloud_vault_app::moving::Moving;
 use goreecloud_vault_app::places::Places;
 use goreecloud_vault_app::vault::{Clock, Secret, explain};
@@ -17,7 +17,7 @@ pub use goreecloud_vault_records::kinds::Kind;
 use goreecloud_vault_records::kinds::{Doubt, Form, KIND, doubt, ending};
 use goreecloud_vault_records::places::{PLACE, Place};
 use goreecloud_vault_records::{Field, Problem, Record, is_label};
-use goreecloud_vault_trial::counter::FileCounter;
+
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use zeroize::Zeroizing;
@@ -73,7 +73,7 @@ struct Read {
 }
 
 pub struct Store {
-    live: LiveChamber<FileCounter>,
+    live: LiveChamber<Counter>,
     folder: Folder,
     user: String,
     clock: Clock,
