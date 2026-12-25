@@ -38,7 +38,7 @@ internal sealed class Spot(val name: String, val icon: String = "", val page: St
     data object Send : Spot("Send", "M20.5 3.5L3.5 10L10.5 13.5L14 20.5ZM10.5 13.5L20.5 3.5")
     data object Generator : Spot(
         "Generator",
-        "M7.5 4H16.5A3.5 3.5 0 0 1 20 7.5V16.5A3.5 3.5 0 0 1 16.5 20H7.5A3.5 3.5 0 0 1 4 16.5V7.5A3.5 3.5 0 0 1 7.5 4Z" +
+        "M7.5 4H16.5A3.5 3.5 0 0 1 20 7.5V16.5A3.5 3.5 0 0 1 16.5 20H7.5A3.5 3.5 0 0 1 4 16.5V7.5A3.5 3.5 0 0 1 7.5 4Z " +
             "M8.6 8.5V8.6M15.4 8.5V8.6M12 12V12.1M8.6 15.4V15.5M15.4 15.4V15.5",
     )
     data object Totp : Spot("TOTP", "M12 21A8.5 8.5 0 1 0 12 4A8.5 8.5 0 0 0 12 21ZM12 8V12.5L15 14.5M9.5 2.5H14.5")
