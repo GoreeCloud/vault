@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.24 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.25 |
+| Last edited | 2026-12-25T09:50:52-06:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
@@ -107,7 +107,7 @@ Either secret alone opens a chamber, so the recovery key must be guarded like th
 
 ## Preview boundary
 
-The previews for Linux and Android accept no real password: they make each one themselves, and there is no field to type one. Their counter is an ordinary file, so they notice an old vault file but not an old folder.
+The previews for Linux and Android accept no real password: they make each one themselves, and there is no field to type one. On Linux the counter is an ordinary file, so an old vault file is noticed but not an old folder. On Android [the counter is in the phone's place for keys](docs/PHONE-COUNTER.md), so an old folder is noticed too, but not a phone whose whole storage was put back. The window for Linux and the program that keeps vaults open for the command line do not let other programs of the same person read their memory. The swap file is not protected.
 
 What it cannot protect from, also later with a real counter: a program that may read its memory, watch the screen or keyboard, or read the clipboard. The window toolkit and the clipboard keep copies of what they show, and nobody can clear those. A hidden password always shows twelve stars, so the screen does not give away its length. A typed passphrase is not given to screen readers.
 

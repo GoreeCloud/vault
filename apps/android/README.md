@@ -2,14 +2,14 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-25T03:23:43-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-25T09:50:22-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
 
 - It makes every password of a login itself. Other kinds, such as cards, have fields to type in. Use made-up data there too.
-- Its counter is an ordinary file in the app's own folder. Android keeps other apps away from it, but whoever controls the phone can put back all of it without being noticed.
+- Its counter is in Android's place for keys, and not among the files of the app. [Putting back all of the files is noticed](../../docs/PHONE-COUNTER.md). Whoever controls the whole phone can put back that place too.
 - Use a made-up passphrase that you use nowhere else.
 
 It needs Android 11 or later. Android shows it as "Vault preview", and it is an app of its own: a later real Vault will not find its files.
@@ -29,7 +29,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | TOTP, Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
-| An old file | Noticed when an old vault file was put back. The copies are compared, and a person picks one |
+| An old file | Noticed when an old vault file was put back, or all files of the app. The copies are compared, and a person picks one |
 | Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
 
 ## Screenshots
@@ -67,7 +67,7 @@ Under Settings, Support. The whole report is on the screen and can be changed, a
 
 - [`apps/shared`](../shared) decides everything, for this app and [the one for Linux](../linux/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
 - `bridge/` lets Android use it: one message goes in, everything to show comes back. `bridge/src/message.rs` lists the messages.
-- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. `Finger.kt` is the only part that keeps a key, in the storage of the phone. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
+- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. Only `Finger.kt` and `Marks.kt` keep keys, in the storage of the phone: one for the finger, and one whose name says which save is the newest. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
 - The icon in `app/src/main/res` is the approved one, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
 
 Building needs Rust 1.99.1 with the targets `aarch64-linux-android` and `x86_64-linux-android`, NDK 28.2, the SDK for Android 37.1, Java 21 and Gradle 9.4.1.

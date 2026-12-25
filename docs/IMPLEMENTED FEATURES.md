@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.36 |
-| Last edited | 2026-12-25T08:20:12-06:00 |
+| Internal revision | rev.37 |
+| Last edited | 2026-12-25T09:50:22-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -12,6 +12,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | --- | --- | --- |
 | Sealed chamber: encryption, passphrase and recovery key, refusal of older files | [`core/chamber`](CHAMBER-FORMAT.md) | Tested component, made-up data |
 | One chamber on several devices, shutting out a lost one, seeing when each last saved | [`core/chamber`](SHARED-CHAMBERS.md) | Tested component. Nothing carries copies between devices |
+| Noticing on a phone that all files were put back | [`apps/shared`, `apps/android`](PHONE-COUNTER.md) | Part of the preview for Android. Tested on an emulator only |
 | Restoring a copy after a lost counter | [`core/chamber`](LOST-COUNTER.md) | Tested component. The trial program and both previews have a screen for it |
 | What a password entry holds, and making passwords | [`core/passwords`](PASSWORD-ENTRY.md) | Tested component, made-up data |
 | A first app for Linux | [`apps/linux`](../apps/linux/README.md) | Preview. Makes every password itself and accepts no real one |

@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.40 |
-| Last edited | 2026-12-25T08:20:12-06:00 |
+| Internal revision | rev.41 |
+| Last edited | 2026-12-25T09:50:22-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-25
 
+- Keep [the counter of a phone](PHONE-COUNTER.md) outside of the vault's folder, in the names of keys that Android keeps. Putting back everything in the folder is now noticed there. On Linux, other programs of the same person can no longer read the memory of the window. A vault of today, with something of everything in it, is kept in the tests, and every later version has to open it. The first step of the plan for real passwords, with made-up data and emulated phones only. No new dependency.
 - Let one login hold [any number of passkeys](MANY-PASSKEYS.md), as the owner asked. A passkey has a card with its name, device and dates, linked to its login, and the key stays apart from it. Each one can be named, moved, put aside and removed by itself, a new one never replaces an old one unless a person chose that, and two logins of one account can become one without losing anything. `core/passkeys` can sign with a key that belongs to a device. A login may have no password if an app asks for that on purpose. The drawn screens wait for the owner, and no app shows or uses any of this yet. No new dependency.
 - Move in from another password manager, in the preview for Android and with `gc-vault import`. Vault shows what is in the file before it stores anything, names what stays behind, skips what is here already, and stores the rest in one step or not at all. The Android app then offers to delete the file. The app for Linux has no screens for it yet. Made-up exports only. [How it works](MOVING-IN.md).
 
