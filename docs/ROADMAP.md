@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.14 |
-| Last edited | 2026-12-24T19:13:00-06:00 |
+| Internal revision | rev.15 |
+| Last edited | 2026-12-24T21:46:41-06:00 |
 | External edition | Not assigned |
 
-No dates are promised. A stage is done only when its gate is met with evidence.
+No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond the next steps. A stage is done only when its gate is met with evidence.
 
 | Stage | Work | Gate | State |
 | --- | --- | --- | --- |
