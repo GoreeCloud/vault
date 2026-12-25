@@ -2,13 +2,13 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-25T08:14:19-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-25T10:04:16-06:00 |
 | External edition | Not assigned |
 
 A login in Vault is an account. It can have a password, codes, notes and any number of passkeys. Some websites, such as GoreeCloud Identity, want a passkey of its own for each device. All of them belong into one login. This page says how that is stored and what Vault does with it. The code is in [`core/records`](../core/records/src/passkeys.rs) and [`apps/shared`](../apps/shared/src/vault/passkeys.rs).
 
-Status: December 25, 2026. The rules are built and tested with made-up data. No screen shows them yet, because the drawings wait for the owner. No app makes or uses a real passkey yet.
+Status: December 25, 2026. The rules are built and tested with made-up data, and [the preview for Android](../apps/android/README.md) shows them as the owner approved it. No app makes or uses a real passkey yet.
 
 ## Card and key
 
@@ -84,7 +84,7 @@ Vault notices logins with the same website and user name. It changes nothing by 
 
 ## Not solved yet
 
-- **The screens.** They are drawn, and wait for the owner.
+- **Two of the screens.** Saving a new passkey and signing in are drawn and approved. A website opens them, so they come with the connection to Android.
 - **The keys.** The passkey chamber, the protected place of a phone and the TPM of a computer are not connected. [The library](PASSKEYS.md) can already sign with a key that it never sees.
 - **Moving in.** Exports of Bitwarden contain passkeys. Vault still names them and leaves them out, because their keys need the passkey chamber first. There is a standard for moving passkeys between products, and Vault should learn it.
 - **Browser extension, Linux and iPhone.** They use the same rules once they exist.

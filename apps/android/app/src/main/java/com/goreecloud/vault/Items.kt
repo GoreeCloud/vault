@@ -72,7 +72,7 @@ internal fun Item(keeper: Keeper, shown: Shown, item: Entry) {
                 ) { Star(on) }
             }
         }
-        Said(shown, Modifier.padding(bottom = 8.dp))
+        if (!shown.asks) Said(shown, Modifier.padding(bottom = 8.dp))
         when {
             item.readable -> Login(keeper, shown, item)
             item.parts.isNotEmpty() -> Parts(keeper, shown, item)
@@ -95,7 +95,8 @@ internal fun Item(keeper: Keeper, shown: Shown, item: Entry) {
             Link(if (item.hidden) "Put it back on the lists" else "Hide it", IN_LINE) { keeper.hide(!item.hidden) }
         }
         Link("Remove", IN_LINE, color = colors.bad) { keeper.remove() }
-        if (item.readable) {
+        Asked(shown)
+        if (item.hasPassword) {
             Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
                 val hidden = shown.password == null
                 Press(if (hidden) "Show" else "Hide", Modifier.weight(1f), loud = false) { keeper.ask("show", "on" to hidden) }
@@ -120,13 +121,19 @@ private fun Star(on: Boolean) {
 @Composable
 private fun Login(keeper: Keeper, shown: Shown, item: Entry) {
     Box(Modifier.fillMaxWidth().ruled(top = true, bottom = false).heightIn(min = 132.dp), Alignment.CenterStart) {
-        if (shown.password == null) Hidden() else Characters(shown.password, numbered = true)
+        when {
+            !item.hasPassword -> Say("This login has no password.", size = 17, color = LocalColors.current.soft)
+            shown.password == null -> Hidden()
+            else -> Characters(shown.password, numbered = true)
+        }
     }
     Row(Modifier.ruled(top = true, bottom = false).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Fact("User name", item.user, Modifier.weight(1f))
         if (item.user.isNotEmpty()) Link("Copy", says = "Copy the user name") { keeper.ask("copy-user") }
     }
-    Fact("Website", item.site, Modifier.fillMaxWidth().ruled(top = true, bottom = false).padding(vertical = 12.dp))
+    Fact("Website", item.site, Modifier.fillMaxWidth().ruled(top = true).padding(vertical = 12.dp))
+    Passkeys(keeper, item)
+    AlsoHere(keeper, shown, item)
     Fact("Note", item.note, Modifier.fillMaxWidth().ruled(top = true).padding(vertical = 12.dp))
 }
 

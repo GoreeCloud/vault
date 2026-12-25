@@ -88,6 +88,14 @@ internal class Keeper(private val app: Application) {
         private set
     var reading by mutableStateOf(false)
     var help by mutableStateOf<String?>(null)
+
+    /** The passkey that is open while `help` says so. */
+    var passkey by mutableStateOf<Int?>(null)
+        private set
+
+    /** Two logins that could be one. The first one stays. */
+    var pair by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
     var query by mutableStateOf("")
         private set
     var filters by mutableStateOf(Filters())
@@ -164,6 +172,8 @@ internal class Keeper(private val app: Application) {
             spot = Spot.Dashboard
             reading = false
             help = null
+            passkey = null
+            pair = null
             query = ""
             filters = Filters()
             sidebar = false
@@ -248,6 +258,42 @@ internal class Keeper(private val app: Application) {
     fun remove() {
         val before = shown?.total ?: 0
         ask("remove") { if (it.total < before || it.note == "Removed.") reading = false }
+    }
+
+    // Passkeys.
+
+    fun openPasskey(id: Int) {
+        passkey = id
+        help = "passkey"
+        // What was said before is not about this one.
+        say("plain", "")
+    }
+
+    /** It is somewhere else then, so go back to where it was. */
+    fun movePasskey(id: Int, login: Int?) =
+        ask("passkey-move", "id" to id, "login" to (login ?: JSONObject.NULL)) { if (it.tone == "good") help = null }
+
+    fun lookAtBoth(keep: Int, other: Int) = ask("pick", "id" to keep) {
+        ask("join", "id" to other) { now ->
+            if (!now.open) return@ask
+            pair = keep to other
+            help = "join"
+        }
+    }
+
+    /** The page said what will happen, and this was its last button. */
+    fun makeOne(both: Pair<Int, Int>) = ask("join", "id" to both.second) {
+        if (it.tone == "good" && it.joining == null) {
+            help = null
+            pair = null
+            reading = it.picked?.id == both.first
+        }
+    }
+
+    fun leaveBoth() {
+        help = null
+        pair = null
+        ask("go", "page" to spot.page)
     }
 
     fun hide(on: Boolean) = ask("hide", "on" to on) { reading = false }

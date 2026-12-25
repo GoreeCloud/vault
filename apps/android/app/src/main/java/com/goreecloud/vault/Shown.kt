@@ -9,6 +9,7 @@ internal data class Row(
     val id: Int,
     val name: String,
     val user: String,
+    val changed: String,
     val changedAt: Long,
     val kind: String,
     val favorite: Boolean,
@@ -16,7 +17,27 @@ internal data class Row(
     val weak: Boolean,
     val twice: Boolean,
     val soon: Boolean,
+    val passkeys: Int,
 )
+
+/** What Vault shows about a passkey. Its key is never here. */
+internal data class Passkey(
+    val id: Int,
+    val name: String,
+    val device: String,
+    val keeper: String,
+    val kept: String,
+    val state: String,
+    val website: String,
+    val account: String,
+    val made: String,
+    val used: String,
+    val ready: Boolean,
+    val aside: Boolean,
+)
+
+/** What becomes of two logins, while a person decides. */
+internal data class Joining(val other: Int, val lines: List<Line>)
 
 internal data class Folder(val id: Int, val name: String)
 
@@ -61,6 +82,9 @@ internal data class Entry(
     val kindName: String,
     val parts: List<Part>,
     val hidden: Boolean,
+    val hasPassword: Boolean,
+    val passkeys: List<Passkey>,
+    val with: List<Folder>,
 )
 
 internal data class Line(val title: String, val text: String)
@@ -108,6 +132,9 @@ internal data class Shown(
     val blanks: List<Blank>,
     val found: Found?,
     val moved: Int?,
+    val loose: List<Passkey>,
+    val same: List<List<Int>>,
+    val joining: Joining?,
 ) {
     val open get() = place == "open"
 
@@ -126,11 +153,25 @@ internal data class Shown(
         private fun JSONObject.rows(name: String) = getJSONArray(name).each {
             getJSONObject(it).run {
                 Row(
-                    getInt("id"), getString("name"), getString("user"), getLong("changedAt"), getString("kind"),
+                    getInt("id"), getString("name"), getString("user"), getString("changed"), getLong("changedAt"), getString("kind"),
                     getBoolean("favorite"), getJSONArray("folders").each { at -> getInt(at) },
-                    getBoolean("weak"), getBoolean("twice"), getBoolean("soon"),
+                    getBoolean("weak"), getBoolean("twice"), getBoolean("soon"), getInt("passkeys"),
                 )
             }
+        }
+
+        private fun JSONObject.passkeys(name: String) = getJSONArray(name).each {
+            getJSONObject(it).run {
+                Passkey(
+                    getInt("id"), getString("name"), getString("device"), getString("keeper"), getString("kept"),
+                    getString("state"), getString("website"), getString("account"), getString("made"), getString("used"),
+                    getBoolean("ready"), getBoolean("aside"),
+                )
+            }
+        }
+
+        private fun JSONObject.named(name: String) = getJSONArray(name).each {
+            getJSONObject(it).run { Folder(getInt("id"), getString("name")) }
         }
 
         fun from(answer: ByteArray) = JSONObject(String(answer)).run {
@@ -153,7 +194,7 @@ internal data class Shown(
                         getJSONArray("parts").each {
                             getJSONObject(it).run { Part(getString("label"), getString("name"), text("text"), text("ending")) }
                         },
-                        getBoolean("hidden"),
+                        getBoolean("hidden"), getBoolean("hasPassword"), passkeys("passkeys"), named("with"),
                     )
                 },
                 password = text("password"),
@@ -174,7 +215,7 @@ internal data class Shown(
                 finger = getString("finger"),
                 sealed = bytes("sealed"),
                 seal = bytes("seal"),
-                folders = getJSONArray("folders").each { getJSONObject(it).run { Folder(getInt("id"), getString("name")) } },
+                folders = named("folders"),
                 looks = getJSONArray("looks").each {
                     getJSONObject(it).run { Look(getString("what"), getString("title"), getString("text")) }
                 },
@@ -198,6 +239,9 @@ internal data class Shown(
                     )
                 },
                 moved = if (isNull("moved")) null else getInt("moved"),
+                loose = passkeys("loose"),
+                same = getJSONArray("same").each { getJSONArray(it).each { at -> getInt(at) } },
+                joining = optJSONObject("joining")?.run { Joining(getInt("other"), lines("lines")) },
             )
         }
     }

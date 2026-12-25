@@ -433,6 +433,7 @@ def check(phone):
     phone.tap("Appearance")
     walk(phone, "dark")
     everything(phone, passed)
+    passkeys(phone, passed)
     moving_in(phone, passed)
 
     phone.place("Settings")
@@ -781,6 +782,131 @@ def everything(phone, passed):
     phone.picture("dashboard-full")
 
 
+def passkeys(phone, passed):
+    """Several in one login. The vault with six of them is made on this computer, without any key."""
+    def back():
+        phone.key("KEYCODE_BACK")
+
+    def login(name, user, site):
+        phone.logins()
+        phone.tap("Add something")
+        for field, text in (("Name", name), ("User name", user), ("Website", site)):
+            phone.type(field, text)
+        phone.tap("Save")
+        phone.see("Saved.")
+
+    login("Photo club", "ada", "club.example")
+    phone.tap("Add a passkey")
+    phone.type("Name of the security key", "Blue key")
+    phone.tap("Add the security key")
+    phone.see("Added. Vault cannot use or copy its key.")
+    phone.find("Passkeys (1)")
+    phone.tap("Blue key")
+    phone.see("Needs the security key")
+    phone.tap("Rename")
+    phone.type("Name of the passkey", "2")
+    phone.tap("Save")
+    phone.see("Saved.")
+    named = next(part for part in phone.said() if "Blue key" in part)
+    passed("a security key can be written down and renamed", named in ("2Blue key", "Blue key2"))
+    passed("it cannot be removed before it is put aside", not phone.look("Remove"))
+    phone.tap("Put aside")
+    phone.see("Put aside. Vault offers it no more")
+    phone.tap("Offer it again")
+    phone.see("It is offered again.")
+    back()
+    phone.see("The password is hidden")
+    back()
+    phone.see("Add something")
+    passed("the list says how many there are", phone.look("1 passkey"))
+
+    login("Photo club on the tablet", "ada", "club.example")
+    back()
+    phone.tap("Two logins look like one account")
+    phone.see("What it will have")
+    passed("nothing happens before somebody agrees", phone.look("Make them one"))
+    phone.tap("Not now")
+    phone.see("Add something")
+    phone.tap("Two logins look like one account")
+    phone.see("What it will have")
+    phone.tap("Make them one")
+    phone.see("They are one login now.")
+    phone.find("Also for Photo club on the tablet")
+    back()
+    phone.see("Add something")
+    passed("two logins become one", not phone.look("Two logins look like one account"))
+    phone.tap("Photo club")
+    phone.tap("Remove")
+    phone.see("Photo club will be gone for good. Its passkey stays in the vault.")
+    phone.tap("Remove")
+    phone.see("Add something")
+    phone.find("Passkeys without a login")
+    phone.tap(named)
+    phone.tap("Put aside")
+    phone.see("Put aside. Vault offers it no more")
+    phone.find("Say which device it belongs to")
+    phone.scroll()
+    remove = next(node for node in phone.nodes() if "Remove" in (node.get("text"), node.get("content-desc")))
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", remove.get("bounds")))
+    middle = str((x1 + x2) // 2), str((y1 + y2) // 2)
+    phone.shell("input", "tap", *middle)
+    phone.see("Remove the passkey")
+    # The question must not push the button away, or something else gets the second tap.
+    x, y, *_ = next(hit for hit in [phone.look("Remove")] if hit[2] == "Remove")
+    phone.shell("input", "tap", str(x), str(y))
+    phone.see("Add something")
+    passed("a passkey outlives its login, and goes in three steps", not phone.look("Passkeys without a login"))
+
+    make = HERE.parent / "shared/target/debug/examples/six_passkeys"
+    with tempfile.TemporaryDirectory() as there:
+        subprocess.run([make, f"{there}/vault"], check=True, timeout=120)
+        subprocess.run(["tar", "-cf", f"{there}/six.tar", "-C", there, "vault"], check=True)
+        phone.adb("push", f"{there}/six.tar", "/data/local/tmp/six.tar")
+    phone.stop()
+    phone.files("mv files/vault files/before")
+    phone.shell(f"cat /data/local/tmp/six.tar | run-as {APP} sh -c 'cd files && tar xf - && cp before/settings.txt vault/settings.txt'")
+    phone.start()
+    phone.open(OTHER)
+    end = time.time() + 60
+    while not phone.look("Your profile"):
+        # A phone that keeps its counter outside of the folder does not know this vault.
+        if phone.look("Restore this copy"):
+            phone.tap("Restore this copy")
+        assert time.time() < end, phone.said()
+        time.sleep(1)
+    for name in ("dark", "light"):
+        phone.logins()
+        phone.see("6 passkeys")
+        phone.picture(f"passkeys-{name}-list")
+        phone.tap("GoreeCloud Identity")
+        phone.find("Passkeys (6)")
+        phone.picture(f"passkeys-{name}-login")
+        phone.scroll()
+        phone.picture(f"passkeys-{name}-login-end")
+        phone.find("Also for this account")
+        phone.tap("Android Tablet")
+        phone.see("Works on its own device only")
+        phone.picture(f"passkeys-{name}-one")
+        phone.tap("Move")
+        phone.see("Which login is it for?")
+        phone.picture(f"passkeys-{name}-move")
+        back()
+        phone.see("The password is hidden")
+        back()
+        phone.see("Add something")
+        phone.tap("Two logins look like one account")
+        phone.see("What it will have")
+        phone.picture(f"passkeys-{name}-one-account")
+        back()
+        phone.place("Settings")
+        phone.tap("Appearance")
+    phone.stop()
+    phone.files("rm -r files/vault && mv files/before files/vault")
+    phone.start()
+    phone.open(OTHER)
+    phone.see("Your profile", 60)
+
+
 def moving_in(phone, passed):
     """From the export of another password manager to deleting that file. All of it is made up."""
     export = pathlib.Path(__file__).resolve().parents[3] / "core/moving/tests/files/bitwarden.json"
@@ -810,6 +936,8 @@ def moving_in(phone, passed):
     passed("an export is shown before it is stored", "made-Up-1!" not in words)
     phone.picture("found")
     phone.scroll()
+    if not phone.look("Keep the folders"):  # a busy phone does not scroll as far each time
+        phone.scroll()
     phone.see("Keep the folders")
     phone.picture("found-end")
     phone.tap("Cancel")

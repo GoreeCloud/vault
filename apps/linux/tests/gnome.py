@@ -158,21 +158,26 @@ def main():
         box = (x + 20, y + 80, min(x + width - 20, 1270), min(y + height - 20, 810))
         before = gnome.picture("gnome-1-in-front")
         gnome.type("made up words here")
+        gnome.wait(lambda: gnome.picture("gnome-2-typed").crop(box).tobytes() != before.crop(box).tobytes(), "nothing was typed", 15)
+        time.sleep(3)  # until the last letter is there too
         typed = gnome.picture("gnome-2-typed")
-        assert typed.crop(box).tobytes() != before.crop(box).tobytes(), "nothing was typed"
         assert cover(typed, box) < 0.7, "it is covered while somebody uses it"
 
         gnome.start("other", "/usr/bin/python3", "-c", OTHER_WINDOW, WAYLAND_DISPLAY=sockets[0], GDK_BACKEND="wayland")
         gnome.wait(lambda: OTHER in [window[0] for window in gnome.windows()], "there is no other window")
         gnome.each(OTHER, "w.move_frame(true, 1290, 830);")
         gnome.use(OTHER)
-        left = gnome.picture("gnome-3-another-window")
-        assert cover(left, box) > 0.9, f"it is not covered: {cover(left, box):.2f}"
+        # This desktop draws everything without a graphics card, on a computer that is busy
+        # with other things. So wait for the cover, and say how long it took.
+        since = time.monotonic()
+        gnome.wait(lambda: cover(gnome.picture("gnome-3-another-window"), box) > 0.9, "it is not covered", 15)
+        print(f"Covered at most {time.monotonic() - since + 1.2:.1f} seconds after another window came to the front.")
         gnome.type("not for vault")
 
         gnome.use(VAULT)
+        gnome.wait(lambda: cover(gnome.picture("gnome-4-back"), box) < 0.7, "the cover stays", 15)
+        time.sleep(1)
         back = gnome.picture("gnome-4-back")
-        assert cover(back, box) < 0.7, "the cover stays"
         # The line under the field counts what was typed. The field itself blinks.
         counted = (x + 655, y + 550, x + 1180, y + 584)
         assert back.crop(counted).tobytes() == typed.crop(counted).tobytes(), "the page is not as it was"

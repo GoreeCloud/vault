@@ -337,3 +337,73 @@ fn an_export_is_looked_into_and_brought_in() {
     let shown = phone.ask(json!({"ask": "go", "page": "passwords"}));
     assert_eq!(shown["moved"], Value::Null);
 }
+
+#[test]
+fn passkeys_of_a_login() {
+    let mut phone = Phone::ready("passkeys");
+    let (_, saved) = phone.add("Router");
+    let one = saved["picked"]["id"].clone();
+    let nothing = json!([]);
+    assert_eq!(saved["picked"]["passkeys"], nothing);
+    assert_eq!((&saved["loose"], &saved["same"]), (&nothing, &nothing));
+    assert_eq!(saved["picked"]["hasPassword"], true);
+    let shown = phone.ask(json!({"ask": "security-key", "name": "Blue key"}));
+    assert_eq!(shown["tone"], "good");
+    assert_eq!(shown["rows"][0]["passkeys"], 1);
+    let key = shown["picked"]["passkeys"][0].clone();
+    assert_eq!(
+        key,
+        json!({
+            "id": key["id"], "name": "Blue key", "device": "", "keeper": "security-key",
+            "kept": "In a security key", "state": "Needs the security key",
+            "website": "router.example", "account": "Zo\u{eb} \"Z\"", "made": "Dec 23",
+            "used": "Never", "ready": false, "aside": false,
+        })
+    );
+    let id = key["id"].clone();
+    let first = |shown: &Value| shown["picked"]["passkeys"][0].clone();
+    let shown = phone.ask(json!({"ask": "passkey-name", "id": id, "name": "Old key"}));
+    assert_eq!(first(&shown)["name"], "Old key");
+    let shown = phone.ask(json!({"ask": "passkey-device", "id": id, "name": "Desk"}));
+    assert_eq!(first(&shown)["device"], "Desk");
+    let shown = phone.ask(json!({"ask": "passkey-aside", "id": id, "on": true}));
+    assert_eq!(first(&shown)["aside"], true);
+
+    let (_, saved) = phone.add("Router on the tablet");
+    let two = saved["picked"]["id"].clone();
+    assert_eq!(saved["same"], json!([[one, two]]));
+    phone.ask(json!({"ask": "pick", "id": one}));
+    let shown = phone.ask(json!({"ask": "join", "id": two}));
+    assert_eq!(shown["joining"]["other"], two);
+    assert_eq!(shown["joining"]["lines"][0]["title"], "Password");
+    let shown = phone.ask(json!({"ask": "join", "id": two}));
+    assert_eq!(
+        (&shown["total"], &shown["joining"]),
+        (&json!(2), &Value::Null)
+    );
+    let other = shown["picked"]["with"][0].clone();
+    assert_eq!(other["name"], "Also for Router on the tablet");
+    let shown = phone.ask(json!({"ask": "belongs", "id": other["id"], "on": false}));
+    assert_eq!(shown["picked"]["with"], nothing);
+
+    phone.ask(json!({"ask": "remove"}));
+    let shown = phone.ask(json!({"ask": "remove"}));
+    assert_eq!(shown["loose"][0]["name"], "Old key");
+    let shown = phone.ask(json!({"ask": "passkey-move", "id": id, "login": null}));
+    assert_eq!((&shown["loose"], &shown["total"]), (&nothing, &json!(2)));
+    let made = shown["rows"].as_array().unwrap();
+    let made = made.iter().find(|row| row["passkeys"] == 0).unwrap();
+    assert_eq!(made["kind"], "other");
+    let own = shown["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["kind"] == "password");
+    phone.ask(json!({"ask": "pick", "id": own.unwrap()["id"]}));
+    phone.ask(json!({"ask": "passkey-remove", "id": id}));
+    let shown = phone.ask(json!({"ask": "passkey-remove", "id": id}));
+    assert_eq!(
+        (&shown["note"], &shown["picked"]["passkeys"]),
+        (&json!("Removed."), &nothing)
+    );
+}

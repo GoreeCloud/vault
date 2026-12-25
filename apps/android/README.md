@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-25T09:50:22-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-25T13:26:57-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -24,6 +24,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Search | By name, user name and website, and narrowed down by kind, folder, what is wrong and when it was changed. `kind:card`, `folder:home`, `is:weak` and `is:favorite` can be typed too. Never in secrets |
 | Logins, Types, Folders, Favorites | Lists. The button at the end of a line copies without opening it |
 | One item | Add, change, remove, show and copy, for [every kind](../../docs/ITEM-KINDS.md). Only the command line adds records with fields of your own. Secret fields are covered until you tap Show |
+| Passkeys of a login | How many there are, what works on this phone, and a page for each: rename, move, put aside, remove. Two logins of one account can be joined. "Add" writes down a security key. [Vault makes and uses no passkey yet](../../docs/MANY-PASSKEYS.md) |
 | Hidden Items | On no list and in no search. Vault shows them after the passphrase or a finger, and covers them again when you go somewhere else |
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
 | TOTP, Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |

@@ -7,7 +7,7 @@
 //! that one. `docs/MANY-PASSKEYS.md` explains the rules.
 
 use super::words::{bad, good, plain, record_problem};
-use super::{Sure, Vault};
+use super::{Joining, Line, Sure, Vault};
 use crate::places::Places;
 use crate::when;
 use goreecloud_vault_catalog::RecordKind;
@@ -57,6 +57,8 @@ pub struct PasskeyRow {
     pub id: u32,
     pub name: String,
     pub device: String,
+    /// `None` for one that cannot be read.
+    pub keeper: Option<Keeper>,
     /// Who holds its key, in words.
     pub kept: String,
     /// Whether it works here now, in words.
@@ -219,6 +221,7 @@ impl Vault {
             id,
             name: card.name.clone(),
             device: card.device.clone(),
+            keeper: Some(card.keeper),
             kept: kept(card.keeper).into(),
             state: state(reach).into(),
             website: card.address.clone(),
@@ -550,6 +553,10 @@ impl Vault {
                 }
             };
             self.view.note = plain(format!("{text} Press Join once more to agree."));
+            self.view.joining = Some(Joining {
+                other: id,
+                lines: self.after_joining(keep, other, &empty, &left),
+            });
             self.sure = Some(Sure::Join(kept_id, id));
             return;
         }
@@ -589,6 +596,50 @@ impl Vault {
             draft.retire_record(other)
         });
         self.done(saved.is_some(), "They are one login now.");
+    }
+
+    /// What a person will find in the login that stays.
+    fn after_joining(
+        &self,
+        keep: ItemId,
+        other: ItemId,
+        empty: &[Field],
+        left: &[Field],
+    ) -> Vec<Line> {
+        let name = |item| self.read(item).map(|e| e.get(Field::Name).to_owned());
+        let (Ok(mine), Ok(theirs)) = (name(keep), name(other)) else {
+            return Vec::new();
+        };
+        let line = |title: String, text: String| Line { title, text };
+        let mut lines = Vec::new();
+        if self
+            .read(keep)
+            .is_ok_and(|e| !e.get(Field::Password).is_empty())
+        {
+            lines.push(line("Password".into(), format!("The one of {mine}")));
+        } else if empty.contains(&Field::Password) {
+            lines.push(line("Password".into(), format!("The one of {theirs}")));
+        }
+        let mut names: Vec<_> = [self.cards(keep), self.cards(other)].concat();
+        names.sort_by_key(|card| card.name.to_lowercase());
+        let names: Vec<_> = names.iter().map(|card| &*card.name).collect();
+        match names.len() {
+            0 => {}
+            1 => lines.push(line("1 passkey".into(), names[0].into())),
+            n => lines.push(line(format!("{n} passkeys"), names.join(", "))),
+        }
+        let what: Vec<_> = left.iter().map(|field| spoken(*field)).collect();
+        if let Some((last, first)) = what.split_last() {
+            let what = match first {
+                [] => (*last).to_owned(),
+                _ => format!("{} and {last}", first.join(", ")),
+            };
+            lines.push(line(
+                format!("Also for {theirs}"),
+                format!("Its {what}, kept as an item"),
+            ));
+        }
+        lines
     }
 
     // For whoever makes and uses the keys.
@@ -729,6 +780,16 @@ impl Vault {
         {
             self.warn();
         }
+    }
+}
+
+fn spoken(field: Field) -> &'static str {
+    match field {
+        Field::Name => "name",
+        Field::User => "user name",
+        Field::Site => "website",
+        Field::Note => "note",
+        Field::Password => "password",
     }
 }
 

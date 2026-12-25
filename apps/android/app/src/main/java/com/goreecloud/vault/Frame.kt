@@ -131,6 +131,11 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         keeper.help == "report" -> Report(keeper, window)
         keeper.help == "finger" -> WithFinger(keeper, shown)
         keeper.help == "sort" && shown.picked != null -> Sort(keeper, shown, shown.picked)
+        keeper.help == "passkey" -> {
+            val key = (shown.picked?.passkeys.orEmpty() + shown.loose).find { it.id == keeper.passkey }
+            if (key != null) OnePasskeyPage(keeper, shown, key) else LaunchedEffect(Unit) { keeper.help = null }
+        }
+        keeper.help == "join" -> keeper.pair?.let { BecomeOne(keeper, shown, it) }
         keeper.help != null -> Support(keeper, shown, window)
         shown.page == "edit" -> key(shown.form) { if (shown.formName == null) Edit(keeper, shown) else ItemForm(keeper, shown) }
         shown.page == "screenshots" -> Screenshots(keeper, shown)
@@ -145,6 +150,7 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         !shown.open -> null
         keeper.sidebar || keeper.profile -> ({ keeper.sidebar = false; keeper.profile = false })
         keeper.help == "report" -> ({ keeper.help = "support" })
+        keeper.help == "join" -> keeper::leaveBoth
         keeper.help != null -> ({ keeper.help = null })
         shown.page == "edit" -> keeper::leaveForm
         shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
@@ -160,7 +166,9 @@ private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity, wide: Bool
     val rows = shown.rows
     when (val spot = keeper.spot) {
         Spot.Dashboard -> Dashboard(keeper, shown, wide)
-        Spot.Logins -> Rows(keeper, rows.filter { it.kind == "password" }, "There are no logins yet. The plus button makes the first one.")
+        Spot.Logins -> Rows(keeper, rows.filter { it.kind == "password" }, "There are no logins yet. The plus button makes the first one.") {
+            UnderLogins(keeper, shown)
+        }
         Spot.Favorites -> Rows(keeper, rows.filter { it.favorite }, "Nothing is a favorite yet. Open something and tap the star.")
         is Spot.OfKind -> Rows(keeper, rows.filter { it.kind == spot.word }, "There is nothing of this kind yet.")
         is Spot.InFolder -> InFolder(keeper, shown, spot.id)

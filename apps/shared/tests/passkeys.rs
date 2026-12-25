@@ -286,6 +286,7 @@ fn a_new_passkey_goes_where_the_person_wants() {
     let row = phone.view().rows.iter().find(|row| row.id == own).unwrap();
     assert_eq!((&*row.name, &*row.user), (SITE, "ada"));
     assert!(!row.weak && !row.twice);
+    assert!(!phone.view().picked.as_ref().unwrap().1.has_password);
     phone.ask(Ask::Edit(true));
     phone.ask(Ask::Save(["Mine", "ada", SITE, ""].map(str::to_owned)));
     assert_eq!((phone.note(), phone.row(own).1), ("Saved.", 1));
@@ -442,13 +443,32 @@ fn two_logins_of_one_account_become_one() {
     phone.pick(keep);
     phone.passkey(PasskeyAsk::Join(other));
     assert!(phone.note().contains("Press Join once more"));
+    let joining = phone.view().joining.clone().unwrap();
+    assert_eq!(joining.other, other);
+    let lines: Vec<_> = joining
+        .lines
+        .iter()
+        .map(|l| (&*l.title, &*l.text))
+        .collect();
+    let expected = [
+        ("Password", "The one of Identity"),
+        ("2 passkeys", "Android Phone, Android Phone"),
+        (
+            "Also for Identity on the tablet",
+            "Its user name, website and password, kept as an item",
+        ),
+    ];
+    assert_eq!(lines, expected);
+    phone.ask(Ask::Touch);
+    assert!(phone.view().joining.is_some());
     assert_eq!(phone.view().total, 3);
     phone.passkey(PasskeyAsk::Join(codes));
+    assert_eq!(phone.view().joining.as_ref().unwrap().other, codes);
     assert_eq!(phone.view().total, 3, "{}", phone.note());
     phone.passkey(PasskeyAsk::Join(other));
     phone.passkey(PasskeyAsk::Join(other));
     assert_eq!(phone.note(), "They are one login now.");
-    assert!(phone.view().same.is_empty());
+    assert!(phone.view().same.is_empty() && phone.view().joining.is_none());
     assert_eq!(phone.row(keep), ("Identity".into(), 2));
     assert!(phone.view().rows.iter().all(|row| row.id != other));
     let row = phone.view().rows.iter().find(|row| row.id == keep).unwrap();
