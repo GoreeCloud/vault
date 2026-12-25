@@ -24,6 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -69,8 +72,15 @@ internal fun Generator(keeper: Keeper, shown: Shown) = Inner(sides = false) {
         else -> keeper.make(recipe.word)
     }
     LaunchedEffect(recipe) { make() }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = SIDE, end = SIDE, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-        for (each in RECIPES) Chip(each.name, each == recipe) { recipe = each }
+    // The chosen one is always seen whole, with a little of the one before it.
+    val along = rememberScrollState()
+    val starts = remember { mutableStateMapOf<String, Float>() }
+    val peek = with(LocalDensity.current) { 48.dp.toPx() }
+    LaunchedEffect(recipe) { along.animateScrollTo(((starts[recipe.word] ?: 0f) - peek).toInt().coerceAtLeast(0)) }
+    Row(Modifier.horizontalScroll(along).padding(start = SIDE, end = SIDE, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+        for (each in RECIPES) {
+            Chip(each.name, each == recipe, Modifier.onPlaced { starts[each.word] = it.positionInParent().x }) { recipe = each }
+        }
     }
     Column(Modifier.fillMaxWidth().background(colors.canvas).padding(SIDE, 18.dp), Arrangement.spacedBy(12.dp)) {
         val made = shown.made
@@ -117,7 +127,7 @@ internal fun Generator(keeper: Keeper, shown: Shown) = Inner(sides = false) {
                 }
             }
         }
-        if (recipe.word != "user-name") Link("Save it in the vault") { keeper.ask("keep-made") }
+        if (recipe.word != "user-name") Link("Save it in the vault", IN_LINE) { keeper.ask("keep-made") }
     }
 }
 
@@ -160,6 +170,8 @@ private fun Result(text: String, recipe: String) {
     val across = if (size == 21) 24 else 17
     val lines = if (recipe in setOf("password", "token")) {
         text.chunked(ceil(text.length / ceil(text.length / across.toDouble())).toInt()).joinToString("\n")
+    } else if (recipe == "network") {
+        text.replace(Regex("[0-9](?=.)"), "$0\u200b")
     } else {
         text.replace("-", "-\u200b")
     }

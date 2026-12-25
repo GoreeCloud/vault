@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private const val SOURCE = "https://github.com/GoreeCloud/vault"
@@ -46,13 +47,13 @@ internal fun Backups(keeper: Keeper, shown: Shown, window: MainActivity) {
 }
 
 @Composable
-private fun Part(name: String) = Title(name, Modifier.padding(start = SIDE, end = SIDE, top = 18.dp, bottom = 8.dp), 18)
+private fun Part(name: String, above: Dp = 18.dp) = Title(name, Modifier.padding(start = SIDE, end = SIDE, top = above, bottom = 8.dp), 18)
 
 @Composable
 internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
     val minutes = if (shown.lockAfter == 1) "1 minute" else "${shown.lockAfter} minutes"
     Said(shown, Modifier.padding(horizontal = SIDE))
-    Part("Security")
+    Part("Security", 4.dp)
     Action("Lock after", "When you leave Vault or do nothing.", minutes, first = true) { keeper.ask("lock-after") }
     if (keeper.finger.possible) {
         val (on, ready) = (shown.finger != "off") to keeper.finger.ready
