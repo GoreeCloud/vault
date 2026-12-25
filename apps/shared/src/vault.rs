@@ -331,6 +331,8 @@ pub struct Picked {
     /// Not for a password.
     pub parts: Vec<Part>,
     pub hidden: bool,
+    /// Only for a login. One with passkeys can do without.
+    pub has_password: bool,
     /// Only of a login. Those that are put aside come last.
     pub passkeys: Vec<PasskeyRow>,
     /// What else belongs to this account: number and name.
@@ -398,6 +400,16 @@ pub struct View {
     pub loose: Vec<PasskeyRow>,
     /// Logins that look like one account, by their numbers.
     pub same: Vec<Vec<u32>>,
+    /// What the picked login will have once the other one is joined to it. Only
+    /// while a person decides.
+    pub joining: Option<Joining>,
+}
+
+/// The other login of a pair, and what will become of both.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Joining {
+    pub other: u32,
+    pub lines: Vec<Line>,
 }
 
 impl View {
@@ -546,6 +558,7 @@ impl Vault {
             return Effect::None;
         }
         let sure = std::mem::take(&mut self.sure);
+        self.view.joining = None;
         self.view.note = Note::default();
         match (self.view.place, ask) {
             (Place::Locked, Ask::Unlock(secret, recovery)) if self.view.brought => {

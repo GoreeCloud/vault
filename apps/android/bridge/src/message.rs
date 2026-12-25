@@ -2,11 +2,12 @@
 //! The messages, and the answer to each of them.
 
 use goreecloud_vault_app::vault::{
-    Ask, Blank, Capture, Effect, Finger, Line, LookAt, Page, Place, Recipe, Row, Secret, Setting,
-    Tone, Vault, View,
+    Ask, Blank, Capture, Effect, Finger, Line, LookAt, Page, PasskeyAsk, PasskeyRow, Place, Recipe,
+    Row, Secret, Setting, Tone, Vault, View,
 };
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
+use goreecloud_vault_records::passkeys::Keeper;
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::io::{self, Read, Write};
@@ -69,6 +70,36 @@ enum Message {
         note: String,
     },
     Remove {},
+    PasskeyName {
+        id: u32,
+        name: String,
+    },
+    PasskeyDevice {
+        id: u32,
+        name: String,
+    },
+    PasskeyAside {
+        id: u32,
+        on: bool,
+    },
+    PasskeyRemove {
+        id: u32,
+    },
+    /// Without a login it gets one of its own.
+    PasskeyMove {
+        id: u32,
+        login: Option<u32>,
+    },
+    SecurityKey {
+        name: String,
+    },
+    Belongs {
+        id: u32,
+        on: bool,
+    },
+    Join {
+        id: u32,
+    },
     Favorite {
         on: bool,
     },
@@ -295,6 +326,14 @@ impl From<Message> for Ask {
                 note,
             } => Self::Save([name, user, site, note]),
             Message::Remove {} => Self::Remove,
+            Message::PasskeyName { id, name } => Self::Passkey(PasskeyAsk::Rename(id, name)),
+            Message::PasskeyDevice { id, name } => Self::Passkey(PasskeyAsk::Device(id, name)),
+            Message::PasskeyAside { id, on } => Self::Passkey(PasskeyAsk::Aside(id, on)),
+            Message::PasskeyRemove { id } => Self::Passkey(PasskeyAsk::Remove(id)),
+            Message::PasskeyMove { id, login } => Self::Passkey(PasskeyAsk::Move(id, login)),
+            Message::SecurityKey { name } => Self::Passkey(PasskeyAsk::SecurityKey(name)),
+            Message::Belongs { id, on } => Self::Passkey(PasskeyAsk::Belongs(id, on)),
+            Message::Join { id } => Self::Passkey(PasskeyAsk::Join(id)),
             Message::Favorite { on } => Self::Favorite(on),
             Message::Hide { on } => Self::Hide(on),
             Message::PutInto { folder, on } => Self::PutInto(folder, on),
@@ -355,6 +394,7 @@ struct Entry<'a> {
     weak: bool,
     twice: bool,
     soon: bool,
+    passkeys: usize,
 }
 
 impl<'a> Entry<'a> {
@@ -371,10 +411,55 @@ impl<'a> Entry<'a> {
             weak: row.weak,
             twice: row.twice,
             soon: row.soon,
+            passkeys: row.passkeys,
         }
     }
 }
 
+#[derive(Serialize)]
+struct Passkey<'a> {
+    id: u32,
+    name: &'a str,
+    device: &'a str,
+    /// Who holds its key, as a word. Nothing for one that cannot be read.
+    keeper: &'static str,
+    kept: &'a str,
+    state: &'a str,
+    website: &'a str,
+    account: &'a str,
+    made: &'a str,
+    used: &'a str,
+    ready: bool,
+    aside: bool,
+}
+
+impl<'a> Passkey<'a> {
+    fn new(row: &'a PasskeyRow) -> Self {
+        Self {
+            id: row.id,
+            name: &row.name,
+            device: &row.device,
+            keeper: row.keeper.map_or("", Keeper::word),
+            kept: &row.kept,
+            state: &row.state,
+            website: &row.website,
+            account: &row.account,
+            made: &row.made,
+            used: &row.used,
+            ready: row.ready,
+            aside: row.aside,
+        }
+    }
+}
+
+/// Two logins that become one, once a person agrees.
+#[derive(Serialize)]
+struct Joining<'a> {
+    other: u32,
+    lines: Vec<Words<'a>>,
+}
+
+/// A number and a name.
 #[derive(Serialize)]
 struct Folder<'a> {
     id: u32,
@@ -461,6 +546,9 @@ struct Whole<'a> {
     kind_name: &'a str,
     parts: Vec<Part<'a>>,
     hidden: bool,
+    has_password: bool,
+    passkeys: Vec<Passkey<'a>>,
+    with: Vec<Folder<'a>>,
 }
 
 #[derive(Serialize)]
@@ -534,6 +622,11 @@ struct Answer<'a> {
     blanks: Vec<Empty<'a>>,
     found: Option<Found<'a>>,
     moved: Option<usize>,
+    /// Passkeys whose login is gone.
+    loose: Vec<Passkey<'a>>,
+    /// Logins that look like one account.
+    same: &'a [Vec<u32>],
+    joining: Option<Joining<'a>>,
 }
 
 impl<'a> Answer<'a> {
@@ -567,6 +660,13 @@ impl<'a> Answer<'a> {
                 })
                 .collect(),
             hidden: picked.hidden,
+            has_password: picked.has_password,
+            passkeys: picked.passkeys.iter().map(Passkey::new).collect(),
+            with: picked
+                .with
+                .iter()
+                .map(|(id, name)| Folder { id: *id, name })
+                .collect(),
         });
         Self {
             place: match view.place {
@@ -684,6 +784,12 @@ impl<'a> Answer<'a> {
                 folders: &found.folders,
             }),
             moved: view.moved,
+            loose: view.loose.iter().map(Passkey::new).collect(),
+            same: &view.same,
+            joining: view.joining.as_ref().map(|joining| Joining {
+                other: joining.other,
+                lines: words(&joining.lines),
+            }),
         }
     }
 }

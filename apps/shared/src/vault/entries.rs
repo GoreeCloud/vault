@@ -256,6 +256,7 @@ impl Vault {
             picked.site = entry.get(Field::Site).into();
             picked.note = entry.get(Field::Note).into();
             picked.readable = true;
+            picked.has_password = !entry.get(Field::Password).is_empty();
             picked.passkeys = self.passkey_rows(item);
             picked.with = self.belongings(item);
         } else if let Some((kind, record)) = self.record(item) {

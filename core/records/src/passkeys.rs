@@ -46,7 +46,7 @@ pub enum Keeper {
 impl Keeper {
     const ALL: [Self; 3] = [Self::Vault, Self::Device, Self::SecurityKey];
 
-    fn word(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Vault => "vault",
             Self::Device => "device",

@@ -91,6 +91,7 @@ internal fun Line(keeper: Keeper, row: Row) = Row(Modifier.fillMaxWidth().ruled(
             Say(row.name, size = 17, weight = 650)
             if (row.user.isNotEmpty()) Say(row.user, size = 15, color = colors.soft)
         }
+        if (row.passkeys > 0) Keys(row.passkeys)
     }
     if (row.kind.isNotEmpty()) {
         Box(Modifier.padding(horizontal = 6.dp)) {
