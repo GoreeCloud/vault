@@ -1293,12 +1293,24 @@ fn an_export_is_shown_first_and_then_brought_in() {
     assert!(again.contains("Nothing in it is new."), "{again}");
 
     // What is no file, and what is no export.
-    assert!(desk.say("import gone.json", "").bad().contains("cannot be read"));
+    assert!(
+        desk.say("import gone.json", "")
+            .bad()
+            .contains("cannot be read")
+    );
     assert!(desk.say("import .", "").bad().contains("is not a file"));
     std::fs::write(desk.0.join("shop/list.txt"), "just some words").unwrap();
-    assert!(desk.say("import list.txt", "").bad().contains("does not know this kind"));
+    assert!(
+        desk.say("import list.txt", "")
+            .bad()
+            .contains("does not know this kind")
+    );
     // Another terminal has to open the vault first.
-    assert!(desk.elsewhere("import export.json", "").bad().contains("another terminal"));
+    assert!(
+        desk.elsewhere("import export.json", "")
+            .bad()
+            .contains("another terminal")
+    );
 }
 
 #[test]

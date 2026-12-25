@@ -241,7 +241,8 @@ pub fn read(text: &str, now: u64) -> Result<Brought, Problem> {
         let mut raw = item(&head, &columns, row, now);
         if row.len() != head.len() {
             raw.left(
-                Why::Line, "Its line has not as many columns as the first one. Compare it with the original.",
+                Why::Line,
+                "Its line has not as many columns as the first one. Compare it with the original.",
             );
         }
         raw.finish(&mut out);

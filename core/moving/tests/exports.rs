@@ -426,7 +426,8 @@ fn a_whole_file_is_told_in_a_few_lines() {
             "1 earlier password stays there: It was replaced before.",
         ]
     );
-    let text = "title,username,password\nLost,a\u{200b}da,made-Up\nShort,ada\nTiny,bob\nWhole,ada,made-Up";
+    let text =
+        "title,username,password\nLost,a\u{200b}da,made-Up\nShort,ada\nTiny,bob\nWhole,ada,made-Up";
     assert_eq!(
         notes(&brought(text.as_bytes())),
         [

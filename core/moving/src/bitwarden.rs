@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Bitwarden's JSON, which Vaultwarden writes too.
 
-use crate::{Brought, Why};
 use crate::build::{Raw, month, seconds};
+use crate::{Brought, Why};
 use goreecloud_vault_records::kinds::Kind;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -25,7 +25,10 @@ fn login(raw: &mut Raw, login: &Value) {
     }
     raw.other("totp", text(&login["totp"]), true);
     if !list(&login["fido2Credentials"]).is_empty() {
-        raw.left(Why::Passkey, "Its passkey was not brought along. Make a new one on the website.");
+        raw.left(
+            Why::Passkey,
+            "Its passkey was not brought along. Make a new one on the website.",
+        );
     }
 }
 
@@ -107,9 +110,10 @@ pub fn read(export: &Value, now: u64) -> Brought {
                 raw.known("private", text(&item["sshKey"]["privateKey"]));
                 raw.known("public", text(&item["sshKey"]["publicKey"]));
             }
-            Kind::Other => {
-                raw.left(Why::Unknown, "Vault does not know this kind of item. Compare it with the original.")
-            }
+            Kind::Other => raw.left(
+                Why::Unknown,
+                "Vault does not know this kind of item. Compare it with the original.",
+            ),
             _ => {}
         }
         // Everything of a kind that is not known, so that nothing gets lost.

@@ -728,7 +728,10 @@ fn moving_in_shows_first_and_stores_after_that() {
     assert_eq!(found.folders, ["Home"]);
     let told = format!("{found:?}");
     for secret in ["made-Up-1!", "4111", "JBSWY", "made-up private"] {
-        assert!(!told.contains(secret), "{secret} is shown before it is kept");
+        assert!(
+            !told.contains(secret),
+            "{secret} is shown before it is kept"
+        );
     }
     assert_eq!(phone.view().total, 1, "nothing is stored yet");
 
