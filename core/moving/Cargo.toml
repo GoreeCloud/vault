@@ -14,9 +14,9 @@ goreecloud-vault-catalog = { path = "../catalog" }
 goreecloud-vault-passwords = { path = "../passwords" }
 goreecloud-vault-records = { path = "../records" }
 # Only for unpacking, and without any unsafe code of its own.
-miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+miniz_oxide = { version = "=0.8.9", default-features = false, features = ["with-alloc"] }
 serde_json = "=1.0.157"
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
-miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+miniz_oxide = { version = "=0.8.9", default-features = false, features = ["with-alloc"] }

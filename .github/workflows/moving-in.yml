@@ -1,0 +1,32 @@
+name: Moving in
+on:
+  push:
+    branches: [main]
+    paths: ["core/moving/**", "core/records/**", "core/passwords/**", "core/catalog/**", ".github/workflows/moving-in.yml"]
+  pull_request:
+    paths: ["core/moving/**", "core/records/**", "core/passwords/**", "core/catalog/**", ".github/workflows/moving-in.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  moving-in:
+    name: moving-in
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        working-directory: core/moving
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo +1.99.1 fmt -- --check
+      - name: Lint
+        run: cargo +1.99.1 clippy --locked --all-targets -- -D warnings
+      - name: Read made-up exports of each product
+        run: cargo +1.99.1 test --locked
