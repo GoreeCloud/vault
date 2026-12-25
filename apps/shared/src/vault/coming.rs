@@ -70,7 +70,7 @@ mod tests {
         vault.handle(Ask::WroteItDown);
         vault.handle(Ask::Confirm(secret(&groups.join("-"))));
         vault.handle(Ask::Unlock(phrase(), false));
-        let ways = [
+        let ways: [fn() -> Ask; 4] = [
             || Ask::Go(Page::Settings),
             || Ask::BringIn(true),
             || Ask::Edit(false),
