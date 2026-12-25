@@ -80,10 +80,10 @@ class Phone:
             if raw.startswith(b"<?xml"):
                 nodes = list(ET.fromstring(raw).iter("node"))
                 # On Android 11 this tool cuts off the lowest part of the screen. What is
-                # only there has no place, but the button that it is on has one. A whole
-                # page is no button: its middle is not where such a line is.
+                # only there has no place, but the button that it is on has one. A page
+                # that scrolls is no button: its middle is not where such a line is.
                 for node in nodes:
-                    for part in node if node.get("clickable") == "true" else ():
+                    for part in node if node.get("scrollable") != "true" else ():
                         if part.get("bounds") == "[0,0][0,0]":
                             part.set("bounds", node.get("bounds"))
                 return nodes
