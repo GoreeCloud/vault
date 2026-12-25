@@ -275,7 +275,10 @@ impl Vault {
             let fits = |at: &&usize| same_account(&facts[*first], &facts[**at]);
             let rest: Vec<_> = rest.iter().filter(fits).copied().collect();
             if !rest.is_empty() {
-                same.push([&[*first][..], &rest].concat());
+                let mut all = [&[*first][..], &rest].concat();
+                let name = |at: usize| logins[at].1.get(Field::Name).to_lowercase();
+                all.sort_by_cached_key(|&at| (name(at), at));
+                same.push(all);
             }
         }
         let item = |at: usize| logins[at].0;
