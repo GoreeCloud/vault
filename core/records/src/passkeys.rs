@@ -79,7 +79,7 @@ pub struct Card {
     pub aside: Option<u64>,
     pub changed: u64,
     /// What a later version of Vault added. It is kept as it is.
-    rest: Vec<Field>,
+    pub rest: Vec<Field>,
 }
 
 /// A record that says of itself that it is a card.

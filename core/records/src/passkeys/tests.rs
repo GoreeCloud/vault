@@ -125,7 +125,7 @@ fn what_a_later_version_added_stays() {
         record
             .fields()
             .iter()
-            .any(|f| f.label == "color" && **f.text == "blue")
+            .any(|f| f.label == "color" && f.text.as_str() == "blue")
     );
 }
 
