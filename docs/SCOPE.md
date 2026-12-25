@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-25T08:20:12-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-25T09:42:36-06:00 |
 | External edition | Not assigned |
 
 Status: December 25, 2026. The owner wrote down everything that Vault is meant to become, in 32 areas. This page compares that with what exists. It is a goal, not a description of a product: Vault is a preview, and nothing in it may hold a real password. What can be tried is in [implemented features](IMPLEMENTED%20FEATURES.md).
@@ -77,7 +77,7 @@ AES, Twofish and PBKDF2 are for opening files of other products. Vault's own vau
 Each step is useful by itself. The second one decides whether Vault may ever hold a real password, so nothing jumps ahead of it for real use.
 
 1. **What is being built:** the new layout, moving in, both also on Linux. Small things from the list fit here: tags, archive and trash, folders in folders, earlier passwords, several websites for one login.
-2. **Safe for real passwords:** a counter, a protected key and authorization, tested on real devices.
+2. **Safe for real passwords:** a counter, a protected key and a check of who is asking, tested on real devices. [The plan](REAL-PASSWORDS.md) begins with the phone.
 3. **Every day:** filling in on Android and in the browser, one-time codes, passkeys.
 4. **Several devices and the family:** Open Sync, sharing, emergency access, backups by themselves.
 5. **Send, files and pictures, KeePass files, an SSH agent, known leaks.**
