@@ -222,7 +222,7 @@ impl Raw {
             let rest = self.fields.split_off(MAX_FIELDS - mark - 1);
             let mut text = Zeroizing::new(String::new());
             for field in &rest {
-                text.push_str(&format!("{}: {}\n", field.label, &*field.text));
+                text.push_str(&format!("{}: {}\n", field.label, *field.text));
             }
             self.put("more", &text, true);
         }
