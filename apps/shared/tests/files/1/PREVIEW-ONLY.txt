@@ -1,0 +1,3 @@
+Made by a preview of GoreeCloud Vault, for made-up data.
+Nothing here is protected from someone who can change these files.
+Do not keep real passwords here.
