@@ -83,6 +83,12 @@ impl ChamberKey {
     pub fn opens_with(&self, passphrase: &Passphrase) -> Result<bool, UnlockError> {
         self.locks.passphrase().opens_with(passphrase)
     }
+
+    /// Whether this lock and its secret belong to this key.
+    pub fn opens_with_device(&self, lock: &QuickLock, secret: &DeviceSecret) -> bool {
+        let opened = lock.open(secret, &self.locks);
+        opened.is_ok_and(|key| key == self.secret)
+    }
 }
 
 #[cfg(test)]
@@ -112,6 +118,9 @@ mod tests {
         assert!(open(&lock, &stranger, &key.locks) == wrong);
         assert!(open(&other, &secret, &key.locks) == wrong);
         assert!(open(&lock, &secret, &Locks([8; LOCKS])) == wrong);
+        assert!(key.opens_with_device(&lock, &secret));
+        assert!(!key.opens_with_device(&lock, &stranger));
+        assert!(!ChamberKey::for_test(8).opens_with_device(&lock, &secret));
         for at in 0..QUICK_LOCK {
             let mut damaged = lock;
             damaged.0[at] ^= 1;

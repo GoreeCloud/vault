@@ -18,6 +18,8 @@ goreecloud-vault-records = { path = "../../core/records" }
 goreecloud-vault-trial = { path = "../../qualification/trial" }
 # Android keeps its time zones in one file, which needs "tzdb-concatenated".
 jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-concatenated"] }
+getrandom = "=0.4.4"
+ssh-key = { version = "=0.7.0", default-features = false, features = ["ed25519", "std"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
 # Checking a passphrase is slow on purpose. Unoptimized, tests would take minutes.

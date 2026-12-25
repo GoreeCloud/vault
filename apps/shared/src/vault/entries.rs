@@ -1,24 +1,85 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The passwords of an open vault.
 
+use super::looks::{SOON, weak};
 use super::words::{bad, good, plain, problem};
-use super::{Effect, Page, Picked, Row, Secret, Vault};
+use super::{Device, Effect, Page, Picked, Row, Secret, Vault};
+use crate::places::Places;
 use crate::when;
 use goreecloud_vault_catalog::RecordKind;
 use goreecloud_vault_chamber::contents::ItemId;
 use goreecloud_vault_passwords::{Entry, Field, Kinds, Unreadable, generate};
-use goreecloud_vault_records::Record;
-use goreecloud_vault_records::kinds::{KIND, Kind};
+use goreecloud_vault_records::kinds::Kind;
+use goreecloud_vault_records::places::Place;
+use std::collections::{BTreeMap, BTreeSet};
+use zeroize::Zeroizing;
+
+/// What somebody looks for. `kind:card`, `folder:home` and `is:weak` stand for
+/// what they say, and everything else is looked for in the text. Never in a
+/// secret.
+struct Wanted {
+    words: Vec<String>,
+    kinds: Vec<String>,
+    /// The folders that fit each `folder:`.
+    folders: Vec<Vec<u32>>,
+    is: Vec<fn(&Row) -> bool>,
+}
+
+impl Wanted {
+    fn new(query: &str, folders: &[(u32, String)]) -> Self {
+        let mut wanted = Self {
+            words: Vec::new(),
+            kinds: Vec::new(),
+            folders: Vec::new(),
+            is: Vec::new(),
+        };
+        for word in query.to_lowercase().split_whitespace() {
+            match word.split_once(':') {
+                Some(("kind", kind)) => wanted.kinds.push(match kind {
+                    // What the apps call a password.
+                    "login" | "logins" => "password".into(),
+                    kind => kind.into(),
+                }),
+                Some(("folder", start)) => {
+                    let fits = |name: &str| name.to_lowercase().starts_with(start);
+                    let found = folders.iter().filter(|(_, name)| fits(name));
+                    wanted.folders.push(found.map(|(id, _)| *id).collect());
+                }
+                Some(("is", "weak")) => wanted.is.push(|row| row.weak),
+                Some(("is", "twice")) => wanted.is.push(|row| row.twice),
+                Some(("is", "soon")) => wanted.is.push(|row| row.soon),
+                Some(("is", "favorite")) => wanted.is.push(|row| row.favorite),
+                _ => wanted.words.push(word.into()),
+            }
+        }
+        wanted
+    }
+
+    fn fits(&self, row: &Row, site: &str) -> bool {
+        let text = [&row.name, &row.user, site].map(str::to_lowercase);
+        let word = row.kind.map_or("", |kind| kind.facts().word);
+        let known = row.kind.is_some() || self.words.is_empty();
+        known
+            && self.words.iter().all(|w| text.iter().any(|t| t.contains(w)))
+            && self.kinds.iter().all(|kind| word.starts_with(&**kind))
+            && self.folders.iter().all(|any| any.iter().any(|id| row.folders.contains(id)))
+            && self.is.iter().all(|is| is(row))
+    }
+}
 
 impl Vault {
     pub(super) fn leave_page(&mut self) {
         self.view.password = None;
+        self.view.part = None;
         self.view.fresh = None;
+        self.view.made = None;
+        self.view.form_kind = None;
+        self.view.blanks.clear();
         self.view.editing = false;
         self.view.page = Page::Passwords;
     }
 
-    fn number(&mut self, item: ItemId) -> u32 {
+    pub(super) fn number(&mut self, item: ItemId) -> u32 {
         let known = self.numbers.iter().position(|&known| known == item);
         let at = known.unwrap_or_else(|| {
             self.numbers.push(item);
@@ -37,20 +98,7 @@ impl Vault {
         Entry::from_bytes(&value.ok_or(Unreadable::Damaged)?.payload)
     }
 
-    /// The title of something that is not a password, and what it is. The apps
-    /// cannot show more of it yet. The command line can.
-    fn other(&self, item: ItemId) -> Option<(String, String)> {
-        let live = self.live.iter();
-        let values = live.flat_map(|live| live.contents().values(item));
-        let value = values.min_by(|a, b| a.payload.cmp(&b.payload))?;
-        let record = Record::from_bytes(&value.payload).ok()?;
-        let mark = record.fields().iter().find(|field| field.label == KIND);
-        let kind = Kind::of(value.kind, mark.map(|field| &**field.text))?;
-        let what = format!("{}. The command line shows it", kind.facts().name);
-        Some((record.name().into(), what))
-    }
-
-    fn picked_item(&self) -> Option<ItemId> {
+    pub(super) fn picked_item(&self) -> Option<ItemId> {
         let (id, _) = self.view.picked.as_ref()?;
         self.numbers.get(*id as usize).copied()
     }
@@ -59,61 +107,100 @@ impl Vault {
         self.read(self.picked_item()?).ok()
     }
 
+    /// Everything that is on a list, and what a person should know about it.
     pub(super) fn list(&mut self) {
         let live = self.live.iter();
         let items: Vec<_> = live.flat_map(|live| live.contents().items()).collect();
-        let (now, query) = ((self.clock)(), self.query.trim().to_lowercase());
-        self.view.total = items.len();
-        self.view.rows = Vec::new();
+        let now = (self.clock)();
+        let contents = self.live.as_ref().map(|live| live.contents());
+        self.places = contents.map(Places::read).unwrap_or_default();
+        let folders: Vec<_> = self.places.all(Place::Folder);
+        let folders: Vec<_> = folders.iter().map(|(id, n)| (*id, (*n).to_owned())).collect();
+        self.view.folders = folders
+            .into_iter()
+            .map(|(id, name)| (self.number(id), name))
+            .collect();
+        let mut passwords = Vec::<(Secret, u32)>::new();
+        let mut days = BTreeMap::new();
+        let (mut rows, mut hidden) = (Vec::new(), Vec::new());
         for item in items {
+            if self.places.is_place(item) {
+                continue;
+            }
+            let is_hidden = self.places.is_in(item, Place::Hidden);
             let id = self.number(item);
-            let row = match (self.read(item), self.other(item)) {
+            let folders: Vec<_> = self.places.of(item, Place::Folder).collect();
+            let mut row = Row {
+                id,
+                favorite: self.places.is_in(item, Place::Favorites),
+                folders: folders.into_iter().map(|id| self.number(id)).collect(),
+                ..Row::default()
+            };
+            match (self.read(item), self.record(item)) {
                 (Ok(entry), _) => {
-                    let parts = [Field::Name, Field::User, Field::Site].map(|f| entry.get(f));
-                    if !parts
-                        .iter()
-                        .any(|part| part.to_lowercase().contains(&query))
-                    {
-                        continue;
-                    }
-                    Row {
-                        id,
-                        name: parts[0].into(),
-                        user: parts[1].into(),
-                        changed: when::day(entry.changed, now),
+                    row.kind = Some(Kind::Password);
+                    row.name = entry.get(Field::Name).into();
+                    row.user = entry.get(Field::User).into();
+                    row.changed_at = entry.changed;
+                    let password = entry.get(Field::Password);
+                    row.weak = weak(password);
+                    if !is_hidden {
+                        passwords.push((password.to_owned().into(), id));
                     }
                 }
-                (Err(_), Some((name, kind))) => {
-                    if !name.to_lowercase().contains(&query) {
-                        continue;
-                    }
-                    Row {
-                        id,
-                        name,
-                        user: kind,
-                        changed: String::new(),
+                (Err(_), Some((kind, record))) => {
+                    row.kind = Some(kind);
+                    row.name = record.name().into();
+                    row.user = Self::tells(kind, &record, now);
+                    row.changed_at = record.changed;
+                    if let Some(left) = Self::runs_out(&record, now) {
+                        row.soon = left.0 <= SOON;
+                        days.insert(id, left);
                     }
                 }
-                (Err(_), None) if !query.is_empty() => continue,
-                (Err(why), None) => Row {
-                    id,
-                    name: "Cannot be shown".into(),
-                    user: match why {
+                (Err(why), None) => {
+                    row.name = "Cannot be shown".into();
+                    row.user = match why {
                         Unreadable::Newer => "Made by a newer version of Vault".into(),
                         Unreadable::Damaged => "Not a password, or damaged".into(),
-                    },
-                    changed: String::new(),
-                },
-            };
-            self.view.rows.push(row);
+                    };
+                }
+            }
+            if row.kind.is_some() {
+                row.changed = when::day(row.changed_at, now);
+            }
+            match is_hidden {
+                true => hidden.push(row),
+                false => rows.push(row),
+            }
         }
-        let rows = &mut self.view.rows;
-        rows.sort_by_cached_key(|row| (row.name.to_lowercase(), row.id));
+        passwords.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
+        let same = passwords.chunk_by(|(a, _), (b, _)| a == b);
+        let same = same.filter(|same| same.len() > 1).flatten();
+        let twice: BTreeSet<_> = same.map(|(_, id)| *id).collect();
+        drop(passwords);
+        for row in &mut rows {
+            row.twice = twice.contains(&row.id);
+        }
+        for rows in [&mut rows, &mut hidden] {
+            rows.sort_by_cached_key(|row| (row.name.to_lowercase(), row.id));
+        }
+        self.view.total = rows.len();
+        self.view.rows = rows;
+        self.look_around(&days);
+        let wanted = Wanted::new(&self.query, &self.view.folders);
+        let sites = std::mem::take(&mut self.view.rows).into_iter();
+        let sites = sites.map(|row| (self.site(row.id), row));
+        let found = sites.filter(|(site, row)| wanted.fits(row, site));
+        self.view.rows = found.map(|(_, row)| row).collect();
+        self.view.hidden = self.revealed.then_some(hidden);
         let picked = self.view.picked.as_ref().map(|(id, _)| *id);
-        let still = picked.filter(|id| rows.iter().any(|row| row.id == *id));
-        let id = still.or(rows.first().map(|row| row.id));
+        let shown = self.view.rows.iter().chain(self.view.hidden.iter().flatten());
+        let still = picked.filter(|id| shown.clone().any(|row| row.id == *id));
+        let id = still.or(self.view.rows.first().map(|row| row.id));
         if id != picked {
             self.view.password = None;
+            self.view.part = None;
         }
         self.view.picked = None;
         if let Some(id) = id {
@@ -121,20 +208,42 @@ impl Vault {
         }
     }
 
+    fn site(&self, id: u32) -> String {
+        let entry = self.read(self.numbers[id as usize]);
+        entry.map_or_else(|_| String::new(), |entry| entry.get(Field::Site).into())
+    }
+
+    pub(super) fn pick_another(&mut self, id: u32) {
+        self.view.password = None;
+        self.view.part = None;
+        self.pick(id);
+    }
+
     pub(super) fn pick(&mut self, id: u32) {
-        let Some(row) = self.view.rows.iter().find(|row| row.id == id) else {
+        let hidden = self.view.hidden.iter().flatten();
+        let mut rows = self.view.rows.iter().chain(hidden);
+        let Some(row) = rows.find(|row| row.id == id) else {
             return;
         };
+        let item = self.numbers[id as usize];
         let mut picked = Picked {
             name: row.name.clone(),
             user: row.user.clone(),
             changed: row.changed.clone(),
+            kind: row.kind,
+            hidden: self.places.is_in(item, Place::Hidden),
             ..Picked::default()
         };
-        if let Ok(entry) = self.read(self.numbers[id as usize]) {
+        if let Ok(entry) = self.read(item) {
             picked.site = entry.get(Field::Site).into();
             picked.note = entry.get(Field::Note).into();
             picked.readable = true;
+        } else if let Some((kind, record)) = self.record(item) {
+            picked.parts = Self::parts(kind, &record);
+            // The app for Linux has no screens for these yet.
+            if self.device == Device::Computer {
+                picked.user = format!("{}. The command line shows it", kind.facts().name);
+            }
         }
         self.view.picked = Some((id, picked));
     }
@@ -144,7 +253,7 @@ impl Vault {
         self.view.password = entry.map(|e| e.get(Field::Password).to_owned().into());
     }
 
-    fn copy(&mut self, what: &str, text: Secret) -> Effect {
+    pub(super) fn copy(&mut self, what: &str, text: Secret) -> Effect {
         let after = self.view.clear_after;
         self.view.note = good(format!(
             "{what} copied. Vault clears the clipboard after {after} seconds."
@@ -173,7 +282,12 @@ impl Vault {
     pub(super) fn edit(&mut self, existing: bool) {
         let entry = self.picked_entry().filter(|_| existing);
         if existing && entry.is_none() {
-            return; // not one that this version can read
+            // Something else that this version can read has a form of its own.
+            let record = self.picked_item().and_then(|item| self.record(item));
+            if let Some((kind, record)) = record.filter(|_| self.device == Device::Phone) {
+                self.form(kind, Some(&record));
+            }
+            return;
         }
         self.leave_page();
         self.view.page = Page::Edit;
@@ -199,7 +313,7 @@ impl Vault {
     }
 
     pub(super) fn save(&mut self, [name, user, site, note]: &[String; 4]) {
-        let (Some(fresh), Some(live)) = (&self.view.fresh, &mut self.live) else {
+        let Some(fresh) = &self.view.fresh else {
             return;
         };
         let [name, user, site] = [name, user, site].map(|text| text.trim());
@@ -211,23 +325,37 @@ impl Vault {
                 return;
             }
         };
+        if self.store(RecordKind::Password, entry.to_bytes()) {
+            self.view.note = good("Saved.");
+            self.warn();
+        }
+    }
+
+    /// Write what the form was for, and show it.
+    pub(super) fn store(&mut self, kind: RecordKind, bytes: Zeroizing<Vec<u8>>) -> bool {
         let picked = self.view.picked.as_ref().filter(|_| self.view.editing);
         let old = picked.and_then(|(id, _)| self.numbers.get(*id as usize).copied());
+        let Some(live) = &mut self.live else {
+            return false;
+        };
         let saved = live.change(|draft| match old {
-            Some(item) => draft.replace_payload(item, entry.to_bytes()).map(|()| item),
-            None => draft.add_record(RecordKind::Password, entry.to_bytes()),
+            Some(item) => draft.replace_payload(item, bytes).map(|()| item),
+            None => draft.add_record(kind, bytes),
         });
         match saved {
             Ok(item) => {
+                self.backed_up = false;
                 self.leave_page();
                 self.query.clear(); // or the new entry might not be on the list
                 self.list();
                 let id = self.number(item);
                 self.pick(id);
-                self.view.note = good("Saved.");
-                self.warn();
+                true
             }
-            Err(error) => self.failed(error),
+            Err(error) => {
+                self.failed(error);
+                false
+            }
         }
     }
 
@@ -247,7 +375,9 @@ impl Vault {
         };
         match live.change(|draft| draft.retire_record(item)) {
             Ok(()) => {
+                self.backed_up = false;
                 self.view.password = None;
+                self.view.part = None;
                 self.list();
                 self.view.note = good("Removed.");
                 self.warn();
@@ -257,7 +387,7 @@ impl Vault {
     }
 
     /// Tell a person in time that the counter wears out.
-    fn warn(&mut self) {
+    pub(super) fn warn(&mut self) {
         let wear = self.live.as_ref().map(|live| live.wear());
         if let Some(Ok(Some(wear))) = wear
             && wear.warn

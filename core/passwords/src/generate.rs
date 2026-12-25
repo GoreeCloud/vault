@@ -73,6 +73,103 @@ pub fn generate(length: usize, kinds: Kinds) -> Result<Zeroizing<String>, NoRand
     }
 }
 
+/// 2,048 short English words, none of which begins like another one. They are
+/// the list of BIP-39; `licenses/words/README.md` says where they come from.
+static WORDS: &str = include_str!("words.txt");
+const WORD_COUNT: usize = 2_048;
+pub const MIN_WORDS: usize = 4;
+pub const MAX_WORDS: usize = 10;
+pub const MIN_PIN: usize = 4;
+pub const MAX_PIN: usize = 12;
+
+/// Every number below `end` is equally likely. `end` is at most 65,536.
+fn below(end: usize) -> Result<usize, NoRandomness> {
+    let fair = 65_536 - 65_536 % end;
+    loop {
+        let mut bytes = Zeroizing::new([0_u8; 2]);
+        getrandom::fill(&mut *bytes).map_err(|_| NoRandomness)?;
+        let number = usize::from(u16::from_le_bytes(*bytes));
+        if number < fair {
+            return Ok(number % end);
+        }
+    }
+}
+
+fn word() -> Result<&'static str, NoRandomness> {
+    let word = WORDS.lines().nth(below(WORD_COUNT)?);
+    Ok(word.expect("a test counts them"))
+}
+
+fn digit() -> Result<char, NoRandomness> {
+    let digit = DIGITS.as_bytes()[below(DIGITS.len())?];
+    Ok(char::from(digit))
+}
+
+/// Long enough for everything below, so that no partial copy is left behind.
+fn empty() -> Zeroizing<String> {
+    Zeroizing::new(String::with_capacity(10 * MAX_WORDS))
+}
+
+/// Words with a dash between them, such as `harbor-kettle-orbit`. Each word is
+/// worth 11 bits. A length outside the limits is brought inside.
+pub fn phrase(
+    words: usize,
+    capitals: bool,
+    number: bool,
+) -> Result<Zeroizing<String>, NoRandomness> {
+    let mut made = empty();
+    for at in 0..words.clamp(MIN_WORDS, MAX_WORDS) {
+        if at > 0 {
+            made.push('-');
+        }
+        let word = word()?;
+        let (first, rest) = word.split_at(1);
+        match capitals {
+            true => made.push_str(&first.to_uppercase()),
+            false => made.push_str(first),
+        }
+        made.push_str(rest);
+    }
+    if number {
+        made.push(digit()?);
+    }
+    Ok(made)
+}
+
+/// Only digits, with 0 and 1. Good only where a few wrong ones block it.
+pub fn pin(length: usize) -> Result<Zeroizing<String>, NoRandomness> {
+    let mut made = empty();
+    for _ in 0..length.clamp(MIN_PIN, MAX_PIN) {
+        let digit = u8::try_from(below(10)?).expect("below ten");
+        made.push(char::from(b'0' + digit));
+    }
+    Ok(made)
+}
+
+/// A user name that says nothing about a person, such as `maple-orbit47`. It is
+/// no secret.
+pub fn user_name() -> Result<Zeroizing<String>, NoRandomness> {
+    let mut made = empty();
+    made.push_str(word()?);
+    made.push('-');
+    made.push_str(word()?);
+    made.push(digit()?);
+    made.push(digit()?);
+    Ok(made)
+}
+
+/// For a network at home, which people type on televisions: small letters and
+/// digits only, such as `harbor4kettle8orbit3maple5`. Worth 56 bits, and each
+/// guess at such a network is slow.
+pub fn network_password() -> Result<Zeroizing<String>, NoRandomness> {
+    let mut made = empty();
+    for _ in 0..4 {
+        made.push_str(word()?);
+        made.push(digit()?);
+    }
+    Ok(made)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,5 +253,56 @@ mod tests {
             symbols: false,
         };
         let _ = generate(20, none);
+    }
+
+    #[test]
+    fn the_words_are_the_known_list() {
+        let words: Vec<_> = WORDS.lines().collect();
+        assert_eq!(words.len(), WORD_COUNT);
+        assert_eq!((words[0], words[WORD_COUNT - 1]), ("abandon", "zoo"));
+        let small = |word: &&str| word.bytes().all(|b| b.is_ascii_lowercase());
+        assert!(words.iter().all(|word| small(word) && word.len() <= 8));
+        let starts: BTreeSet<_> = words.iter().map(|w| &w[..w.len().min(4)]).collect();
+        assert_eq!(starts.len(), WORD_COUNT, "none begins like another");
+    }
+
+    #[test]
+    fn a_phrase_has_what_was_asked_for() {
+        let known: BTreeSet<_> = WORDS.lines().collect();
+        for (asked, given) in [(0, MIN_WORDS), (6, 6), (99, MAX_WORDS)] {
+            let made = phrase(asked, false, false).unwrap();
+            let words: Vec<_> = made.split('-').collect();
+            assert_eq!(words.len(), given);
+            assert!(words.iter().all(|word| known.contains(word)));
+        }
+        let made = phrase(5, true, true).unwrap();
+        assert!(made.ends_with(|c| DIGITS.contains(c)));
+        let capital = |word: &str| word.starts_with(|c: char| c.is_ascii_uppercase());
+        assert!(made.split('-').all(capital));
+        assert!(phrase(5, false, false) != phrase(5, false, false));
+        let longest = phrase(MAX_WORDS, true, true).unwrap();
+        assert!(longest.capacity() == empty().capacity(), "it never grew");
+    }
+
+    #[test]
+    fn a_pin_a_name_and_a_network_password_have_their_form() {
+        for (asked, given) in [(0, MIN_PIN), (6, 6), (99, MAX_PIN)] {
+            let made = pin(asked).unwrap();
+            assert!(made.len() == given && made.bytes().all(|b| b.is_ascii_digit()));
+        }
+        let many: String = (0..60).map(|_| pin(12).unwrap().to_string()).collect();
+        assert_eq!(many.chars().collect::<BTreeSet<_>>().len(), 10);
+        let name = user_name().unwrap();
+        assert!(name.split('-').count() == 2 && name.ends_with(|c| DIGITS.contains(c)));
+        let made = network_password().unwrap();
+        assert!((16..=36).contains(&made.len()), "a network takes 8 to 63");
+        assert_eq!(made.chars().filter(|&c| DIGITS.contains(c)).count(), 4);
+    }
+
+    #[test]
+    fn every_number_below_is_possible() {
+        let seen: BTreeSet<_> = (0..500).map(|_| below(7).unwrap()).collect();
+        assert_eq!(seen, (0..7).collect());
+        assert!((0..500).all(|_| below(WORD_COUNT).unwrap() < WORD_COUNT));
     }
 }

@@ -5,6 +5,7 @@ use super::{Note, Tone};
 use goreecloud_vault_chamber::live::LiveError;
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_passwords::{Field, Problem};
+use goreecloud_vault_records::Problem as RecordProblem;
 
 fn note(tone: Tone, text: impl Into<String>) -> Note {
     Note {
@@ -25,10 +26,26 @@ pub(super) fn bad(text: impl Into<String>) -> Note {
     note(Tone::Bad, text)
 }
 
-pub(super) fn count(passwords: usize) -> String {
-    match passwords {
-        1 => "1 password".into(),
-        n => format!("{n} passwords"),
+pub(super) fn count(items: usize) -> String {
+    match items {
+        1 => "1 item".into(),
+        n => format!("{n} items"),
+    }
+}
+
+/// What is wrong with a record. `name` is what a person reads for a label.
+pub(super) fn record_problem(problem: &RecordProblem, name: impl Fn(&str) -> String) -> String {
+    match problem {
+        RecordProblem::NoName => "Give it a name first.".into(),
+        RecordProblem::BadName => {
+            "The name is too long, or has a character that nobody can see.".into()
+        }
+        RecordProblem::Hidden(label) => {
+            let name = name(label);
+            format!("\u{201c}{name}\u{201d} has a character that nobody can see. Remove it.")
+        }
+        RecordProblem::BadLabel | RecordProblem::Twice(_) => "Vault cannot store that.".into(),
+        RecordProblem::TooMuch => "That is more than one item can hold.".into(),
     }
 }
 

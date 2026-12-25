@@ -1192,7 +1192,7 @@ fn the_app_opens_the_same_vault() {
     assert_eq!(
         rows,
         [
-            ("A plan", "Secure note. The command line shows it"),
+            ("A plan", "Secure note"),
             ("shop", "me")
         ]
     );

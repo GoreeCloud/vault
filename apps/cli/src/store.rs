@@ -3,6 +3,7 @@
 
 use crate::Done;
 use goreecloud_vault_app::folder::Folder;
+use goreecloud_vault_app::places::Places;
 use goreecloud_vault_app::vault::{Clock, Secret, explain};
 use goreecloud_vault_catalog::ChamberId;
 use goreecloud_vault_chamber::contents::{EditError, ItemId, Named};
@@ -13,6 +14,7 @@ use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
 use goreecloud_vault_passwords::{Entry, Field as Part, Problem as EntryProblem};
 pub use goreecloud_vault_records::kinds::Kind;
 use goreecloud_vault_records::kinds::{Doubt, Form, KIND, doubt, ending};
+use goreecloud_vault_records::places::{PLACE, Place};
 use goreecloud_vault_records::{Field, Problem, Record, is_label};
 use goreecloud_vault_trial::counter::FileCounter;
 use serde::{Deserialize, Serialize};
@@ -250,7 +252,18 @@ impl Store {
 
     /// By title.
     pub(crate) fn everything(&self) -> Vec<Item> {
-        let ids = self.live.contents().items();
+        self.described(|_| true)
+    }
+
+    /// Whether a person hid this in the app.
+    pub(crate) fn is_hidden(&self, name: &str) -> bool {
+        let places = Places::read(self.live.contents());
+        self.find(name)
+            .is_ok_and(|id| places.is_in(id, Place::Hidden))
+    }
+
+    fn described(&self, wanted: impl Fn(&ItemId) -> bool) -> Vec<Item> {
+        let ids = self.live.contents().items().filter(wanted);
         let mut items: Vec<_> = ids
             .filter_map(|id| Some(self.describe(id, self.read(id)?)))
             .collect();
@@ -258,9 +271,11 @@ impl Store {
         items
     }
 
-    /// Without those that belong to Vault itself.
+    /// Without those that belong to Vault itself, and without hidden ones.
     pub fn items(&self) -> Vec<Item> {
-        let mut items = self.everything();
+        let places = Places::read(self.live.contents());
+        let seen = |id: &ItemId| !places.is_place(*id) && !places.is_in(*id, Place::Hidden);
+        let mut items = self.described(seen);
         items.retain(|item| item.fields.iter().all(|field| field.label != ACTION));
         items
     }
@@ -324,7 +339,11 @@ impl Store {
     /// As `present`, but not for what belongs to Vault itself.
     fn usual(&self, name: &str) -> Done<(ItemId, Read)> {
         let (id, read) = self.present(name)?;
-        match read.fields.iter().any(|field| field.label == ACTION) {
+        let has = |label| read.fields.iter().any(|field| field.label == label);
+        if has(PLACE) {
+            return Err(format!("{name} is a folder or a list. The app changes those."));
+        }
+        match has(ACTION) {
             true => Err(format!("{name} is an action. See: gc-vault action list")),
             false => Ok((id, read)),
         }
