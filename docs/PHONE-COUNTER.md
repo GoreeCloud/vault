@@ -6,7 +6,7 @@
 | Last edited | 2026-12-25T09:50:22-06:00 |
 | External edition | Not assigned |
 
-Vault asks a counter which save is the newest, so that nobody can put back an old one unnoticed. Android offers apps no counter. This says what takes its place in [the preview for Android](../apps/android/README.md), and what that protects against. It is the first step of the plan for making Vault safe for real passwords, for made-up data only, and no real phone has run it yet.
+Vault asks a counter which save is the newest, so that nobody can put back an old one unnoticed. Android offers apps no counter. This says what takes its place in [the preview for Android](../apps/android/README.md), and what that protects against. It is the first step of [the plan for making Vault safe for real passwords](REAL-PASSWORDS.md), for made-up data only, and no real phone has run it yet.
 
 ## In short
 

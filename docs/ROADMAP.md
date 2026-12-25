@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.16 |
-| Last edited | 2026-12-25T04:29:39-06:00 |
+| Internal revision | rev.18 |
+| Last edited | 2026-12-25T10:04:14-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond the next steps. A stage is done only when its gate is met with evidence.
@@ -20,9 +20,9 @@ No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond
 ## Next
 
 1. Trying the previews by hand, on a real phone and a real desktop, and with a screen reader.
-2. Where an app finds the counter service, and which user that runs as. This has to come from the set-up of the computer.
-3. Protected keys and authorization, before any real credential. The first protected key is a draft: [opening with a fingerprint](FINGERPRINT.md) on Android.
-4. A counter for phones and other devices without a TPM.
+2. [Making Vault safe for real passwords](REAL-PASSWORDS.md), by the plan that the owner agreed to. The phone first: [the counter in its protected key storage](PHONE-COUNTER.md) is built, and a trial on a real one is next.
+3. The same for Linux: where an app finds Keyring's counter service, and a user of its own for the open vault. This has to come from the set-up of the computer.
+4. A counter for computers without a security chip.
 5. A chamber of its own for [passkeys](PASSKEYS.md), and then [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using them quickly. [The proposal](PASSKEY-APP.md) says how it reaches the passkeys in Vault.
 6. [More kinds of items](ITEM-KINDS.md): asking again before a card or a document is shown, codes for Wi-Fi, then the app for Linux.
 7. The new layout on Linux. The Android preview has it.
