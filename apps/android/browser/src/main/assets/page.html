@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Made-up website</title>
+<style>body{font:20px/1.5 system-ui;margin:80px 24px}button{font:inherit;padding:12px 24px;margin:8px 0;display:block}</style>
+<h1>Made-up website</h1>
+<button onclick="go()">Go on</button>
+<p id="said"></p>
+<script>
+const toBytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const toText = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+const known = (list) => (list ?? []).map((one) => ({ ...one, id: toBytes(one.id) }));
+let asked;
+async function go() {
+  const { make, ask } = asked;
+  try {
+    const wish = { ...ask, challenge: toBytes(ask.challenge) };
+    if (make) Object.assign(wish, { user: { ...ask.user, id: toBytes(ask.user.id) }, excludeCredentials: known(ask.excludeCredentials) });
+    else wish.allowCredentials = known(ask.allowCredentials);
+    const got = await (make ? navigator.credentials.create({ publicKey: wish }) : navigator.credentials.get({ publicKey: wish }));
+    const response = { clientDataJSON: toText(got.response.clientDataJSON) };
+    for (const name of ['attestationObject', 'authenticatorData', 'signature', 'userHandle']) {
+      if (got.response[name]) response[name] = toText(got.response[name]);
+    }
+    tell({ answer: { id: got.id, rawId: toText(got.rawId), type: got.type, response, clientExtensionResults: {} } });
+  } catch (why) {
+    tell({ refused: why.name, why: why.message });
+  }
+}
+function tell(what) {
+  document.getElementById('said').textContent = what.answer ? 'It worked' : what.refused;
+  console.log('TOLD ' + JSON.stringify(what));
+}
+</script>
+</html>
