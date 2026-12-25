@@ -103,7 +103,11 @@ impl Vault {
     }
 
     /// The bytes of a folder with this name, or a note that says what is wrong.
-    fn folder_bytes(&mut self, name: &str, but: Option<ItemId>) -> Option<zeroize::Zeroizing<Vec<u8>>> {
+    fn folder_bytes(
+        &mut self,
+        name: &str,
+        but: Option<ItemId>,
+    ) -> Option<zeroize::Zeroizing<Vec<u8>>> {
         let name = name.trim();
         let same = |(id, other): &(ItemId, &str)| {
             Some(*id) != but && other.to_lowercase() == name.to_lowercase()

@@ -64,7 +64,13 @@ fn made(recipe: Recipe) -> Result<(Secret, Note), NoRandomness> {
             good("Hard to guess, and easy to type on a television."),
         ),
         Recipe::Token => (
-            generate(44, Kinds { symbols: false, ..Kinds::ALL })?,
+            generate(
+                44,
+                Kinds {
+                    symbols: false,
+                    ..Kinds::ALL
+                },
+            )?,
             good("As hard to guess as a key of 256 bits."),
         ),
         Recipe::SshKey => unreachable!("made apart from the others"),
@@ -98,7 +104,9 @@ impl Vault {
                         recipe,
                         text: public.trim().to_owned().into(),
                         private: Some(private),
-                        note: plain("The private half stays in Vault. A server gets this public half."),
+                        note: plain(
+                            "The private half stays in Vault. A server gets this public half.",
+                        ),
                     });
                 }
                 Err(why) => self.view.note = bad(why),
@@ -153,7 +161,10 @@ impl Vault {
                 form: goreecloud_vault_records::kinds::Form::Lines,
                 secret,
             };
-            let halves = [half("private", private, true), half("public", &made.text, false)];
+            let halves = [
+                half("private", private, true),
+                half("public", &made.text, false),
+            ];
             self.view.blanks.splice(0..0, halves);
         }
         for blank in &mut self.view.blanks {
@@ -176,12 +187,19 @@ mod tests {
                 digits: n & 2 != 0,
                 symbols: n & 4 != 0,
             };
-            let sets = [(kinds.letters, 49.0), (kinds.digits, 8.0), (kinds.symbols, 9.0)];
+            let sets = [
+                (kinds.letters, 49.0),
+                (kinds.digits, 8.0),
+                (kinds.symbols, 9.0),
+            ];
             let signs: f64 = sets.iter().filter(|set| set.0).map(|set| set.1).sum();
             for length in [12, 20, 40] {
                 let most = f64::from(length).mul_add(signs.log2(), 0.0);
                 let told = bits(usize::try_from(length).unwrap(), kinds);
-                assert!(told as f64 <= most && most - told as f64 <= 2.0, "{n} {length}");
+                assert!(
+                    told as f64 <= most && most - told as f64 <= 2.0,
+                    "{n} {length}"
+                );
             }
         }
     }

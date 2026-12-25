@@ -60,9 +60,15 @@ impl Wanted {
         let word = row.kind.map_or("", |kind| kind.facts().word);
         let known = row.kind.is_some() || self.words.is_empty();
         known
-            && self.words.iter().all(|w| text.iter().any(|t| t.contains(w)))
+            && self
+                .words
+                .iter()
+                .all(|w| text.iter().any(|t| t.contains(w)))
             && self.kinds.iter().all(|kind| word.starts_with(&**kind))
-            && self.folders.iter().all(|any| any.iter().any(|id| row.folders.contains(id)))
+            && self
+                .folders
+                .iter()
+                .all(|any| any.iter().any(|id| row.folders.contains(id)))
             && self.is.iter().all(|is| is(row))
     }
 }
@@ -115,7 +121,10 @@ impl Vault {
         let contents = self.live.as_ref().map(|live| live.contents());
         self.places = contents.map(Places::read).unwrap_or_default();
         let folders: Vec<_> = self.places.all(Place::Folder);
-        let folders: Vec<_> = folders.iter().map(|(id, n)| (*id, (*n).to_owned())).collect();
+        let folders: Vec<_> = folders
+            .iter()
+            .map(|(id, n)| (*id, (*n).to_owned()))
+            .collect();
         self.view.folders = folders
             .into_iter()
             .map(|(id, name)| (self.number(id), name))
@@ -195,7 +204,11 @@ impl Vault {
         self.view.rows = found.map(|(_, row)| row).collect();
         self.view.hidden = self.revealed.then_some(hidden);
         let picked = self.view.picked.as_ref().map(|(id, _)| *id);
-        let shown = self.view.rows.iter().chain(self.view.hidden.iter().flatten());
+        let shown = self
+            .view
+            .rows
+            .iter()
+            .chain(self.view.hidden.iter().flatten());
         let still = picked.filter(|id| shown.clone().any(|row| row.id == *id));
         let id = still.or(self.view.rows.first().map(|row| row.id));
         if id != picked {

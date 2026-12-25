@@ -138,7 +138,10 @@ impl Vault {
             Some(seen) => format!("Last saved {}.", when::minute(seen.at, now)),
             None => "It does not say when it was saved.".into(),
         };
-        let mut text = format!("{saved} {}.", count(Places::read(save.contents()).seen(save.contents())));
+        let mut text = format!(
+            "{saved} {}.",
+            count(Places::read(save.contents()).seen(save.contents()))
+        );
         let others = || copies.iter().enumerate().filter(|(other, _)| *other != at);
         let lost =
             |(_, other): (_, &Copy)| save.replaced_in(&other.save) == Some(Replaced::LostDevice);

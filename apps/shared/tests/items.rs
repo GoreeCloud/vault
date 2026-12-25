@@ -98,7 +98,9 @@ impl Phone {
 
     fn login(&mut self, name: &str) {
         self.ask(Ask::New(Kind::Password));
-        self.ask(Ask::Save([name, "me", "site.example", ""].map(String::from)));
+        self.ask(Ask::Save(
+            [name, "me", "site.example", ""].map(String::from),
+        ));
         assert_eq!(self.said(), "Saved.");
     }
 
@@ -108,7 +110,9 @@ impl Phone {
     }
 
     fn save(&mut self, name: &str, parts: &[(&str, &str)]) {
-        let parts = parts.iter().map(|(label, text)| ((*label).into(), secret(text)));
+        let parts = parts
+            .iter()
+            .map(|(label, text)| ((*label).into(), secret(text)));
         self.ask(Ask::SaveItem(name.into(), parts.collect()));
     }
 
@@ -153,14 +157,32 @@ fn a_card_is_made_shown_changed_and_removed() {
     assert!(phone.view().covered_when_left(), "a number is typed there");
     let labels: Vec<_> = phone.view().blanks.iter().map(|b| &*b.label).collect();
     assert_eq!(&labels[..4], ["holder", "number", "expires", "code"]);
-    phone.save("Family card", &[("holder", "Ada Example"), ("number", CARD), ("expires", "2027-02"), ("made-up", "x")]);
-    assert_eq!((phone.view().note.tone, phone.said()), (Tone::Good, "Saved."));
+    phone.save(
+        "Family card",
+        &[
+            ("holder", "Ada Example"),
+            ("number", CARD),
+            ("expires", "2027-02"),
+            ("made-up", "x"),
+        ],
+    );
+    assert_eq!(
+        (phone.view().note.tone, phone.said()),
+        (Tone::Good, "Saved.")
+    );
     let row = phone.row("Family card");
-    assert_eq!((&*row.user, row.kind, row.soon), ("Ends with 1111", Some(Kind::Card), true));
+    assert_eq!(
+        (&*row.user, row.kind, row.soon),
+        ("Ends with 1111", Some(Kind::Card), true)
+    );
 
     let (id, picked) = phone.view().picked.clone().unwrap();
     assert!(!picked.readable, "it is no password");
-    let parts: Vec<_> = picked.parts.iter().map(|p| (&*p.name, p.text.as_deref(), p.ending.as_deref())).collect();
+    let parts: Vec<_> = picked
+        .parts
+        .iter()
+        .map(|p| (&*p.name, p.text.as_deref(), p.ending.as_deref()))
+        .collect();
     assert_eq!(
         parts,
         [
@@ -176,14 +198,21 @@ fn a_card_is_made_shown_changed_and_removed() {
     phone.ask(Ask::ShowPart(None));
     assert!(phone.view().part.is_none());
     assert_eq!(copied(phone.ask(Ask::CopyPart("number".into()))), CARD);
-    assert_eq!(copied(phone.ask(Ask::CopyFrom(id))), CARD, "the field that it is for");
+    assert_eq!(
+        copied(phone.ask(Ask::CopyFrom(id))),
+        CARD,
+        "the field that it is for"
+    );
     assert!(phone.said().starts_with("Card number copied."));
 
     phone.ask(Ask::Edit(true));
     let number = phone.view().blanks.iter().find(|b| b.label == "number");
     assert_eq!(&**number.unwrap().text, CARD);
     phone.save("Family card", &[("number", "4111 1111 1111 1112")]);
-    assert_eq!(phone.said(), "Saved. Look again: \u{201c}Card number\u{201d} has a digit that is wrong, missing or too many.");
+    assert_eq!(
+        phone.said(),
+        "Saved. Look again: \u{201c}Card number\u{201d} has a digit that is wrong, missing or too many."
+    );
     assert_eq!(phone.view().total, 1);
     phone.ask(Ask::Remove);
     phone.ask(Ask::Remove);
@@ -195,11 +224,23 @@ fn every_kind_can_be_made_and_read_again() {
     let mut phone = Phone::ready();
     for kind in Kind::ALL.into_iter().filter(|kind| *kind != Kind::Password) {
         phone.ask(Ask::New(kind));
-        let labels: Vec<_> = phone.view().blanks.iter().map(|b| b.label.clone()).collect();
-        let parts: Vec<_> = labels.iter().map(|label| (&**label, "made up 2026")).collect();
+        let labels: Vec<_> = phone
+            .view()
+            .blanks
+            .iter()
+            .map(|b| b.label.clone())
+            .collect();
+        let parts: Vec<_> = labels
+            .iter()
+            .map(|label| (&**label, "made up 2026"))
+            .collect();
         let name = kind.facts().name;
         phone.save(name, &parts);
-        assert!(phone.said().starts_with("Saved."), "{name}: {}", phone.said());
+        assert!(
+            phone.said().starts_with("Saved."),
+            "{name}: {}",
+            phone.said()
+        );
         assert_eq!(phone.row(name).kind, Some(kind), "{name}");
         let (_, picked) = phone.view().picked.as_ref().unwrap();
         for part in &picked.parts {
@@ -228,9 +269,15 @@ fn a_new_ssh_key_is_made_by_vault() {
 fn a_form_that_is_not_right_stores_nothing_and_keeps_what_was_typed() {
     let mut phone = Phone::ready();
     phone.item(Kind::Bank, "  ", &[]);
-    assert_eq!((phone.said(), phone.view().total), ("Give it a name first.", 0));
+    assert_eq!(
+        (phone.said(), phone.view().total),
+        ("Give it a name first.", 0)
+    );
     phone.save("Joint account", &[("bank", "Made\u{200b}up")]);
-    assert_eq!(phone.said(), "\u{201c}Bank\u{201d} has a character that nobody can see. Remove it.");
+    assert_eq!(
+        phone.said(),
+        "\u{201c}Bank\u{201d} has a character that nobody can see. Remove it."
+    );
     assert_eq!(phone.view().page, Page::Edit);
     phone.save("Joint account", &[("bank", "Made up")]);
     assert_eq!((phone.said(), phone.view().total), ("Saved.", 1));
@@ -246,13 +293,22 @@ fn folders_and_favorites_sort_without_changing_an_item() {
     phone.login("School portal");
     phone.ask(Ask::NewFolder(" Home ".into()));
     phone.ask(Ask::NewFolder("Another".into()));
-    let names: Vec<_> = phone.view().folders.iter().map(|(_, name)| &**name).collect();
+    let names: Vec<_> = phone
+        .view()
+        .folders
+        .iter()
+        .map(|(_, name)| &**name)
+        .collect();
     assert_eq!(names, ["Another", "Home"]);
     phone.ask(Ask::NewFolder("home".into()));
     assert_eq!(phone.said(), "There is a folder with that name already.");
     phone.ask(Ask::NewFolder(" ".into()));
     assert_eq!(phone.said(), "Give it a name first.");
-    assert_eq!(phone.names(), ["Home router", "School portal"], "a folder is no item");
+    assert_eq!(
+        phone.names(),
+        ["Home router", "School portal"],
+        "a folder is no item"
+    );
     assert_eq!(phone.view().total, 2);
 
     let home = phone.folder("Home");
@@ -275,7 +331,10 @@ fn folders_and_favorites_sort_without_changing_an_item() {
     assert!(phone.row("Home router").folders.is_empty());
     phone.ask(Ask::PutInto(house, true));
     phone.ask(Ask::RemoveFolder(house));
-    assert_eq!(phone.said(), "The folder is gone. What was in it is still there.");
+    assert_eq!(
+        phone.said(),
+        "The folder is gone. What was in it is still there."
+    );
     assert_eq!(phone.view().total, 2);
     assert!(phone.row("Home router").folders.is_empty());
     // The number of an item is not one of a folder.
@@ -304,7 +363,11 @@ fn a_hidden_item_is_nowhere_until_the_passphrase_is_given_again() {
     };
     nowhere(&mut phone);
     phone.ask(Ask::BackUp);
-    assert!(phone.view().backups[0].text.ends_with(" 1 item."), "{:?}", phone.view().backups);
+    assert!(
+        phone.view().backups[0].text.ends_with(" 1 item."),
+        "{:?}",
+        phone.view().backups
+    );
     phone.ask(Ask::Reveal(secret("quite different made-up words")));
     assert_eq!(phone.said(), "That passphrase does not open the vault.");
     nowhere(&mut phone);
@@ -361,8 +424,16 @@ fn a_finger_shows_the_hidden_ones_too() {
 fn searching_knows_kinds_folders_and_what_is_wrong() {
     let mut phone = Phone::ready();
     phone.login("Home router");
-    phone.item(Kind::Card, "Family card", &[("number", CARD), ("note", "home")]);
-    phone.item(Kind::Document, "Passport", &[("expires", "2027-04-23"), ("number", "X0000000")]);
+    phone.item(
+        Kind::Card,
+        "Family card",
+        &[("number", CARD), ("note", "home")],
+    );
+    phone.item(
+        Kind::Document,
+        "Passport",
+        &[("expires", "2027-04-23"), ("number", "X0000000")],
+    );
     phone.item(Kind::Document, "Birth certificate", &[("holder", "Ada")]);
     phone.ask(Ask::NewFolder("Travel".into()));
     let travel = phone.folder("Travel");
@@ -440,7 +511,11 @@ fn the_generator_makes_copies_and_keeps() {
     let mut phone = Phone::ready();
     let all = [
         Recipe::Password(20, Kinds::ALL),
-        Recipe::Phrase { words: 6, capitals: true, number: true },
+        Recipe::Phrase {
+            words: 6,
+            capitals: true,
+            number: true,
+        },
         Recipe::Pin(6),
         Recipe::UserName,
         Recipe::Network,
@@ -471,7 +546,11 @@ fn the_generator_makes_copies_and_keeps() {
         phone.ask(Ask::Go(Page::Passwords));
         assert!(phone.view().made.is_none());
     }
-    let none = Kinds { letters: false, digits: false, symbols: false };
+    let none = Kinds {
+        letters: false,
+        digits: false,
+        symbols: false,
+    };
     phone.ask(Ask::Generate(Recipe::Password(20, none)));
     assert!(phone.view().made.is_none());
 }
@@ -483,12 +562,23 @@ fn a_key_from_the_generator_is_stored_whole() {
     let public = phone.view().made.clone().unwrap().text;
     phone.ask(Ask::KeepMade);
     let blanks: Vec<_> = phone.view().blanks.clone();
-    let parts: Vec<_> = blanks.iter().map(|b| (b.label.clone(), b.text.clone())).collect();
+    let parts: Vec<_> = blanks
+        .iter()
+        .map(|b| (b.label.clone(), b.text.clone()))
+        .collect();
     phone.ask(Ask::SaveItem("Shop".into(), parts));
     assert_eq!(phone.said(), "Saved.");
     assert_eq!(copied(phone.ask(Ask::CopyPart("public".into()))), *public);
     phone.ask(Ask::ShowPart(Some("private".into())));
-    assert!(phone.view().part.as_ref().unwrap().1.contains("OPENSSH PRIVATE KEY"));
+    assert!(
+        phone
+            .view()
+            .part
+            .as_ref()
+            .unwrap()
+            .1
+            .contains("OPENSSH PRIVATE KEY")
+    );
 }
 
 /// A record that a person made with fields of their own, on the command line.
@@ -509,9 +599,14 @@ fn unknown_fields_are_shown_and_survive_a_change() {
     let parts = |phone: &Phone| -> Vec<(String, Option<String>)> {
         let (_, picked) = phone.view().picked.as_ref().unwrap();
         let parts = picked.parts.iter();
-        parts.map(|part| (part.name.clone(), part.text.clone())).collect()
+        parts
+            .map(|part| (part.name.clone(), part.text.clone()))
+            .collect()
     };
-    let wanted = [("Door code".into(), None), ("Floor".into(), Some("2".into()))];
+    let wanted = [
+        ("Door code".into(), None),
+        ("Floor".into(), Some("2".into())),
+    ];
     assert_eq!(parts(&phone), wanted);
     phone.ask(Ask::Edit(true));
     phone.save("Cellar", &[("door-code", "0001"), ("floor", "2")]);

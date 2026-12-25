@@ -341,7 +341,9 @@ impl Store {
         let (id, read) = self.present(name)?;
         let has = |label| read.fields.iter().any(|field| field.label == label);
         if has(PLACE) {
-            return Err(format!("{name} is a folder or a list. The app changes those."));
+            return Err(format!(
+                "{name} is a folder or a list. The app changes those."
+            ));
         }
         match has(ACTION) {
             true => Err(format!("{name} is an action. See: gc-vault action list")),

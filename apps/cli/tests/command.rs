@@ -1189,13 +1189,7 @@ fn the_app_opens_the_same_vault() {
         .iter()
         .map(|row| (&*row.name, &*row.user))
         .collect();
-    assert_eq!(
-        rows,
-        [
-            ("A plan", "Secure note"),
-            ("shop", "me")
-        ]
-    );
+    assert_eq!(rows, [("A plan", "Secure note"), ("shop", "me")]);
     app.handle(Ask::Pick(app.view().rows[1].id));
     app.handle(Ask::ShowPassword(true));
     assert_eq!(

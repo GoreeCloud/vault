@@ -17,8 +17,12 @@ pub(super) fn weak(password: &str) -> bool {
 }
 
 fn number(n: usize) -> String {
-    let words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-    words.get(n).map_or_else(|| n.to_string(), |word| (*word).into())
+    let words = [
+        "No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    ];
+    words
+        .get(n)
+        .map_or_else(|| n.to_string(), |word| (*word).into())
 }
 
 fn names(rows: &[&Row]) -> String {
@@ -55,17 +59,29 @@ pub(super) fn looks(rows: &[Row], days: &BTreeMap<u32, (i64, String)>) -> Vec<Lo
     match weak.len() {
         0 => {}
         1 => look(LookAt::Weak, "One password is weak".into(), names(&weak)),
-        n => look(LookAt::Weak, format!("{} passwords are weak", number(n)), names(&weak)),
+        n => look(
+            LookAt::Weak,
+            format!("{} passwords are weak", number(n)),
+            names(&weak),
+        ),
     }
     let mut soon: Vec<_> = rows.iter().filter(|row| row.soon).collect();
     soon.sort_by_key(|row| days.get(&row.id).map(|(days, _)| *days));
     if soon.len() > NAMED {
-        look(LookAt::Soon, format!("{} things run out", number(soon.len())), names(&soon));
+        look(
+            LookAt::Soon,
+            format!("{} things run out", number(soon.len())),
+            names(&soon),
+        );
         return looks;
     }
     for row in soon {
         if let Some((days, date)) = days.get(&row.id) {
-            look(LookAt::Soon, format!("{} {}", row.name, left(*days)), format!("Until {date}"));
+            look(
+                LookAt::Soon,
+                format!("{} {}", row.name, left(*days)),
+                format!("Until {date}"),
+            );
         }
     }
     looks
@@ -114,7 +130,11 @@ mod tests {
             ("Passport runs out in 4 months", "Until Apr 23, 2027"),
         ];
         assert_eq!(said, wanted.map(as_text));
-        let days = [(-3, "ran out"), (0, "runs out today"), (1, "runs out tomorrow")];
+        let days = [
+            (-3, "ran out"),
+            (0, "runs out today"),
+            (1, "runs out tomorrow"),
+        ];
         assert!(days.iter().all(|(days, text)| left(*days) == *text));
         assert_eq!(left(45), "runs out in 45 days");
         assert_eq!(left(46), "runs out in 2 months");
