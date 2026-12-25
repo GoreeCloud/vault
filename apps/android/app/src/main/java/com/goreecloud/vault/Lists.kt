@@ -99,14 +99,6 @@ internal fun Line(keeper: Keeper, row: Row) = Row(Modifier.fillMaxWidth().ruled(
     }
 }
 
-/** What just happened, right under the header where it is seen. */
-@Composable
-internal fun Notice(shown: Shown) {
-    if (shown.note.isNotEmpty()) {
-        Said(shown, Modifier.fillMaxWidth().background(LocalColors.current.canvas).padding(SIDE, 14.dp))
-    }
-}
-
 @Composable
 private fun Tip(keeper: Keeper) {
     if (!keeper.tip) return
@@ -120,8 +112,7 @@ private fun Tip(keeper: Keeper) {
 }
 
 @Composable
-internal fun Rows(keeper: Keeper, shown: Shown, rows: List<Row>, empty: String, under: (@Composable ColumnScope.() -> Unit)? = null) = Column {
-    Notice(shown)
+internal fun Rows(keeper: Keeper, rows: List<Row>, empty: String, under: (@Composable ColumnScope.() -> Unit)? = null) = Column {
     if (rows.isNotEmpty()) Tip(keeper)
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = underBar())) {
         items(rows, { it.id }) { Line(keeper, it) }
@@ -138,7 +129,6 @@ private val NUMBERS = listOf("No", "One", "Two", "Three", "Four", "Five", "Six",
 internal fun Dashboard(keeper: Keeper, shown: Shown, wide: Boolean) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = underBar())) {
     val rows = shown.rows
     item { Hero(keeper, shown, wide) }
-    item { Notice(shown) }
     if (shown.looks.isNotEmpty()) {
         item { Section("Needs a look") }
         items(shown.looks) { look ->
@@ -346,7 +336,7 @@ internal fun NewFolder(keeper: Keeper) {
 internal fun InFolder(keeper: Keeper, shown: Shown, id: Int) {
     val folder = shown.folders.find { it.id == id }
     var renaming by remember { mutableStateOf(false) }
-    Rows(keeper, shown, shown.rows.filter { id in it.folders }, "Nothing is in this folder. Open something and tap Folders to put it here.") {
+    Rows(keeper, shown.rows.filter { id in it.folders }, "Nothing is in this folder. Open something and tap Folders to put it here.") {
         Column(Modifier.padding(SIDE, 16.dp), Arrangement.spacedBy(10.dp)) {
             if (renaming && folder != null) {
                 val name = rememberText(folder.name)
@@ -367,7 +357,7 @@ internal fun InFolder(keeper: Keeper, shown: Shown, id: Int) {
 internal fun Hidden(keeper: Keeper, shown: Shown) {
     val hidden = shown.hidden
     if (hidden != null) {
-        Rows(keeper, shown, hidden, "Nothing is hidden. Open something and tap Hide it.")
+        Rows(keeper, hidden, "Nothing is hidden. Open something and tap Hide it.")
         return
     }
     val colors = LocalColors.current
@@ -457,7 +447,6 @@ internal fun Search(keeper: Keeper, shown: Shown) = Column {
                 }
             }
         }
-        item { Notice(shown) }
         item { Say(things(found.size), Modifier.fillMaxWidth().ruled().padding(start = SIDE, top = 14.dp, bottom = 8.dp), 15, 600, LocalColors.current.soft) }
         items(found, { it.id }) { Line(keeper, it) }
         item {

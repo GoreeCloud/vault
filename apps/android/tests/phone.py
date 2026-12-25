@@ -128,7 +128,7 @@ class Phone:
             for _ in range(14):
                 nodes = self.nodes()
                 hit, now = self.look(text, nodes=nodes), self.said(nodes)
-                if hit and (self.high * 0.05 < hit[1] < self.high * 0.86 or now == before and hit[1] < self.high * 0.97):
+                if hit and (self.high * 0.05 < hit[1] < self.high * 0.82 or now == before and hit[1] < self.high * 0.97):
                     return hit
                 # A busy phone can miss a swipe, so one that did nothing is not the end yet.
                 still = still + 1 if now == before else 0
@@ -491,6 +491,7 @@ def check(phone):
         phone.picture("brought")
         phone.open(OTHER)
         phone.see("Your vault is back.", 90)
+        phone.logins()
         passed("a new phone opens a backup from the old one", phone.look("Home router"))
     else:
         phone.stop()
@@ -723,8 +724,8 @@ def everything(phone, passed):
     phone.see("Town library")
 
     phone.tap("Generator", last=True)
+    chips = phone.see("Password")[1]
     for name in ("Passphrase", "PIN", "User name", "Wi-Fi password", "SSH key", "Token"):
-        chips = phone.see("Password")[1]
         for _ in range(6):
             hit = phone.look(name)
             if hit and hit[0] < phone.wide * 0.93:

@@ -47,9 +47,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -63,8 +67,11 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +79,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.delay
 
 /** From this width on, the sidebar stays and the buttons are in it. */
 private val WIDE = 840.dp
@@ -150,9 +158,9 @@ private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity, wide: Bool
     val rows = shown.rows
     when (val spot = keeper.spot) {
         Spot.Dashboard -> Dashboard(keeper, shown, wide)
-        Spot.Logins -> Rows(keeper, shown, rows.filter { it.kind == "password" }, "There are no logins yet. The plus button makes the first one.")
-        Spot.Favorites -> Rows(keeper, shown, rows.filter { it.favorite }, "Nothing is a favorite yet. Open something and tap the star.")
-        is Spot.OfKind -> Rows(keeper, shown, rows.filter { it.kind == spot.word }, "There is nothing of this kind yet.")
+        Spot.Logins -> Rows(keeper, rows.filter { it.kind == "password" }, "There are no logins yet. The plus button makes the first one.")
+        Spot.Favorites -> Rows(keeper, rows.filter { it.favorite }, "Nothing is a favorite yet. Open something and tap the star.")
+        is Spot.OfKind -> Rows(keeper, rows.filter { it.kind == spot.word }, "There is nothing of this kind yet.")
         is Spot.InFolder -> InFolder(keeper, shown, spot.id)
         Spot.Types -> Types(rows) { keeper.go(if (it == "password") Spot.Logins else Spot.OfKind(it)) }
         Spot.Adding -> Types(null, keeper::add)
@@ -227,7 +235,9 @@ private fun Frame(keeper: Keeper, shown: Shown, content: @Composable (Boolean) -
     val colors = LocalColors.current
     val wide = maxWidth >= WIDE
     val spot = keeper.spot
-    Row {
+    // What is behind an open sidebar or profile cannot be used, so nobody hears of it.
+    val behind = keeper.sidebar && !wide || keeper.profile
+    Row(if (behind) Modifier.clearAndSetSemantics {} else Modifier) {
         if (wide) Sidebar(keeper, shown, true)
         Box(Modifier.weight(1f).fillMaxHeight().background(colors.surface)) {
             Column {
@@ -241,6 +251,9 @@ private fun Frame(keeper: Keeper, shown: Shown, content: @Composable (Boolean) -
                 Add(keeper, wide)
             }
             if (!wide && spot != Spot.Search) Buttons(keeper)
+            // The other places have room for it where something was done.
+            val lists = spot in setOf(Spot.Dashboard, Spot.Logins, Spot.Favorites, Spot.Search) || spot is Spot.OfKind || spot is Spot.InFolder
+            if (lists || spot == Spot.Hidden && shown.hidden != null) Notice(shown, if (wide || spot == Spot.Search) 24.dp else 96.dp)
         }
     }
     if (!wide) {
@@ -261,6 +274,35 @@ private fun Shade(on: Boolean, close: () -> Unit) = AnimatedVisibility(on, enter
         Modifier.fillMaxSize().background(SHADE)
             .clickable(nothing, null, onClickLabel = "Close", role = Role.Button, onClick = close)
             .semantics { contentDescription = "Close" },
+    )
+}
+
+/** What just happened, over the end of the list where it is seen. It goes away by itself. */
+@Composable
+private fun BoxScope.Notice(shown: Shown, under: Dp) {
+    var seen by remember(shown) { mutableStateOf(true) }
+    LaunchedEffect(shown) {
+        delay(10_000)
+        seen = false
+    }
+    if (shown.note.isEmpty() || !seen) return
+    val colors = LocalColors.current
+    val (back, text) = when {
+        shown.tone == "bad" -> colors.bad to colors.surface
+        shown.dark -> RING to LIGHT.text
+        else -> NIGHT to RING
+    }
+    Say(
+        shown.note,
+        Modifier
+            .align(Alignment.BottomStart)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(start = 16.dp, end = 92.dp, bottom = under)
+            .shadow(10.dp, RoundedCornerShape(18.dp))
+            .background(back)
+            .padding(18.dp, 14.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        16, 600, text,
     )
 }
 
