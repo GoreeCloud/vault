@@ -194,7 +194,7 @@ extern "system" fn Java_com_goreecloud_vault_Bridge_open<'local>(
     name: JByteArray<'local>,
 ) {
     let done = env.with_env(|env: &mut Env| -> Result<(), Failed> {
-        let mut phone = |there: &JObject<'local>| -> Result<_, Failed> {
+        let phone = |there: &JObject<'local>| -> Result<_, Failed> {
             Ok(Phone {
                 java: env.get_java_vm()?,
                 there: env.new_global_ref(there)?,
