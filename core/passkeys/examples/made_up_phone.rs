@@ -8,7 +8,7 @@ use std::io::{self, BufRead, Write};
 
 use goreecloud_vault_passkeys::{
     DeviceKey, Making, OnDevice, Page, Passkey, Refusal, SigningIn, Truth, make, make_on_device,
-    sign, sign_on_device,
+    new_number, sign, sign_on_device,
 };
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use serde::Deserialize;
@@ -66,7 +66,7 @@ fn main() -> io::Result<()> {
             Making::read(&request.asked, &request.page).and_then(|asked| {
                 let chip = chip();
                 let have = phone.iter().map(|(p, _)| (&*p.address, &p.id[..]));
-                let (passkey, answer) = make_on_device(&asked, have, truth, page, &chip)?;
+                let (passkey, answer) = make_on_device(&asked, have, truth, page, new_number()?, &chip)?;
                 phone.push((passkey, chip));
                 Ok(answer)
             })
@@ -77,7 +77,8 @@ fn main() -> io::Result<()> {
             })
         } else if request.make {
             Making::read(&request.asked, &request.page).and_then(|asked| {
-                let (passkey, answer) = make(&asked, &vault, truth, page, 0)?;
+                let have = vault.iter().map(|p| (p.address(), p.id()));
+                let (passkey, answer) = make(&asked, have, truth, page, 0)?;
                 // As it would come back from the vault.
                 let stored = Passkey::from_bytes(&passkey.to_bytes());
                 vault.push(stored.expect("what was just written"));

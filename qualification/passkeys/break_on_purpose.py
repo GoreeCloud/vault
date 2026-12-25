@@ -34,6 +34,30 @@ MISTAKES = [
         "{ copied }",
     ),
     (
+        "a new key of the chip is not tried",
+        "answer.rs",
+        "let (public, _) = device_signs(key, b\"GoreeCloud Vault tries a new key\")?;",
+        "let public = VerifyingKey::from_sec1_bytes(&key.public()).map_err(|_| Refusal::Device)?;",
+    ),
+    (
+        "a page without encryption",
+        "request.rs",
+        "origin.strip_prefix(\"https://\")?",
+        "origin.strip_prefix(\"https://\").or(origin.strip_prefix(\"http://\"))?",
+    ),
+    (
+        "any port",
+        "request.rs",
+        "port.is_none_or(number)",
+        "true",
+    ),
+    (
+        "any origin",
+        "request.rs",
+        "(is_address(address) && ",
+        "(",
+    ),
+    (
         "one device, but can be copied",
         "answer.rs",
         "if bound { 0 } else",
@@ -42,8 +66,8 @@ MISTAKES = [
     (
         "the chip signed something else",
         "answer.rs",
-        "    public\n        .verify(&message, &right)\n        .map_err(|_| Refusal::Device)?;\n",
-        "",
+        "good.map(|()|",
+        "Ok(()).and(good.or(Ok::<_, Refusal>(()))).map(|()|",
     ),
     (
         "known passkey of another website counts",

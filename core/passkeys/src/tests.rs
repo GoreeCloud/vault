@@ -193,25 +193,29 @@ fn a_person_who_was_not_checked_is_not_enough_where_it_is_required() {
     }
 }
 
+fn has(passkey: &Passkey) -> (&str, &[u8]) {
+    (passkey.address(), passkey.id())
+}
+
 #[test]
 fn one_account_gets_one_passkey_if_the_website_wants_that() {
     let (passkey, answer) = made();
     let known = json!([{"type": "public-key", "id": answer["id"]}]);
     let asked = making(&change(wish(), "/excludeCredentials", known.clone()));
     let asked = asked.ok().unwrap();
-    let second = make(&asked, [&sample(), &passkey], CHECKED, PAGE, 5);
+    let second = make(&asked, [has(&sample()), has(&passkey)], CHECKED, PAGE, 5);
     assert_eq!(second.err(), Some(Refusal::Exists));
-    assert!(make(&asked, [&sample()], CHECKED, PAGE, 5).is_ok());
+    assert!(make(&asked, [has(&sample())], CHECKED, PAGE, 5).is_ok());
     // Another website cannot find out that way which passkeys there are.
     let mut elsewhere = passkey.clone();
     elsewhere.address = "other.example".into();
-    assert!(make(&asked, [&elsewhere], CHECKED, PAGE, 5).is_ok());
+    assert!(make(&asked, [has(&elsewhere)], CHECKED, PAGE, 5).is_ok());
     // Other kinds of things do not count.
     let kind = json!([{"type": "password", "id": answer["id"]}]);
     let asked = making(&change(wish(), "/excludeCredentials", kind))
         .ok()
         .unwrap();
-    assert!(make(&asked, [&passkey], CHECKED, PAGE, 5).is_ok());
+    assert!(make(&asked, [has(&passkey)], CHECKED, PAGE, 5).is_ok());
 }
 
 #[test]
@@ -552,11 +556,11 @@ fn a_key_that_belongs_to_a_device() {
     };
     let asked = making(&wish()).ok().unwrap();
     let chip_one = chip(1, 0);
-    let (passkey, answer) = make_on_device(&asked, [], copied, PAGE, &chip_one)
+    let (passkey, answer) = make_on_device(&asked, [], copied, PAGE, [9; 32], &chip_one)
         .ok()
         .unwrap();
     let answer: Value = serde_json::from_str(&answer).unwrap();
-    assert_eq!(bytes(&answer["id"]), passkey.id);
+    assert_eq!((bytes(&answer["id"]), &passkey.id), (vec![9; 32], &vec![9; 32]));
     assert_eq!(
         (&*passkey.address, &*passkey.account),
         ("example.org", "ada")
@@ -586,13 +590,14 @@ fn a_key_that_belongs_to_a_device() {
     );
 
     // What the device does wrong never reaches the website.
+    // It never hears of a key that does not work, either.
+    let new = making(&wish()).ok().unwrap();
     for fault in 1..=4 {
         let answer = sign_on_device(&asked, &passkey, copied, PAGE, &chip(1, fault));
         assert_eq!(answer.err(), Some(Refusal::Device), "{fault}");
+        let made = make_on_device(&new, [], copied, PAGE, [9; 32], &chip(1, fault));
+        assert_eq!(made.err(), Some(Refusal::Device), "{fault}");
     }
-    let new = making(&wish()).ok().unwrap();
-    let made = make_on_device(&new, [], copied, PAGE, &chip(1, 1));
-    assert_eq!(made.err(), Some(Refusal::Device));
     assert_eq!(Refusal::Device.website_name(), "NotAllowedError");
 }
 
@@ -604,7 +609,7 @@ fn a_key_that_belongs_to_a_device_has_the_same_rules() {
     };
     let chip = chip(1, 0);
     let made = |asked: &Making, have: &[(&str, &[u8])], truth| {
-        make_on_device(asked, have.iter().copied(), truth, PAGE, &chip)
+        make_on_device(asked, have.iter().copied(), truth, PAGE, [9; 32], &chip)
     };
     // The website knows two passkeys of this account.
     let (here, away) = ([1; 32], [2; 32]);
@@ -642,4 +647,42 @@ fn a_key_that_belongs_to_a_device_has_the_same_rules() {
     let site = change(entry(), "/rpId", "www.example.org".into());
     assert_eq!(signed(&site, CHECKED), Some(Refusal::OtherWebsite));
     assert_eq!(signing(&other).ok().unwrap().wanted(), [away.to_vec()]);
+}
+
+#[test]
+fn the_address_of_a_page() {
+    for (origin, address) in [
+        ("https://example.org", "example.org"),
+        ("https://login.example.org:8443", "login.example.org"),
+        ("https://xn--bcher-kva.example", "xn--bcher-kva.example"),
+        ("https://localhost:3000", "localhost"),
+    ] {
+        assert_eq!(address_of(origin), Some(address));
+    }
+    for origin in [
+        "",
+        "null",
+        "example.org",
+        "https://",
+        "http://example.org",
+        "http://localhost",
+        "HTTPS://example.org",
+        "https://example.org/",
+        "https://example.org/page",
+        "https://example.org:",
+        "https://example.org:443443",
+        "https://example.org:44a",
+        "https://example.org:8443:8443",
+        "https://ada@example.org",
+        "https://ada:b@example.org",
+        "https://Example.org",
+        "https://example.org.",
+        "https://b\u{fc}cher.example",
+        "https://192.0.2.1",
+        "https://[2001:db8::1]",
+        " https://example.org",
+        "android:apk-key-hash:AAAA",
+    ] {
+        assert_eq!(address_of(origin), None, "{origin:?}");
+    }
 }

@@ -95,6 +95,19 @@ pub struct SigningIn {
     pub(crate) must_check: bool,
 }
 
+/// The address in what a browser calls the origin of a page, for example in
+/// `https://login.example.org:8443`. `None` for a page without encryption, and
+/// for anything that is not exactly an origin.
+pub fn address_of(origin: &str) -> Option<&str> {
+    let rest = origin.strip_prefix("https://")?;
+    let (address, port) = match rest.split_once(':') {
+        Some((address, port)) => (address, Some(port)),
+        None => (rest, None),
+    };
+    let number = |port: &str| (1..=5).contains(&port.len()) && port.bytes().all(|b| b.is_ascii_digit());
+    (is_address(address) && port.is_none_or(number)).then_some(address)
+}
+
 fn bytes(text: &str, longest: usize) -> Result<Vec<u8>, Refusal> {
     let bytes = Base64UrlUnpadded::decode_vec(text).map_err(|_| Refusal::Unclear)?;
     match (1..=longest).contains(&bytes.len()) {
@@ -173,6 +186,11 @@ impl Making {
 
     pub fn account(&self) -> &str {
         &self.account
+    }
+
+    /// The user's number at the website.
+    pub fn user(&self) -> &[u8] {
+        &self.user
     }
 }
 

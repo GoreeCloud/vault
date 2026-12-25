@@ -127,18 +127,19 @@ fn public(key: &VerifyingKey) -> Vec<u8> {
 /// website hears of it. Call this only after the person agreed to this website
 /// and account.
 ///
-/// `have` is every passkey of the vault. `now` is in seconds since 1970.
+/// `have` is the address and the number of every passkey that works on this
+/// device: a website may already know passkeys of the other devices, and those
+/// are no reason to refuse. `now` is in seconds since 1970.
 pub fn make<'a>(
     asked: &Making,
-    have: impl IntoIterator<Item = &'a Passkey>,
+    have: impl IntoIterator<Item = (&'a str, &'a [u8])>,
     truth: Truth,
     page: Page,
     now: u64,
 ) -> Result<(Passkey, String), Refusal> {
-    let have = have.into_iter().map(|p| (&*p.address, &p.id[..]));
     may_make(asked, have, truth)?;
     let (key, bytes) = new_key()?;
-    let id = random::<32>()?;
+    let id = new_number()?;
     let answer = made(asked, &id, key.verifying_key(), truth, false, page);
     let passkey = Passkey {
         id: id.to_vec(),
@@ -153,20 +154,25 @@ pub fn make<'a>(
     Ok((passkey, answer))
 }
 
-/// The same with a key that belongs to this device. `have` is the address and
-/// the number of every passkey that works on this device: a website may already
-/// know passkeys of the other devices, and those are no reason to refuse.
+/// The number of a new passkey. A device needs it first, to find the key again.
+pub fn new_number() -> Result<[u8; 32], Refusal> {
+    random().map(|number| *number)
+}
+
+/// The same with a key that belongs to this device, made for the number `id`.
+/// The key has to sign something first: a website must never learn of one that
+/// does not work.
 pub fn make_on_device<'a>(
     asked: &Making,
     have: impl IntoIterator<Item = (&'a str, &'a [u8])>,
     truth: Truth,
     page: Page,
+    id: [u8; 32],
     key: &impl DeviceKey,
 ) -> Result<(OnDevice, String), Refusal> {
     may_make(asked, have, truth)?;
-    let point = key.public();
-    let public = VerifyingKey::from_sec1_bytes(&point).map_err(|_| Refusal::Device)?;
-    let id = random::<32>()?;
+    // Too short to be anything that a website would accept.
+    let (public, _) = device_signs(key, b"GoreeCloud Vault tries a new key")?;
     let answer = made(asked, &id, &public, truth, true, page);
     let passkey = OnDevice {
         id: id.to_vec(),
@@ -178,6 +184,20 @@ pub fn make_on_device<'a>(
     Ok((passkey, answer))
 }
 
+/// The public half and the signature, if they belong together. A website would
+/// refuse a wrong one, and nobody would know why.
+fn device_signs(
+    key: &impl DeviceKey,
+    message: &[u8],
+) -> Result<(VerifyingKey, Vec<u8>), Refusal> {
+    let public = VerifyingKey::from_sec1_bytes(&key.public()).map_err(|_| Refusal::Device)?;
+    let signature = key.sign(message).ok_or(Refusal::Device)?;
+    let right = Signature::from_der(&signature).map_err(|_| Refusal::Device)?;
+    let good = public.verify(message, &right);
+    good.map(|()| (public, signature))
+        .map_err(|_| Refusal::Device)
+}
+
 fn may_make<'a>(
     asked: &Making,
     have: impl IntoIterator<Item = (&'a str, &'a [u8])>,
@@ -186,11 +206,22 @@ fn may_make<'a>(
     if asked.must_check && !truth.checked {
         return Err(Refusal::NotChecked);
     }
-    let named = |id: &[u8]| asked.known.iter().any(|known| known == id);
-    let mut have = have.into_iter();
-    match have.any(|(address, id)| address == asked.address && named(id)) {
-        true => Err(Refusal::Exists),
-        false => Ok(()),
+    asked.may_have_another(have)
+}
+
+impl Making {
+    /// Whether none of these is one that the website knows already. `have` is
+    /// what [`make`] gets.
+    pub fn may_have_another<'a>(
+        &self,
+        have: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+    ) -> Result<(), Refusal> {
+        let named = |id: &[u8]| self.known.iter().any(|known| known == id);
+        let mut have = have.into_iter();
+        match have.any(|(address, id)| address == self.address && named(id)) {
+            true => Err(Refusal::Exists),
+            false => Ok(()),
+        }
     }
 }
 
@@ -263,15 +294,9 @@ pub fn sign_on_device(
     key: &impl DeviceKey,
 ) -> Result<String, Refusal> {
     may_sign(asked, &passkey.address, &passkey.id, truth)?;
-    let public = VerifyingKey::from_sec1_bytes(&key.public()).map_err(|_| Refusal::Device)?;
     let about = about(&passkey.address, truth, true, 0);
     let message = [&about[..], &page.hash()].concat();
-    let signature = key.sign(&message).ok_or(Refusal::Device)?;
-    // A website would refuse a wrong one, and nobody would know why.
-    let right = Signature::from_der(&signature).map_err(|_| Refusal::Device)?;
-    public
-        .verify(&message, &right)
-        .map_err(|_| Refusal::Device)?;
+    let (_, signature) = device_signs(key, &message)?;
     Ok(signed(&passkey.id, &passkey.user, &about, &signature, page))
 }
 
