@@ -392,6 +392,12 @@ fn nothing_is_left_out_without_a_word() {
         " made up ",
         "a password is never changed"
     );
+    let all = brought("title,password\nCode,made\u{200b}up".as_bytes());
+    assert_eq!(
+        told(&all, "Code"),
+        ["It was NOT brought along: its password has a sign that nobody can see."]
+    );
+    assert!(all.items.is_empty(), "it would open nothing without that sign");
     assert_eq!(all.items.len(), 2);
     for told in &all.told {
         assert!(!told.what.contains("made"), "no secret is repeated");
