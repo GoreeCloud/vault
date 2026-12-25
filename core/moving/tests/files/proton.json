@@ -1,0 +1,171 @@
+{
+  "version": "1.30.0",
+  "userId": "made-up",
+  "encrypted": false,
+  "vaults": {
+    "v1": {
+      "name": "Personal",
+      "description": "",
+      "display": {
+        "color": 0,
+        "icon": 0
+      },
+      "items": [
+        {
+          "itemId": "Forum",
+          "shareId": "s",
+          "data": {
+            "metadata": {
+              "name": "Forum",
+              "note": "",
+              "itemUuid": "Forum"
+            },
+            "extraFields": [
+              {
+                "fieldName": "Backup code",
+                "type": "hidden",
+                "data": {
+                  "content": "0000"
+                }
+              }
+            ],
+            "type": "login",
+            "content": {
+              "itemEmail": "ada@mail.example",
+              "password": "made-Up-5!",
+              "urls": [
+                "https://forum.example"
+              ],
+              "totpUri": "",
+              "passkeys": [],
+              "itemUsername": "ada"
+            }
+          },
+          "state": 1,
+          "aliasEmail": null,
+          "contentFormatVersion": 6,
+          "createTime": 1696888230,
+          "modifyTime": 1696888230,
+          "pinned": false
+        },
+        {
+          "itemId": "Old forum",
+          "shareId": "s",
+          "data": {
+            "metadata": {
+              "name": "Old forum",
+              "note": "",
+              "itemUuid": "Old forum"
+            },
+            "extraFields": [],
+            "type": "login",
+            "content": {
+              "username": "old-ada",
+              "password": "made-Up-6!",
+              "urls": [],
+              "totpUri": ""
+            }
+          },
+          "state": 1,
+          "aliasEmail": null,
+          "contentFormatVersion": 6,
+          "createTime": 1696888230,
+          "modifyTime": 1696888230,
+          "pinned": false
+        },
+        {
+          "itemId": "Family card",
+          "shareId": "s",
+          "data": {
+            "metadata": {
+              "name": "Family card",
+              "note": "",
+              "itemUuid": "Family card"
+            },
+            "extraFields": [],
+            "type": "creditCard",
+            "content": {
+              "cardholderName": "Ada Example",
+              "cardType": 0,
+              "number": "4111111111111111",
+              "verificationNumber": "000",
+              "expirationDate": "042027",
+              "pin": ""
+            }
+          },
+          "state": 1,
+          "aliasEmail": null,
+          "contentFormatVersion": 6,
+          "createTime": 1696888230,
+          "modifyTime": 1696888230,
+          "pinned": false
+        },
+        {
+          "itemId": "Shopping",
+          "shareId": "s",
+          "data": {
+            "metadata": {
+              "name": "Shopping",
+              "note": "",
+              "itemUuid": "Shopping"
+            },
+            "extraFields": [],
+            "type": "alias",
+            "content": {}
+          },
+          "state": 1,
+          "aliasEmail": "shop@alias.example",
+          "contentFormatVersion": 6,
+          "createTime": 1696888230,
+          "modifyTime": 1696888230,
+          "pinned": false
+        },
+        {
+          "itemId": "A plan",
+          "shareId": "s",
+          "data": {
+            "metadata": {
+              "name": "A plan",
+              "note": "Dig a pond.",
+              "itemUuid": "A plan"
+            },
+            "extraFields": [],
+            "type": "note",
+            "content": {}
+          },
+          "state": 1,
+          "aliasEmail": null,
+          "contentFormatVersion": 6,
+          "createTime": 1696888230,
+          "modifyTime": 1696888230,
+          "pinned": false
+        },
+        {
+          "itemId": "Thrown away",
+          "shareId": "s",
+          "data": {
+            "metadata": {
+              "name": "Thrown away",
+              "note": "",
+              "itemUuid": "Thrown away"
+            },
+            "extraFields": [],
+            "type": "login",
+            "content": {
+              "username": "x",
+              "password": "x",
+              "urls": [],
+              "totpUri": ""
+            }
+          },
+          "state": 2,
+          "aliasEmail": null,
+          "contentFormatVersion": 6,
+          "createTime": 1696888230,
+          "modifyTime": 1696888230,
+          "pinned": false
+        }
+      ]
+    }
+  }
+}

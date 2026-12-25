@@ -1,0 +1,201 @@
+{
+  "encrypted": false,
+  "folders": [
+    {
+      "id": "f1",
+      "name": "Home"
+    }
+  ],
+  "items": [
+    {
+      "id": "Home router",
+      "organizationId": null,
+      "folderId": "f1",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Home router",
+      "notes": "On\r\ntwo lines",
+      "favorite": true,
+      "collectionIds": null,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "creationDate": "2026-01-02T03:04:05.000Z",
+      "deletedDate": null,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://router.example"
+          },
+          {
+            "match": null,
+            "uri": "https://192.0.2.1"
+          }
+        ],
+        "username": "admin",
+        "password": "made-Up-1!",
+        "totp": "otpauth://totp/made-up?secret=JBSWY3DPEHPK3PXP",
+        "fido2Credentials": [
+          {
+            "credentialId": "made-up"
+          }
+        ]
+      },
+      "fields": [
+        {
+          "name": "WPS PIN",
+          "value": "0000",
+          "type": 1,
+          "linkedId": null
+        },
+        {
+          "name": "Floor",
+          "value": "2",
+          "type": 0,
+          "linkedId": null
+        },
+        {
+          "name": "Same as user",
+          "value": null,
+          "type": 3,
+          "linkedId": 100
+        }
+      ],
+      "passwordHistory": [
+        {
+          "lastUsedDate": "2025-01-02T03:04:05.000Z",
+          "password": "made-Up-0!"
+        }
+      ]
+    },
+    {
+      "id": "A plan",
+      "organizationId": null,
+      "folderId": null,
+      "type": 2,
+      "reprompt": 0,
+      "name": "A plan",
+      "notes": "Dig a pond.",
+      "favorite": false,
+      "collectionIds": null,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "creationDate": "2026-01-02T03:04:05.000Z",
+      "deletedDate": null,
+      "secureNote": {
+        "type": 0
+      }
+    },
+    {
+      "id": "Family card",
+      "organizationId": null,
+      "folderId": null,
+      "type": 3,
+      "reprompt": 0,
+      "name": "Family card",
+      "notes": null,
+      "favorite": false,
+      "collectionIds": null,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "creationDate": "2026-01-02T03:04:05.000Z",
+      "deletedDate": null,
+      "card": {
+        "cardholderName": "Ada Example",
+        "brand": "Visa",
+        "number": "4111111111111111",
+        "expMonth": "4",
+        "expYear": "2027",
+        "code": "000"
+      }
+    },
+    {
+      "id": "Ada",
+      "organizationId": null,
+      "folderId": null,
+      "type": 4,
+      "reprompt": 0,
+      "name": "Ada",
+      "notes": null,
+      "favorite": false,
+      "collectionIds": null,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "creationDate": "2026-01-02T03:04:05.000Z",
+      "deletedDate": null,
+      "identity": {
+        "title": "Ms",
+        "firstName": "Ada",
+        "middleName": null,
+        "lastName": "Example",
+        "address1": "1 Made-up Street",
+        "address2": "Floor 2",
+        "address3": null,
+        "city": "Exampletown",
+        "state": "EX",
+        "postalCode": "00000",
+        "country": "US",
+        "company": null,
+        "email": "ada@mail.example",
+        "phone": "555-0100",
+        "ssn": "000-00-0000",
+        "username": null,
+        "passportNumber": null,
+        "licenseNumber": null
+      }
+    },
+    {
+      "id": "Shop",
+      "organizationId": null,
+      "folderId": null,
+      "type": 5,
+      "reprompt": 0,
+      "name": "Shop",
+      "notes": null,
+      "favorite": false,
+      "collectionIds": null,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "creationDate": "2026-01-02T03:04:05.000Z",
+      "deletedDate": null,
+      "sshKey": {
+        "privateKey": "made-up private",
+        "publicKey": "made-up public",
+        "keyFingerprint": "SHA256:made-up"
+      }
+    },
+    {
+      "id": "Only a name",
+      "organizationId": null,
+      "folderId": null,
+      "type": 1,
+      "reprompt": 0,
+      "name": "Only a name",
+      "notes": null,
+      "favorite": false,
+      "collectionIds": null,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "creationDate": "2026-01-02T03:04:05.000Z",
+      "deletedDate": null,
+      "login": {
+        "uris": null,
+        "username": "ada",
+        "password": null,
+        "totp": null
+      }
+    },
+    {
+      "id": "Thrown away",
+      "organizationId": null,
+      "folderId": null,
+      "type": 1,
+      "reprompt": 0,
+      "name": "Thrown away",
+      "notes": null,
+      "favorite": false,
+      "collectionIds": null,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "creationDate": "2026-01-02T03:04:05.000Z",
+      "deletedDate": "2026-01-02T03:04:05.000Z",
+      "login": {
+        "username": "x",
+        "password": "x"
+      }
+    }
+  ]
+}

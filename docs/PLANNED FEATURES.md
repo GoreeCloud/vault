@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.11 |
-| Last edited | 2026-12-24T19:12:00-06:00 |
+| Internal revision | rev.12 |
+| Last edited | 2026-12-24T19:13:00-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). A model or a trial program for something does not make it a feature.
@@ -40,7 +40,7 @@ Vault Passkey is accepted when all of this is tested, on Android and on Linux:
 | The new layout: a sidebar with TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings, four buttons for Dashboard, Logins, Send and Generator, and search at the top of the dashboard. The preview for Android has it, without codes, Send and Collections | Linux. One-time codes. Send and Collections need a design of their own | Every place can be reached by keyboard and with a screen reader, and hidden items appear in no list and no search |
 | [Icons of websites](WEBSITE-ICONS.md) for logins, off until somebody turns them on | The internet permission on Android, together with use on several devices or Send | No service in between learns the websites, nothing is asked for hidden items or with the icons turned off, and a broken picture harms nothing |
 | [More kinds of items](ITEM-KINDS.md): cards, bank accounts, personal details, Wi-Fi, documents, SSH keys made in the app, and more. The command line and the preview for Android have them | The screens for Linux, codes for Wi-Fi, and asking again before a card is shown | Each kind has its own rules and tests |
-| Moving in from and out to other products | Password records | Nothing is lost silently: fields that do not fit are listed |
+| [Moving in](MOVING-IN.md) from 1Password, Bitwarden, Vaultwarden, Proton Pass, browsers and others. The part that reads their files is a draft. Then moving out | The owner agrees to the drawings. Test accounts with made-up data | Nothing is lost silently: what does not fit is listed. An export of each product was tried |
 | Use on several devices | [Sharing a chamber](SHARED-CHAMBERS.md), [adding a device](ADDING-DEVICES.md), [Open Sync](OPEN-SYNC-EXCHANGE.md) over a network | Two real devices exchange copies, a third is added, and a lost one is shut out |
 | A family that shares some records | Use on several devices, Identity | Nobody sees more than was shared, and sharing can end |
 

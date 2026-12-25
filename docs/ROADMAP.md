@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.13 |
-| Last edited | 2026-12-24T19:12:00-06:00 |
+| Internal revision | rev.14 |
+| Last edited | 2026-12-24T19:13:00-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.
@@ -28,4 +28,5 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 7. The new layout on Linux. The Android preview has it.
 8. [Icons of websites](WEBSITE-ICONS.md), off by default, once Vault has the internet permission for use on several devices or for Send.
 9. [Filling in](AUTOFILL.md): the rule for addresses, then Android, then the browser extension.
-10. Real blocking of screenshots, on each desktop that starts to offer it to apps.
+10. [Moving in](MOVING-IN.md) from other password managers: the screens for Android, then the command line.
+11. Real blocking of screenshots, on each desktop that starts to offer it to apps.

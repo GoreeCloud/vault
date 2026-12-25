@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.36 |
-| Last edited | 2026-12-24T19:12:00-06:00 |
+| Internal revision | rev.37 |
+| Last edited | 2026-12-24T19:13:00-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-24
 
+- Add `core/moving`, which reads what other password managers export: Bitwarden and Vaultwarden, 1Password, Proton Pass, and CSV files from others and from browsers. It names everything that does not come along. No app uses it yet, and only made-up files were tried. Adds the dependency `miniz_oxide` for unpacking. [How moving in works](MOVING-IN.md).
 - Build the new layout in the Android preview: a sidebar, four buttons, a dashboard that says what needs a look, and a search that can be narrowed down. Every kind of item can be added, shown, changed and removed on the phone. There are folders, favorites and hidden items, which need the passphrase or a finger again. A generator makes passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens. The vault's format is unchanged: a folder is a record, and links lead to what is in it. The command line and assistants leave hidden items out. One-time codes, Send, Collections, website icons and AI say that they come later. Adds a [list of 2,048 words](../licenses/words/README.md) under the MIT License. Made-up data only.
 - Decide that logins can show [the icon of their website](WEBSITE-ICONS.md). It is off by default, for privacy. How Vault gets the icons is a proposal, no code.
 - Decide on a new layout for the apps: a sidebar with TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings, four buttons for Dashboard, Logins, Send and Generator, and search with the profile at the top of the dashboard. The owner approved the drawings. No code yet.
