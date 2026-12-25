@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.11 |
-| Last edited | 2026-12-24T17:27:04-06:00 |
+| Internal revision | rev.12 |
+| Last edited | 2026-12-24T18:41:00-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. A stage is done only when its gate is met with evidence.
@@ -24,6 +24,8 @@ No dates are promised. A stage is done only when its gate is met with evidence.
 3. Protected keys and authorization, before any real credential. The first protected key is a draft: [opening with a fingerprint](FINGERPRINT.md) on Android.
 4. A counter for phones and other devices without a TPM.
 5. A chamber of its own for [passkeys](PASSKEYS.md), and then [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using them quickly. [The proposal](PASSKEY-APP.md) says how it reaches the passkeys in Vault.
-6. [More kinds of items](ITEM-KINDS.md): the list of kinds is a draft, and the screens are drawn. Next come the screens in the apps.
-7. [Filling in](AUTOFILL.md): the rule for addresses, then Android, then the browser extension.
-8. Real blocking of screenshots, on each desktop that starts to offer it to apps.
+6. [More kinds of items](ITEM-KINDS.md): first the list of kinds and fields, and drawings of the screens.
+7. The new layout in the Android preview, then on Linux. Its drawings are approved.
+8. [Icons of websites](WEBSITE-ICONS.md), off by default, once Vault has the internet permission for use on several devices or for Send.
+9. [Filling in](AUTOFILL.md): the rule for addresses, then Android, then the browser extension.
+10. Real blocking of screenshots, on each desktop that starts to offer it to apps.
