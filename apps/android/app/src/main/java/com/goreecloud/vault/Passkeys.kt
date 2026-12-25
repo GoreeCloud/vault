@@ -181,7 +181,7 @@ internal fun OnePasskeyPage(keeper: Keeper, shown: Shown, key: Passkey) = Page {
     Fact("Made", key.made)
     Fact("Last used", key.used)
     // Beside the buttons, because the page can be longer than the screen.
-    if (shown.note.isNotEmpty()) Said(shown, Modifier.padding(top = 14.dp))
+    if (shown.note.isNotEmpty() && !shown.asks) Said(shown, Modifier.padding(top = 14.dp))
     Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
         when (doing) {
             "name", "device" -> {
@@ -218,6 +218,7 @@ internal fun OnePasskeyPage(keeper: Keeper, shown: Shown, key: Passkey) = Page {
                 )
                 Link("Say which device it belongs to", IN_LINE) { doing = "device" }
                 if (key.aside) Link("Remove", IN_LINE, color = colors.bad) { keeper.ask("passkey-remove", "id" to key.id) }
+                Asked(shown)
             }
         }
     }

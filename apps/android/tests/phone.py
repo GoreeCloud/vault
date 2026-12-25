@@ -844,9 +844,16 @@ def passkeys(phone, passed):
     phone.tap(named)
     phone.tap("Put aside")
     phone.see("Put aside. Vault offers it no more")
-    phone.tap("Remove")
+    phone.find("Say which device it belongs to")
+    phone.scroll()
+    remove = next(node for node in phone.nodes() if "Remove" in (node.get("text"), node.get("content-desc")))
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", remove.get("bounds")))
+    middle = str((x1 + x2) // 2), str((y1 + y2) // 2)
+    phone.shell("input", "tap", *middle)
     phone.see("Remove the passkey")
-    phone.tap("Remove", last=True)
+    # The question must not push the button away, or something else gets the second tap.
+    x, y, *_ = next(hit for hit in [phone.look("Remove")] if hit[2] == "Remove")
+    phone.shell("input", "tap", str(x), str(y))
     phone.see("Add something")
     passed("a passkey outlives its login, and goes in three steps", not phone.look("Passkeys without a login"))
 

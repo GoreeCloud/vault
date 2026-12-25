@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -198,6 +200,21 @@ internal fun Said(shown: Shown, modifier: Modifier = Modifier, align: TextAlign 
         else -> colors.soft
     }
     Say(shown.note, modifier.semantics { liveRegion = LiveRegionMode.Polite }, 15, 600, color, align)
+}
+
+/** Vault wants the same button pressed once more, because what it does cannot be undone. */
+internal val Shown.asks get() = "once more to agree" in note
+
+/**
+ * What Vault asks, right under the button that it is about. So the button stays
+ * where it is, and the page moves if the question would not be on the screen.
+ */
+@Composable
+internal fun Asked(shown: Shown) {
+    if (!shown.asks) return
+    val place = remember { BringIntoViewRequester() }
+    LaunchedEffect(shown.note) { place.bringIntoView() }
+    Said(shown, Modifier.bringIntoViewRequester(place).padding(bottom = 12.dp))
 }
 
 /** `loud` for the one thing that a screen is for, otherwise calm. */
