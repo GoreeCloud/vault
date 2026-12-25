@@ -42,6 +42,7 @@ class Phone:
         # Like on most phones, the keyboard is on the screen.
         self.shell("settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
         self.shell("input", "keyevent", "82")
+        self.tapped = "nothing"
         self.wide, self.high = map(int, re.findall(r"\d+", self.shell("wm", "size").splitlines()[-1]))
 
     def wait_for_start(self):
@@ -147,6 +148,7 @@ class Phone:
         x, y, *_ = self.see(text) if last else self.find(text)
         if last:
             x, y, *_ = self.see(text, last=True)
+        self.tapped = f"{text!r} at {x}, {y}"
         self.shell("input", "tap", str(x), str(y))
         time.sleep(0.7)
 
@@ -463,6 +465,10 @@ def check(phone):
     phone.place("Settings")
     phone.tap("Support")
     phone.picture("support")
+    phone.key("KEYCODE_BACK")
+    phone.see("Settings")
+    passed("going back finds a page as far down as it was", phone.look("Appearance"))
+    phone.tap("Support")
     phone.tap("Report a problem")
     phone.see("Your report")
     phone.picture("report")
@@ -762,6 +768,7 @@ if __name__ == "__main__":
         check(phone)
     except Exception:
         phone.picture("failure")
+        print("Last tapped:", phone.tapped)
         (phone.pictures / "failure.xml").write_bytes(phone.adb("exec-out", "cat", "/sdcard/ui.xml", binary=True, ok=False))
         (phone.pictures / "failure.txt").write_text(phone.shell("logcat", "-d", "-t", "600", ok=False))
         print(phone.shell("logcat", "-d", "-b", "crash", ok=False)[-3000:])

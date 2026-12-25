@@ -18,6 +18,8 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.Log
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -93,6 +95,14 @@ internal class Keeper(private val app: Application) {
     var tip by mutableStateOf(!seen.getBoolean("hold", false))
         private set
 
+    // How far each place was read, for coming back to it. Android never stores this, and locking forgets it.
+    private val columns = HashMap<Spot, ScrollState>()
+    private val lists = HashMap<Spot, LazyListState>()
+
+    fun column() = columns.getOrPut(spot) { ScrollState(0) }
+
+    fun list() = lists.getOrPut(spot) { LazyListState() }
+
     private val clock = object : Runnable {
         override fun run() {
             ask("tick", quiet = true)
@@ -144,6 +154,8 @@ internal class Keeper(private val app: Application) {
         if (shown?.open != true && new.open) main.postDelayed(clock, 5_000)
         if (!new.open) {
             main.removeCallbacks(clock)
+            columns.clear()
+            lists.clear()
             spot = Spot.Dashboard
             reading = false
             help = null
@@ -167,6 +179,11 @@ internal class Keeper(private val app: Application) {
 
     /** Going somewhere covers every secret, and the hidden items too. */
     fun go(to: Spot, only: Filters = Filters()) {
+        // Going back finds the place as it was. Going there anew starts at its top.
+        if (to != spot && to != spot.up) {
+            columns -= to
+            lists -= to
+        }
         spot = to
         reading = false
         help = null
