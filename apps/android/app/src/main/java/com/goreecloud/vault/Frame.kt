@@ -54,6 +54,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -87,13 +88,14 @@ private val ROUND = RoundedCornerShape(13.dp)
 private val SHADE = Color(0x8F080D1E)
 private val SIDE_LINE = Color(0xFF33457A)
 internal val PALE = Color(0xFFC6D0E8)
+internal val LocalKeeper = staticCompositionLocalOf<Keeper> { error("There is no Keeper.") }
 
 /** Whatever Vault wants to be seen. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun VaultScreen(keeper: Keeper, window: MainActivity) {
     val shown = keeper.shown
-    CompositionLocalProvider(LocalColors provides if (shown?.dark == true) DARK else LIGHT) {
+    CompositionLocalProvider(LocalColors provides if (shown?.dark == true) DARK else LIGHT, LocalKeeper provides keeper) {
         val atTheDoor = shown == null || keeper.covered || !shown.open || shown.step > 0
         val framed = shown?.page != "edit" && shown?.page != "screenshots" && keeper.help == null && !keeper.reading
         SideEffect {
@@ -212,11 +214,13 @@ internal fun Page(sides: Boolean = true, content: @Composable ColumnScope.() -> 
 /** The same inside of the frame. */
 @Composable
 internal fun Inner(sides: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    val keeper = LocalKeeper.current
+    val read = remember(keeper.spot) { keeper.column() }
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
         Column(
             Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(read)
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 .padding(start = if (sides) SIDE else 0.dp, end = if (sides) SIDE else 0.dp, top = 14.dp, bottom = underBar()),

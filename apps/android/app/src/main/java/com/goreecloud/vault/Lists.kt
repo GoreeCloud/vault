@@ -114,7 +114,7 @@ private fun Tip(keeper: Keeper) {
 @Composable
 internal fun Rows(keeper: Keeper, rows: List<Row>, empty: String, under: (@Composable ColumnScope.() -> Unit)? = null) = Column {
     if (rows.isNotEmpty()) Tip(keeper)
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = underBar())) {
+    LazyColumn(Modifier.weight(1f), remember(keeper.spot) { keeper.list() }, PaddingValues(bottom = underBar())) {
         items(rows, { it.id }) { Line(keeper, it) }
         if (rows.isEmpty()) item { Say(empty, Modifier.padding(SIDE, 36.dp), 17, color = LocalColors.current.soft) }
         if (under != null) item { Column(content = under) }
@@ -126,7 +126,11 @@ internal fun Rows(keeper: Keeper, rows: List<Row>, empty: String, under: (@Compo
 private val NUMBERS = listOf("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")
 
 @Composable
-internal fun Dashboard(keeper: Keeper, shown: Shown, wide: Boolean) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = underBar())) {
+internal fun Dashboard(
+    keeper: Keeper,
+    shown: Shown,
+    wide: Boolean,
+) = LazyColumn(Modifier.fillMaxSize(), remember { keeper.list() }, PaddingValues(bottom = underBar())) {
     val rows = shown.rows
     item { Hero(keeper, shown, wide) }
     if (shown.looks.isNotEmpty()) {
@@ -427,7 +431,7 @@ internal fun Search(keeper: Keeper, shown: Shown) = Column {
     }
     val now = System.currentTimeMillis() / 1_000
     val found = shown.rows.filter { filters.fits(it, now) }
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.weight(1f), remember { keeper.list() }, PaddingValues(bottom = 32.dp)) {
         item {
             Column(Modifier.fillMaxWidth().background(LocalColors.current.canvas).padding(top = 8.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
                 // Searching for a kind changes which rows there are, so offer what is chosen too.
