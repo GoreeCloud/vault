@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The files of one preview vault.
 //!
-//! The counter is an ordinary file in the same folder, so putting back the whole
-//! folder is not noticed. That is why this is a preview and nothing more.
+//! On a computer the counter is an ordinary file in the same folder, so putting
+//! back the whole folder is not noticed. That is why this is a preview and nothing
+//! more. A phone has a better place for it.
 
-use goreecloud_vault_chamber::anchor::Anchor;
+use crate::names::{NameCounter, Names};
+use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Mark, StoreId, Wear};
 use goreecloud_vault_trial::counter::FileCounter;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const MARKER_FILE: &str = "PREVIEW-ONLY.txt";
 const MARKER: &str = "Made by a preview of GoreeCloud Vault, for made-up data.\n\
@@ -17,9 +20,63 @@ const MARKER: &str = "Made by a preview of GoreeCloud Vault, for made-up data.\n
 /// Changes that the test counter allows. A security chip lasts for thousands.
 pub const CHANGES: u64 = 5_000;
 
+/// What says which save is the newest.
+pub enum Counter {
+    /// In the vault's own folder. It protects nothing.
+    File(FileCounter),
+    /// In a place that is not in the folder.
+    Names(NameCounter),
+}
+
+impl Counter {
+    fn inner(&self) -> &dyn Anchor {
+        match self {
+            Self::File(counter) => counter,
+            Self::Names(counter) => counter,
+        }
+    }
+
+    fn inner_mut(&mut self) -> &mut dyn Anchor {
+        match self {
+            Self::File(counter) => counter,
+            Self::Names(counter) => counter,
+        }
+    }
+
+    /// Whether it certainly never knew a vault.
+    fn is_fresh(&self) -> bool {
+        match self {
+            Self::File(counter) => {
+                let wear = counter.wear().ok().flatten();
+                wear.is_some_and(|wear| wear.left == CHANGES)
+            }
+            Self::Names(counter) => counter.is_empty(),
+        }
+    }
+}
+
+impl Anchor for Counter {
+    fn read(&self, store: &StoreId) -> Result<Option<Mark>, AnchorError> {
+        self.inner().read(store)
+    }
+
+    fn register(&mut self, store: &StoreId, first: Mark) -> Result<(), AnchorError> {
+        self.inner_mut().register(store, first)
+    }
+
+    fn advance(&mut self, store: &StoreId, current: Mark, next: Mark) -> Result<(), AnchorError> {
+        self.inner_mut().advance(store, current, next)
+    }
+
+    fn wear(&self) -> Result<Option<Wear>, AnchorError> {
+        self.inner().wear()
+    }
+}
+
 /// Held for as long as the app runs.
 pub struct Folder {
     path: PathBuf,
+    names: Option<Arc<dyn Names>>,
     _lock: File,
 }
 
@@ -39,9 +96,15 @@ impl Folder {
     /// Use a folder that this app made, or make a new one. Nothing else is ever
     /// touched.
     pub fn open(path: &Path) -> Result<Self, String> {
+        Self::open_with(path, None)
+    }
+
+    /// The same with a counter outside of the folder.
+    pub fn open_with(path: &Path, names: Option<Arc<dyn Names>>) -> Result<Self, String> {
         let failed = |what: &str, error: io::Error| format!("{what} ({}): {error}", path.display());
         if path.symlink_metadata().is_err() {
-            Self::make(path).map_err(|error| failed("The folder could not be made", error))?;
+            Self::make(path, names.is_none())
+                .map_err(|error| failed("The folder could not be made", error))?;
         }
         if !std::fs::read(path.join(MARKER_FILE)).is_ok_and(|found| found == MARKER.as_bytes()) {
             let path = path.display();
@@ -58,6 +121,7 @@ impl Folder {
         match lock.try_lock() {
             Ok(()) => Ok(Self {
                 path: path.to_owned(),
+                names,
                 _lock: lock,
             }),
             Err(TryLockError::WouldBlock) => Err("Vault is already open in another window.".into()),
@@ -65,7 +129,7 @@ impl Folder {
         }
     }
 
-    fn make(path: &Path) -> io::Result<()> {
+    fn make(path: &Path, counter: bool) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -73,15 +137,20 @@ impl Folder {
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         builder.create(path)?;
         builder.create(path.join("backups"))?;
-        FileCounter::create_with(&path.join("counter.txt"), CHANGES)?;
+        if counter {
+            FileCounter::create_with(&path.join("counter.txt"), CHANGES)?;
+        }
         // Last: a folder without this file is never touched again.
         let mut marker = new_file(&path.join(MARKER_FILE))?;
         marker.write_all(MARKER.as_bytes())?;
         marker.sync_all()
     }
 
-    pub fn counter(&self) -> FileCounter {
-        FileCounter::at(&self.path.join("counter.txt"))
+    pub fn counter(&self) -> Counter {
+        match &self.names {
+            Some(names) => Counter::Names(NameCounter::new(names.clone())),
+            None => Counter::File(FileCounter::at(&self.path.join("counter.txt"))),
+        }
     }
 
     pub fn chamber(&self) -> PathBuf {
@@ -116,10 +185,7 @@ impl Folder {
     /// Whether there was ever a chamber here. If so, a missing file is a problem
     /// to tell a person about, and not a reason to start over.
     pub fn used(&self) -> bool {
-        let fresh = |wear: Option<_>| {
-            wear.is_some_and(|w: goreecloud_vault_chamber::anchor::Wear| w.left == CHANGES)
-        };
-        !self.counter().wear().is_ok_and(fresh)
+        !self.counter().is_fresh()
             || self.chamber().symlink_metadata().is_ok()
             || !self.backups().is_empty()
     }

@@ -119,7 +119,7 @@ internal class Keeper(private val app: Application) {
     init {
         worker.execute {
             val starts = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
-            val why = runCatching { Bridge.open(folder.path.toByteArray(), starts.toLong()) }.exceptionOrNull()
+            val why = runCatching { Bridge.open(folder.path.toByteArray(), starts.toLong(), Marks()) }.exceptionOrNull()
             main.post { if (why == null) ask("touch") else trouble = why.message ?: why.toString() }
         }
     }

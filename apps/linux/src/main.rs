@@ -10,6 +10,7 @@ mod window;
 
 use goreecloud_vault_app::folder::Folder;
 use goreecloud_vault_app::vault::{Device, Vault};
+use rustix::process::{DumpableBehavior, set_dumpable_behavior};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -27,6 +28,10 @@ fn default_folder() -> Option<PathBuf> {
 }
 
 fn start() -> Result<(), String> {
+    // Before there is any secret: no other program of this user may look into this
+    // memory, and a crash leaves no copy of it.
+    set_dumpable_behavior(DumpableBehavior::NotDumpable)
+        .map_err(|error| format!("Vault cannot protect its memory: {error}."))?;
     let mut words = std::env::args_os().skip(1);
     let (folder, more) = (words.next().map(PathBuf::from), words.next());
     if more.is_some()

@@ -10,8 +10,11 @@ internal object Bridge {
         System.loadLibrary("vault_bridge")
     }
 
-    /** `starts`: how many times this phone was started, or -1 if it does not say. */
-    external fun open(folder: ByteArray, starts: Long)
+    /**
+     * `starts`: how many times this phone was started, or -1 if it does not say.
+     * `marks` is asked which save is the newest, during these calls only.
+     */
+    external fun open(folder: ByteArray, starts: Long, marks: Marks)
 
     /** `up`: seconds since it was started last, also while it slept. */
     external fun ask(message: ByteArray, up: Long): ByteArray

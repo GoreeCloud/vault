@@ -1854,6 +1854,7 @@ dependencies = [
  "fontique",
  "goreecloud-vault-app",
  "goreecloud-vault-passwords",
+ "rustix 1.1.7",
  "slint",
  "slint-build",
  "zeroize",
