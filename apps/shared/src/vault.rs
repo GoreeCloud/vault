@@ -15,7 +15,7 @@ mod setup;
 mod sorting;
 mod words;
 
-use crate::folder::Folder;
+use crate::folder::{Counter, Folder};
 use crate::moving::{Found, Moving};
 use crate::places::Places;
 pub use finger::Boot;
@@ -30,7 +30,6 @@ use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock};
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
-use goreecloud_vault_trial::counter::FileCounter;
 pub use passkeys::{Home, NewPasskey, Offer, PasskeyAsk, PasskeyRow, This};
 use std::io::Read;
 use std::path::PathBuf;
@@ -42,7 +41,7 @@ use zeroize::Zeroizing;
 pub type Secret = Zeroizing<String>;
 /// Seconds since 1970. It goes on while the computer sleeps.
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
-type Live = LiveChamber<FileCounter>;
+type Live = LiveChamber<Counter>;
 
 /// What Vault runs on. It changes a few words and the first settings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -1,0 +1,33 @@
+Family card (card)
+  changed: "1798027200"
+  favorite: "yes"
+  number: "4111111111111111"
+  expires: "2028-01"
+Guests (wifi)
+  changed: "1798027200"
+  network: "guests"
+Home router (password)
+  changed: "1798027200"
+  user: "admin"
+  website: "router.example"
+  note: "Größe\n日本"
+  password: "D%biv2#noXtrN_5BXrVL"
+  folder: "Home"
+Identity (password)
+  changed: "1798027200"
+  user: "ada"
+  website: "id.example.org"
+  note: ""
+  password: "b-iCG-NU!dkMWX?49m7T"
+  passkey: "Passkey |  | id.example.org | ada | "
+  passkey: "Phone | Phone | id.example.org | ada | aside"
+Présent ideas (note)
+  changed: "1798027200"
+  text: "one\n\ttwo"
+Diary (password)
+  changed: "1798027200"
+  user: "ada"
+  website: "diary.example"
+  note: ""
+  password: "-Psjw6bu!an=6%kdF=#W"
+  hidden: "yes"

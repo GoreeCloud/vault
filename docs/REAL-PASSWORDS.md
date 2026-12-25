@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-25T05:39:39-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-25T10:04:01-06:00 |
 | External edition | Not assigned |
 
-Status: December 25, 2026. A proposal that waits for the owner. No code belongs to it yet, and no security chip was touched. Until every line of [the gate](#the-gate) is met, Vault holds made-up data only, and real passwords stay in the password manager that is in use today.
+Status: December 25, 2026. The owner agreed to this plan. The first of its steps is built, for emulated phones and made-up data: [the counter on a phone](PHONE-COUNTER.md). No security chip was touched. Until every line of [the gate](#the-gate) is met, Vault holds made-up data only, and real passwords stay in the password manager that is in use today.
 
 ## In short
 

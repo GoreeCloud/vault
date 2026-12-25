@@ -463,6 +463,25 @@ def check(phone):
     phone.see("Restored. The earlier file is kept beside it.", 60)
     passed("an old file is noticed, and can be restored on purpose", not phone.look("Weather station"))
 
+    # The same with everything that Vault ever stored in its folder.
+    phone.stop()
+    phone.files("cp -r files/vault files/aside")
+    passed("its counter is not among its files", "counter" not in phone.files("ls files/vault"))
+    phone.start()
+    phone.open(OTHER)
+    phone.see("Your profile", 60)
+    phone.add("Weather station", "made-up-owner")
+    phone.stop()
+    phone.files("rm -r files/vault && mv files/aside files/vault")
+    phone.start()
+    phone.open(OTHER)
+    phone.see("This is not your latest save", 60)
+    phone.tap("Restore this copy")
+    phone.see("Restored. The earlier file is kept beside it.", 60)
+    passed("putting back the whole folder is noticed too", not phone.look("Weather station"))
+    lines = phone.shell("logcat", "-d", "-s", "Vault:W")
+    passed("Android's storage for keys always answered", "did not answer" not in lines)
+
     with_a_finger(phone, passed)
 
     phone.place("Settings")

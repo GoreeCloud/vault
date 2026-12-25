@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.42 |
-| Last edited | 2026-12-25T10:04:27-06:00 |
+| Internal revision | rev.43 |
+| Last edited | 2026-12-25T13:26:57-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
@@ -11,6 +11,7 @@ There is no release, package or deployment. Everything below uses made-up data. 
 ## 2026-12-25
 
 - Show the passkeys of a login in the preview for Android, as the owner approved the drawings. The list says how many each login has. One passkey can be renamed, moved, given to a device, put aside and removed, and two logins of one account can be joined after Vault said what will come out of it. A security key can be written down. Saving a passkey and signing in come with the connection to Android. [How it works](MANY-PASSKEYS.md).
+- Keep [the counter of a phone](PHONE-COUNTER.md) outside of the vault's folder, in the names of keys that Android keeps. Putting back everything in the folder is now noticed there. On Linux, other programs of the same person can no longer read the memory of the window. A vault of today, with something of everything in it, is kept in the tests, and every later version has to open it. The first step of the plan for real passwords, with made-up data and emulated phones only. No new dependency.
 - Let one login hold [any number of passkeys](MANY-PASSKEYS.md), as the owner asked. A passkey has a card with its name, device and dates, linked to its login, and the key stays apart from it. Each one can be named, moved, put aside and removed by itself, a new one never replaces an old one unless a person chose that, and two logins of one account can become one without losing anything. `core/passkeys` can sign with a key that belongs to a device. A login may have no password if an app asks for that on purpose. The drawn screens wait for the owner, and no app shows or uses any of this yet. No new dependency.
 - Propose [how Vault becomes safe for real passwords](REAL-PASSWORDS.md): the phone first, with a counter in its protected key storage, then Linux with Keyring's service. It says from whom Vault protects, who may ask for what, which evidence is needed, and where the owner has to say yes. A proposal, no code.
 - Move in from another password manager, in the preview for Android and with `gc-vault import`. Vault shows what is in the file before it stores anything, names what stays behind, skips what is here already, and stores the rest in one step or not at all. The Android app then offers to delete the file. The app for Linux has no screens for it yet. Made-up exports only. [How it works](MOVING-IN.md).

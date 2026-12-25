@@ -380,7 +380,6 @@ dependencies = [
  "goreecloud-vault-chamber",
  "goreecloud-vault-passwords",
  "goreecloud-vault-records",
- "goreecloud-vault-trial",
  "rpassword",
  "rustix",
  "serde",

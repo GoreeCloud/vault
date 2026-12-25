@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.17 |
-| Last edited | 2026-12-25T05:39:48-06:00 |
+| Internal revision | rev.18 |
+| Last edited | 2026-12-25T10:04:14-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond the next steps. A stage is done only when its gate is met with evidence.
@@ -20,7 +20,7 @@ No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond
 ## Next
 
 1. Trying the previews by hand, on a real phone and a real desktop, and with a screen reader.
-2. [Making Vault safe for real passwords](REAL-PASSWORDS.md), once the owner agrees to the plan. The phone first: a counter in its protected key storage, then a trial on a real one.
+2. [Making Vault safe for real passwords](REAL-PASSWORDS.md), by the plan that the owner agreed to. The phone first: [the counter in its protected key storage](PHONE-COUNTER.md) is built, and a trial on a real one is next.
 3. The same for Linux: where an app finds Keyring's counter service, and a user of its own for the open vault. This has to come from the set-up of the computer.
 4. A counter for computers without a security chip.
 5. A chamber of its own for [passkeys](PASSKEYS.md), and then [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using them quickly. [The proposal](PASSKEY-APP.md) says how it reaches the passkeys in Vault.

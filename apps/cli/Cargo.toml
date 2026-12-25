@@ -22,8 +22,6 @@ goreecloud-vault-catalog = { path = "../../core/catalog" }
 goreecloud-vault-chamber = { path = "../../core/chamber" }
 goreecloud-vault-passwords = { path = "../../core/passwords" }
 goreecloud-vault-records = { path = "../../core/records" }
-# Only for its counter in an ordinary file, which protects nothing.
-goreecloud-vault-trial = { path = "../../qualification/trial" }
 getrandom = { version = "=0.4.4", features = ["sys_rng"] }
 rpassword = "=7.5.5"
 rustix = { version = "=1.1.7", features = ["fs", "net", "process", "stdio", "termios"] }

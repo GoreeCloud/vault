@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.6 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-25T09:50:22-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -83,7 +83,7 @@ This opens the window in a GNOME session on Wayland, without a monitor, types so
 
 ## Limits
 
-- **Passwords stay in memory.** Vault's own parts clear what they no longer need, but the window toolkit and the clipboard keep copies that nobody can clear. While the vault is open, a program that may read the memory of this one can read the passwords too.
+- **Passwords stay in memory.** Vault's own parts clear what they no longer need, but the window toolkit and the clipboard keep copies that nobody can clear. Other programs of yours cannot read the memory of Vault, and a crash leaves no copy of it. Whoever is the administrator can, and Linux may write it to the swap file.
 - **The clipboard is open to every program.** Vault asks clipboard histories not to keep a password. They decide.
 - On Wayland the cover needs a keyboard. Without one, as on a tablet, the window toolkit does not learn that another window is in use, and Vault is not covered.
 - The window has the frame of the desktop, not GoreeCloud's own window controls.
