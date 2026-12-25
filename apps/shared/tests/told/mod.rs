@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Everything that a person can find in a vault, as text.
+//! Everything that a person can find in a vault, as text. No words of Vault itself
+//! are in it, because those may change.
 
 use goreecloud_vault_app::vault::{Ask, Secret, Vault};
 use std::fmt::Write;
@@ -26,8 +27,8 @@ pub fn everything(vault: &mut Vault) -> String {
         writeln!(out, "{} ({kind})", row.name).unwrap();
         let mut line = |name: &str, text: &str| writeln!(out, "  {name}: {text:?}").unwrap();
         line("changed", &row.changed_at.to_string());
-        line("says", &row.user);
         if picked.readable {
+            line("user", &picked.user);
             line("website", &picked.site);
             line("note", &picked.note);
             let password = vault.view().password.as_ref();
@@ -50,9 +51,8 @@ pub fn everything(vault: &mut Vault) -> String {
         let mut keys = picked.passkeys;
         keys.sort_by(|a, b| a.name.cmp(&b.name));
         for key in keys {
-            let facts = [&key.name, &key.device, &key.kept, &key.state, &key.website];
-            let more = [&key.account, &key.made, &key.used];
-            let all: Vec<_> = facts.into_iter().chain(more).map(|t| &**t).collect();
+            let aside = if key.aside { "aside" } else { "" };
+            let all = [&*key.name, &key.device, &key.website, &key.account, aside];
             line("passkey", &all.join(" | "));
         }
     }
