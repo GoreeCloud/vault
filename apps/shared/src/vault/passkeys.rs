@@ -8,9 +8,10 @@
 
 use super::words::{bad, good, plain, record_problem};
 use super::{Sure, Vault};
+use crate::places::Places;
 use crate::when;
 use goreecloud_vault_catalog::RecordKind;
-use goreecloud_vault_chamber::contents::{Draft, EditError, ItemId, Named};
+use goreecloud_vault_chamber::contents::{Contents, Draft, EditError, ItemId, Named};
 use goreecloud_vault_passwords::{Entry, Field};
 use goreecloud_vault_records::passkeys::{
     Asked, Card, Fit, Found, Here, Keeper, Login, Reach, choose, homes, host, same_account,
@@ -506,27 +507,6 @@ impl Vault {
         );
     }
 
-    /// Why two logins cannot become one now. Nothing may get lost on the way.
-    fn keeps_apart(&self, keep: ItemId, other: ItemId) -> Option<&'static str> {
-        let contents = self.live.as_ref()?.contents();
-        let hidden = |item| self.places.is_in(item, Place::Hidden);
-        let values = |item| contents.values(item).count();
-        let mut names = contents.names();
-        if hidden(keep) != hidden(other) {
-            Some("One of them is a hidden item. Hide both or none of them first.")
-        } else if values(keep) > 1 || values(other) > 1 {
-            Some("Two devices changed one of them. Choose what is right there first.")
-        } else if names.any(|(_, now)| now == Named::Item(other)) {
-            Some(
-                "Programs use the other login by its name, and would no longer find it. Start from that one instead.",
-            )
-        } else if contents.values(other).any(|value| value.exposed) {
-            Some("A lost device may know the password of the other login. Change that first.")
-        } else {
-            None
-        }
-    }
-
     /// One account that was stored twice. The picked login stays. What only the
     /// other one has fills an empty place, or is kept as an item beside it.
     fn join(&mut self, id: u32, sure: Option<Sure>) {
@@ -541,7 +521,9 @@ impl Vault {
         if keep == other {
             return;
         }
-        if let Some(why) = self.keeps_apart(keep, other) {
+        let contents = self.live.as_ref().map(|live| live.contents());
+        let why = contents.and_then(|c| keeps_apart(c, &self.places, keep, other));
+        if let Some(why) = why {
             self.view.note = bad(why);
             return;
         }
@@ -767,4 +749,69 @@ fn earlier(entry: &Entry, left: &[Field], now: u64) -> Option<Bytes> {
     // The name of the login may be as long as a name can be.
     let record = record.or_else(|_| Record::new("From another login", fields, now));
     Some(record.ok()?.to_bytes())
+}
+
+/// Why two logins cannot become one now. Nothing may get lost on the way.
+fn keeps_apart(
+    contents: &Contents,
+    places: &Places,
+    keep: ItemId,
+    other: ItemId,
+) -> Option<&'static str> {
+    let hidden = |item| places.is_in(item, Place::Hidden);
+    let values = |item| contents.values(item).count();
+    let mut names = contents.names();
+    if hidden(keep) != hidden(other) {
+        Some("One of them is a hidden item. Hide both or none of them first.")
+    } else if values(keep) > 1 || values(other) > 1 {
+        Some("Two devices changed one of them. Choose what is right there first.")
+    } else if names.any(|(_, now)| now == Named::Item(other)) {
+        Some(
+            "Programs use the other login by its name, and would no longer find it. Start from that one instead.",
+        )
+    } else if contents.values(other).any(|value| value.exposed) {
+        Some("A lost device may know the password of the other login. Change that first.")
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn login(password: &str) -> Bytes {
+        let entry = Entry::new(["Example", "ada", "example.org", "", password], 0);
+        entry.ok().unwrap().to_bytes()
+    }
+
+    #[test]
+    fn what_could_get_lost_keeps_two_logins_apart() {
+        let two = Contents::default().edit(|draft| {
+            let one = draft.add_record(RecordKind::Password, login("one"))?;
+            Ok((one, draft.add_record(RecordKind::Password, login("two"))?))
+        });
+        let (both, (keep, other)) = two.unwrap();
+        let why = |contents: &Contents| {
+            let places = Places::read(contents);
+            let why = |keep, other| keeps_apart(contents, &places, keep, other);
+            (why(keep, other), why(other, keep))
+        };
+        assert_eq!(why(&both), (None, None));
+
+        let named = both.edit(|draft| draft.add_reference("vault://ada/example", other));
+        let (one, back) = why(&named.unwrap().0);
+        assert!(one.unwrap().starts_with("Programs use the other login"));
+        assert_eq!(back, None);
+
+        let write = |text| both.edit(|draft| draft.replace_payload(other, login(text)));
+        let apart = write("a").unwrap().0.combine(&write("b").unwrap().0);
+        let (one, back) = why(&apart.unwrap());
+        assert!(one.unwrap().starts_with("Two devices changed"));
+        assert_eq!(one, back);
+
+        let mut lost = both.clone();
+        lost.mark_exposed();
+        assert!(why(&lost).0.unwrap().starts_with("A lost device may know"));
+    }
 }
