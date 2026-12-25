@@ -66,8 +66,8 @@ MISTAKES = [
     (
         "the chip signed something else",
         "answer.rs",
-        "good.map(|()|",
-        "Ok(()).and(good.or(Ok::<_, Refusal>(()))).map(|()|",
+        "let good = public.verify(message, &right);",
+        "let good = public.verify(message, &right).or(Ok::<_, Refusal>(()));",
     ),
     (
         "known passkey of another website counts",

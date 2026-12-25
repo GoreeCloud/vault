@@ -232,7 +232,7 @@ impl Vault {
             made: when::day(card.made, now),
             used: card
                 .used
-                .map_or_else(|| "Never".into(), |at| when::day(at, now)),
+                .map_or_else(|| "Never".into(), |at| when::recently(at, now)),
             ready: reach == Reach::Here,
             aside: card.aside.is_some(),
             number: card.id.iter().map(|byte| format!("{byte:02x}")).collect(),

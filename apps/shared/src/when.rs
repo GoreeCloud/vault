@@ -22,6 +22,15 @@ pub fn day(at: u64, now: u64) -> String {
     at.strftime(form).to_string()
 }
 
+/// `Today`, and otherwise the same.
+pub fn recently(at: u64, now: u64) -> String {
+    let day = day(at, now);
+    match day == self::day(now, now) {
+        true => "Today".into(),
+        false => day,
+    }
+}
+
 /// `Dec 19, 18:02`.
 pub fn minute(at: u64, now: u64) -> String {
     match local(at) {

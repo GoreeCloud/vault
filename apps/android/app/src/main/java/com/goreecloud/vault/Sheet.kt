@@ -162,7 +162,7 @@ private fun Half(text: String, on: Boolean, modifier: Modifier, onClick: () -> U
 
 private fun used(key: Passkey) = when (key.used) {
     "Never" -> "Never used"
-    "Today", "Yesterday" -> "Last used ${key.used.lowercase()}"
+    "Today" -> "Last used today"
     else -> "Last used ${key.used}"
 }
 

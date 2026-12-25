@@ -30,7 +30,7 @@ from webauthn.helpers.structs import (
 )
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from phone import APK, APP, HERE, PHRASE, PIN, SDK, Phone  # noqa: E402
+from phone import APK, APP, HERE, PHRASE, PIN, SDK, main  # noqa: E402
 
 SITE, PAGE = "id.example.org", "https://id.example.org"
 KNOWN, STRANGER = "com.goreecloud.vault.madeup.browser", "com.goreecloud.vault.madeup.stranger"
@@ -154,3 +154,7 @@ def check(phone):
     phone.see("For id.example.org")
     phone.picture("android-checks")
     print(phone.said(), flush=True)
+
+
+if __name__ == "__main__":
+    main(check)
