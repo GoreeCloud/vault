@@ -616,10 +616,18 @@ fn unknown_fields_are_shown_and_survive_a_change() {
 #[test]
 fn a_list_never_shows_a_secret() {
     let mut phone = Phone::ready();
-    phone.item(Kind::Token, "Weather service", &[("token", "made-up-token")]);
+    phone.item(
+        Kind::Token,
+        "Weather service",
+        &[("token", "made-up-token")],
+    );
     phone.item(Kind::Note, "A plan", &[("text", "dig a pond")]);
     phone.item(Kind::Medical, "Ada", &[("blood-type", "0")]);
-    phone.item(Kind::Wifi, "Guests", &[("password", "made-up words"), ("network", "Attic")]);
+    phone.item(
+        Kind::Wifi,
+        "Guests",
+        &[("password", "made-up words"), ("network", "Attic")],
+    );
     let seen = |name: &str| phone.row(name).user.clone();
     assert_eq!(seen("Weather service"), "Token");
     assert_eq!(seen("A plan"), "Secure note");
