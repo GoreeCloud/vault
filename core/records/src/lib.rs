@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod kinds;
+pub mod passkeys;
 pub mod places;
 
 use zeroize::Zeroizing;

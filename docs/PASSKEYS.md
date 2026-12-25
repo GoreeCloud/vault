@@ -2,13 +2,13 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T12:36:00-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-25T08:14:19-06:00 |
 | External edition | Not assigned |
 
 A passkey signs a person in without a password. The website keeps a public key, and Vault keeps the private one and signs with it. This is what a passkey holds in Vault, how Vault makes one, and what it answers a website. The code is in [`core/passkeys`](../core/passkeys/src/lib.rs). No app uses it yet. Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.
 
-[How Vault Passkey reaches the passkeys](PASSKEY-APP.md) is described apart from this. This library does not know which page is open and does not ask anybody. Whoever calls it makes sure of both first.
+An account can have [any number of passkeys](MANY-PASSKEYS.md). [How Vault Passkey reaches them](PASSKEY-APP.md) is described apart from this. This library does not know which page is open and does not ask anybody. Whoever calls it makes sure of both first.
 
 ## Bytes
 
@@ -41,12 +41,18 @@ Example, for the address `a.example` and the account `ada`, with a private key t
 1. Vault reads what the website asks, in the JSON form that [WebAuthn](https://www.w3.org/TR/webauthn-3/) defines. It has at most 256 KiB.
 2. The page may name its own address or one above it: `login.example.org` may ask for `example.org`. Anything else is refused.
 3. The website has to accept ES256. Nearly all do.
-4. If the website lists a passkey that this vault has for it, Vault makes no second one.
+4. If the website lists a passkey that works on this device already, Vault makes no second one.
 5. Vault makes a new private key and a new number from the random numbers of the system. Whoever calls this stores the passkey before the website gets the answer.
 
 A name from a website is only shown. Characters that nobody can see are left out, and a name that is too long is cut.
 
 A website that lists nothing gets a second passkey for the same account. WebAuthn would replace the older one. Vault keeps both, because the older one may be the only one that still works, and a person can remove it.
+
+## A key that belongs to one device
+
+A device can keep a private key in a protected place that signs and never gives the key away, such as the key storage of a phone or the TPM of a computer. The library then gets only the public half and asks the device to sign. It checks each signature before the website sees it.
+
+Such a passkey has no bytes in this format, because there is no key to store. [Its card](MANY-PASSKEYS.md#what-a-card-holds) holds the rest. No device is connected yet: the tests play one.
 
 ## Signing in
 
@@ -57,7 +63,7 @@ Vault signs only if the address that the website asks for is exactly the one tha
 | About | What Vault says |
 | --- | --- |
 | The person | "Is there" always, because nothing may be asked of this library before a person agreed. "Was checked" only if a finger, a face or the passphrase was checked for this very use. A website that requires the check gets no answer without it |
-| Copies | "Can be copied" always, because backups hold the passkeys. "Is copied" only if there is a copy |
+| Copies | "Can be copied", because backups hold the passkeys, and "is copied" only if there is a copy. Neither for a key that belongs to one device |
 | How often it was used | Zero, always. WebAuthn allows that. Otherwise every use would change the vault, and two devices would disagree |
 | Which product this is | Nothing, and no proof about it |
 | How to reach it | On this device, or with a phone through a QR code. This is only a hint, and the second one has not been tried yet |
