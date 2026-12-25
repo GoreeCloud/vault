@@ -233,6 +233,8 @@ mod tests {
         let endless = || std::io::repeat(b'x');
         for most in [0, 1, 100_000] {
             assert_eq!(load_up_to(endless(), most), Err(Problem::TooBig));
+            let one_more = endless().take(most as u64 + 1);
+            assert_eq!(load_up_to(one_more, most), Err(Problem::TooBig));
         }
         let whole = load_up_to(endless().take(100_000), 100_000);
         assert_eq!(whole.map(|file| file.len()), Ok(100_000));
