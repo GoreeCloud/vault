@@ -2,14 +2,16 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.33 |
-| Last edited | 2026-12-24T13:53:00-06:00 |
+| Internal revision | rev.34 |
+| Last edited | 2026-12-24T18:29:00-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-24
 
+- Decide that logins can show [the icon of their website](WEBSITE-ICONS.md). It is off by default, for privacy. How Vault gets the icons is a proposal, no code.
+- Decide on a new layout for the apps: a sidebar with TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings, four buttons for Dashboard, Logins, Send and Generator, and search with the profile at the top of the dashboard. The owner approved the drawings. No code yet.
 - Propose [more kinds of items](ITEM-KINDS.md), among them cards, bank accounts, personal details, Wi-Fi, documents and SSH keys made in the app, and [filling them in](AUTOFILL.md) on Android, in browsers and on the iPhone. Proposals, no code.
 - Open the Android preview with a fingerprint. It is off until a person turns it on with the passphrase. The phone keeps a key in its protected storage that works once for each finger and is void when a fingerprint is added. After a restart, and at least every three days, Vault wants the passphrase. The vault's format is unchanged. The app now has the permission to ask for a finger. Made-up data only; tested on an emulator, not on a real phone. [How it works](FINGERPRINT.md).
 - Add `core/passkeys`: what a passkey holds, making one for a website, and signing in with it. Two foreign programs that websites use, from Duo Labs and Yubico, accept the answers. A page gets only what belongs to its own address, and the website is told the truth about the check of the person and about copies. Adds the pinned dependency `p256` 0.14.0. No app uses it, and no real passkey may be kept. [What it does](PASSKEYS.md).
