@@ -229,6 +229,9 @@ fn there_is_no_limit_worth_naming() {
 fn a_new_passkey_goes_where_the_person_wants() {
     let mut phone = Phone::ready();
     let other = phone.login("Example of Ben", "ben", SITE);
+    // Somebody else's login is on the list, and never suggested.
+    let homes = phone.vault().homes(&new(Keeper::Device, 1));
+    assert_eq!(homes, [(other, "Example of Ben".into(), false)]);
     let login = phone.login("Example", "Ada", SITE);
     phone.login("Elsewhere", "ada", "example.net");
     let homes = phone.vault().homes(&new(Keeper::Device, 1));
@@ -326,6 +329,9 @@ fn each_passkey_can_be_named_moved_put_aside_and_removed() {
     phone.passkey(PasskeyAsk::Remove(tablet));
     assert!(phone.note().contains("Press Remove once more"));
     assert_eq!(phone.pick(login).len(), 6);
+    phone.passkey(PasskeyAsk::Remove(tablet));
+    phone.ask(Ask::Remove);
+    assert!(phone.note().starts_with("GoreeCloud Identity will be gone"));
     phone.passkey(PasskeyAsk::Remove(tablet));
     phone.passkey(PasskeyAsk::Remove(tablet));
     assert_eq!(phone.note(), "Removed.");
@@ -600,6 +606,21 @@ fn both_devices_wrote_on_the_same_card() {
     let places = Places::read(&together);
     let found = places.card(item).unwrap();
     assert!(matches!(found, Found::Card(card) if **card == named));
+}
+
+#[test]
+fn a_card_that_became_something_else_on_another_device_is_unclear() {
+    let (both, login) = start();
+    let (both, item) = add(&both, login, &card(1, "Phone", 1));
+    let write = |bytes| both.edit(|draft| draft.replace_payload(item, bytes));
+    let other = goreecloud_vault_records::Record::new("Not a card", Vec::new(), 9);
+    let other = write(other.ok().unwrap().to_bytes()).unwrap().0;
+    let named = write(card(1, "My phone", 5).record().ok().unwrap().to_bytes());
+    let together = other.combine(&named.unwrap().0).unwrap();
+    let places = Places::read(&together);
+    // It stays with its login, and nobody guesses which of the two is right.
+    assert!(matches!(places.card(item), Some(Found::Unclear)));
+    assert_eq!(places.with(login, true).count(), 1);
 }
 
 #[test]

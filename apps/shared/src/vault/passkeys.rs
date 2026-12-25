@@ -137,6 +137,12 @@ fn unused(name: &str, taken: &BTreeSet<String>) -> String {
     names.find(free).expect("the numbers do not end")
 }
 
+/// When a card is changed now. A clock that was set back must not make this the
+/// older change, or another device would bring back what was there before.
+fn after(changed: u64, now: u64) -> u64 {
+    now.max(changed.saturating_add(1))
+}
+
 impl Vault {
     /// Say which device this is and which keys it has. Again after each change.
     pub fn is_on(&mut self, this: This) {
@@ -351,8 +357,7 @@ impl Vault {
         };
         let now = (self.clock)();
         change(&mut card, now);
-        // A clock that was set back must not make this the older change.
-        card.changed = now.max(card.changed.saturating_add(1));
+        card.changed = after(card.changed, now);
         let Some(bytes) = self.card_bytes(&card) else {
             return;
         };
@@ -645,7 +650,7 @@ impl Vault {
                 let (item, mut old) = self.card_item(old)?;
                 let now = (self.clock)();
                 old.aside = old.aside.or(Some(now));
-                old.changed = now.max(old.changed.saturating_add(1));
+                old.changed = after(old.changed, now);
                 aside = Some((item, self.card_bytes(&old)?));
                 self.places.with(item, false).collect()
             }
@@ -783,6 +788,12 @@ mod tests {
     fn login(password: &str) -> Bytes {
         let entry = Entry::new(["Example", "ada", "example.org", "", password], 0);
         entry.ok().unwrap().to_bytes()
+    }
+
+    #[test]
+    fn a_later_change_is_later_whatever_the_clock_says() {
+        assert_eq!((after(5, 9), after(5, 5), after(5, 1)), (9, 6, 6));
+        assert_eq!(after(u64::MAX, 1), u64::MAX);
     }
 
     #[test]

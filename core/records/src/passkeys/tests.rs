@@ -92,6 +92,7 @@ fn what_is_no_card_or_no_clear_one() {
         (PASSKEY, Some("cloud")),
         (ID, None),
         (ID, Some("0")),
+        (ID, Some("abc")),
         (ID, Some("0G")),
         (ID, Some("AB")),
         (USER, None),
@@ -235,6 +236,22 @@ fn the_last_used_one_comes_before_the_others() {
     assert_eq!(ready(&cards), [1, 0]);
     cards[0].used = Some(1);
     assert_eq!(ready(&cards), [0, 1]);
+}
+
+#[test]
+fn one_that_belongs_to_this_device_comes_before_a_newer_one_in_the_vault() {
+    let mut cards = [card(Keeper::Device, "", 1), card(Keeper::Vault, "Phone", 2)];
+    cards[1].used = Some(9);
+    let keys: BTreeSet<_> = cards.iter().map(|card| card.id.clone()).collect();
+    let here = Here {
+        name: "Phone",
+        keys: &keys,
+    };
+    let any = Asked {
+        address: SITE,
+        wanted: &[],
+    };
+    assert_eq!(choose(&cards.each_ref(), any, here).ready, [0, 1]);
 }
 
 #[test]
