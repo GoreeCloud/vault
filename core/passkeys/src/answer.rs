@@ -186,10 +186,7 @@ pub fn make_on_device<'a>(
 
 /// The public half and the signature, if they belong together. A website would
 /// refuse a wrong one, and nobody would know why.
-fn device_signs(
-    key: &impl DeviceKey,
-    message: &[u8],
-) -> Result<(VerifyingKey, Vec<u8>), Refusal> {
+fn device_signs(key: &impl DeviceKey, message: &[u8]) -> Result<(VerifyingKey, Vec<u8>), Refusal> {
     let public = VerifyingKey::from_sec1_bytes(&key.public()).map_err(|_| Refusal::Device)?;
     let signature = key.sign(message).ok_or(Refusal::Device)?;
     let right = Signature::from_der(&signature).map_err(|_| Refusal::Device)?;

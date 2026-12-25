@@ -97,7 +97,9 @@ fn bytes(value: &Value) -> Vec<u8> {
 
 /// What a website sends to add a passkey for this account.
 fn wish(user: &str, known: &[&[u8]]) -> String {
-    let known = known.iter().map(|id| json!({"type": "public-key", "id": text(id)}));
+    let known = known
+        .iter()
+        .map(|id| json!({"type": "public-key", "id": text(id)}));
     json!({
         "rp": {"id": SITE, "name": "Made up"},
         "user": {"id": text(user.as_bytes()), "name": user, "displayName": ""},
@@ -110,7 +112,9 @@ fn wish(user: &str, known: &[&[u8]]) -> String {
 }
 
 fn entry(wanted: &[&[u8]]) -> String {
-    let wanted = wanted.iter().map(|id| json!({"type": "public-key", "id": text(id)}));
+    let wanted = wanted
+        .iter()
+        .map(|id| json!({"type": "public-key", "id": text(id)}));
     json!({
         "rpId": SITE,
         "challenge": text(&[8; 32]),
@@ -296,7 +300,10 @@ fn a_passkey_of_this_phone_from_saving_to_signing_in() {
     assert_eq!((&*saving.address, &*saving.account), (SITE, "ada"));
     assert_eq!(saving.login, Some((login, "Made-up Identity".into())));
     assert!(saving.fits && saving.passkeys.is_empty());
-    assert_eq!(saving.names, ("Made-up Phone".into(), "Made-up Phone".into()));
+    assert_eq!(
+        saving.names,
+        ("Made-up Phone".into(), "Made-up Phone".into())
+    );
 
     let known = phone.save("ada", Home::Into(login), true);
     // There, checked, a key follows. It cannot be copied.
@@ -304,7 +311,10 @@ fn a_passkey_of_this_phone_from_saving_to_signing_in() {
     assert_eq!(names(&phone.passkeys(login)), ["Made-up Phone"]);
     // The next one gets another name.
     let saving = phone.saving(&wish("ada", &[])).unwrap();
-    assert_eq!(saving.names, ("Made-up Phone 2".into(), "Made-up Phone".into()));
+    assert_eq!(
+        saving.names,
+        ("Made-up Phone 2".into(), "Made-up Phone".into())
+    );
     assert_eq!(names(&saving.passkeys), ["Made-up Phone"]);
     assert_eq!(phone.view().total, 1);
 
@@ -382,10 +392,16 @@ fn the_new_one_takes_the_place_of_another() {
     let row = phone.saving(&wish("ada", &[])).unwrap().passkeys[0].id;
     let new = phone.save("ada", Home::InsteadOf(row), true);
     let rows = phone.passkeys(login);
-    assert_eq!((names(&rows), rows[1].aside), (vec!["Made-up Phone 2", "Made-up Phone"], true));
+    assert_eq!(
+        (names(&rows), rows[1].aside),
+        (vec!["Made-up Phone 2", "Made-up Phone"], true)
+    );
     // The website may know the old one, which a person wants no more.
     assert!(phone.saving(&wish("ada", &[&old.id])).is_ok());
-    assert_eq!(phone.saving(&wish("ada", &[&new.id])).err(), Some(Refusal::Exists));
+    assert_eq!(
+        phone.saving(&wish("ada", &[&new.id])).err(),
+        Some(Refusal::Exists)
+    );
     let json = entry(&[]);
     let offered = phone.offered(&json, "ada");
     assert_eq!(offered.len(), 1);
@@ -420,7 +436,13 @@ fn nobody_else_gets_an_answer() {
     let mut phone = Phone::ready();
     phone.save("ada", Home::Separate, true);
     let json = entry(&[]);
-    assert_eq!(phone.accounts(&json, "https://id.example.org:8443").unwrap().len(), 1);
+    assert_eq!(
+        phone
+            .accounts(&json, "https://id.example.org:8443")
+            .unwrap()
+            .len(),
+        1
+    );
     // The one above it may not, and neither may one that looks like it.
     for page in [
         "https://example.org",
@@ -440,7 +462,10 @@ fn nobody_else_gets_an_answer() {
             on_device: false,
         };
         let answer = phone.website(WebsiteAsk::SaveNow(asking, Box::new(new)));
-        assert!(matches!(answer, Website::Refused(Refusal::Address)), "{page}");
+        assert!(
+            matches!(answer, Website::Refused(Refusal::Address)),
+            "{page}"
+        );
     }
     // A website that asks for its own passkeys hears nothing about others.
     let own = json.replace(SITE, "evil.example");

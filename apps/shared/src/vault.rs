@@ -36,9 +36,9 @@ use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
-pub use words::explain;
 pub(crate) use websites::key;
 pub use websites::{Account, Asking, DeviceKeys, New, Saving, Website, WebsiteAsk};
+pub use words::explain;
 use words::{bad, plain, uncertain};
 use zeroize::Zeroizing;
 

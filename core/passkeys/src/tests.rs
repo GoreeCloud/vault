@@ -560,7 +560,10 @@ fn a_key_that_belongs_to_a_device() {
         .ok()
         .unwrap();
     let answer: Value = serde_json::from_str(&answer).unwrap();
-    assert_eq!((bytes(&answer["id"]), &passkey.id), (vec![9; 32], &vec![9; 32]));
+    assert_eq!(
+        (bytes(&answer["id"]), &passkey.id),
+        (vec![9; 32], &vec![9; 32])
+    );
     assert_eq!(
         (&*passkey.address, &*passkey.account),
         ("example.org", "ada")
