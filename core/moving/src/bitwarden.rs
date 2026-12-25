@@ -107,7 +107,9 @@ pub fn read(export: &Value, now: u64) -> Brought {
                 raw.known("private", text(&item["sshKey"]["privateKey"]));
                 raw.known("public", text(&item["sshKey"]["publicKey"]));
             }
-            Kind::Other => raw.left("Vault does not know this kind of item. Compare it with the original."),
+            Kind::Other => {
+                raw.left("Vault does not know this kind of item. Compare it with the original.")
+            }
             _ => {}
         }
         // Everything of a kind that is not known, so that nothing gets lost.
@@ -123,7 +125,11 @@ pub fn read(export: &Value, now: u64) -> Brought {
         for field in list(&item["fields"]) {
             // 0 is a text, 1 is hidden, 2 is yes or no, 3 points to another field.
             if field["type"] != 3 {
-                raw.other(text(&field["name"]), text(&field["value"]), field["type"] == 1);
+                raw.other(
+                    text(&field["name"]),
+                    text(&field["value"]),
+                    field["type"] == 1,
+                );
             }
         }
         earlier += list(&item["passwordHistory"]).len();
@@ -143,10 +149,16 @@ impl Brought {
             });
         };
         if removed > 0 {
-            tell("The trash", format!("{removed} in the trash were left there."));
+            tell(
+                "The trash",
+                format!("{removed} in the trash were left there."),
+            );
         }
         if earlier > 0 {
-            tell("Earlier passwords", format!("{earlier} that were replaced long ago were left out."));
+            tell(
+                "Earlier passwords",
+                format!("{earlier} that were replaced long ago were left out."),
+            );
         }
     }
 }

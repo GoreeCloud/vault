@@ -107,9 +107,7 @@ fn spoken(sort: &str, value: &Value) -> String {
             let both = both.as_u64().unwrap_or_default();
             month(&(both % 100).to_string(), &(both / 100).to_string())
         }
-        ("email", Value::Object(email)) => {
-            email.get("email_address").map_or("", text).to_owned()
-        }
+        ("email", Value::Object(email)) => email.get("email_address").map_or("", text).to_owned(),
         (_, Value::String(text)) => text.clone(),
         (_, Value::Number(number)) => number.to_string(),
         (_, Value::Bool(yes)) => if *yes { "Yes" } else { "No" }.to_owned(),
@@ -202,7 +200,11 @@ fn item(item: &Value, vault: &str, now: u64) -> Raw {
             }
         }
     }
-    let note = if raw.kind == Kind::Note { "text" } else { "note" };
+    let note = if raw.kind == Kind::Note {
+        "text"
+    } else {
+        "note"
+    };
     raw.known(note, text(&details["notesPlain"]));
     for section in list(&details["sections"]) {
         for one in list(&section["fields"]) {
@@ -235,7 +237,11 @@ pub fn read(export: &Value, now: u64) -> Brought {
         let name = text(&vault["attrs"]["name"]);
         for one in list(&vault["items"]) {
             // Early versions of this file had one more level.
-            let one = if one["item"].is_object() { &one["item"] } else { one };
+            let one = if one["item"].is_object() {
+                &one["item"]
+            } else {
+                one
+            };
             earlier += list(&one["details"]["passwordHistory"]).len();
             item(one, name, now).finish(&mut out);
         }

@@ -18,7 +18,9 @@ fn login(raw: &mut Raw, content: &Value) {
     // Until 2024 there was one field for both.
     let old = text(&content["username"]);
     let (email, user) = (text(&content["itemEmail"]), text(&content["itemUsername"]));
-    let mut names = [user, email, old].into_iter().filter(|name| !name.is_empty());
+    let mut names = [user, email, old]
+        .into_iter()
+        .filter(|name| !name.is_empty());
     let first = names.next().unwrap_or_default();
     raw.known("login", first);
     if !email.is_empty() && email != first {
@@ -114,7 +116,11 @@ pub fn read(export: &Value, now: u64) -> Brought {
         told: Vec::new(),
     };
     let mut removed = 0;
-    for vault in export["vaults"].as_object().into_iter().flat_map(|v| v.values()) {
+    for vault in export["vaults"]
+        .as_object()
+        .into_iter()
+        .flat_map(|v| v.values())
+    {
         let folder = text(&vault["name"]);
         for item in list(&vault["items"]) {
             if item["state"] == 2 {

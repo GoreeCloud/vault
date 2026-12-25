@@ -61,18 +61,32 @@ enum Column {
 fn column(name: &str) -> Column {
     match &*name.trim().to_lowercase() {
         "name" | "title" | "account" | "item name" | "entry" => Column::Name,
-        "username" | "login_username" | "user name" | "user" | "login" | "login name" => Column::User,
+        "username" | "login_username" | "user name" | "user" | "login" | "login name" => {
+            Column::User
+        }
         "email" => Column::Email,
         "password" | "login_password" => Column::Password,
-        "url" | "login_uri" | "website" | "web site" | "website address" | "uri" | "urls" => Column::Site,
+        "url" | "login_uri" | "website" | "web site" | "website address" | "uri" | "urls" => {
+            Column::Site
+        }
         "note" | "notes" | "extra" | "comment" | "comments" => Column::Note,
         "totp" | "login_totp" | "otpauth" | "otpurl" | "otpsecret" | "otp" => Column::Totp,
         "folder" | "grouping" | "group" | "vault" | "collections" | "category" => Column::Folder,
         "favorite" | "fav" | "favourite" => Column::Favorite,
         "type" => Column::Type,
-        "guid" | "timecreated" | "timelastused" | "timepasswordchanged" | "createtime"
-        | "modifytime" | "created" | "last modified" | "icon" | "reprompt" | "httprealm"
-        | "formactionorigin" | "autofill" => Column::Useless,
+        "guid"
+        | "timecreated"
+        | "timelastused"
+        | "timepasswordchanged"
+        | "createtime"
+        | "modifytime"
+        | "created"
+        | "last modified"
+        | "icon"
+        | "reprompt"
+        | "httprealm"
+        | "formactionorigin"
+        | "autofill" => Column::Useless,
         _ => Column::Other,
     }
 }
@@ -163,7 +177,10 @@ fn item(head: &[String], columns: &[Column], row: &Row, now: u64) -> Raw {
             raw.other("website", site, false);
         }
     }
-    raw.known(if kind == Kind::Note { "text" } else { "note" }, get(Column::Note));
+    raw.known(
+        if kind == Kind::Note { "text" } else { "note" },
+        get(Column::Note),
+    );
     raw.other("totp", get(Column::Totp), true);
     for ((name, column), cell) in head.iter().zip(columns).zip(row) {
         if *column == Column::Other {
@@ -199,7 +216,9 @@ pub fn read(text: &str, now: u64) -> Result<Brought, Problem> {
     let first = text.lines().next().unwrap_or_default();
     let mut commas = [',', ';', '\t'].into_iter();
     let comma = commas.find(|comma| {
-        let head = first.split(*comma).map(|name| column(name.trim_matches('"')));
+        let head = first
+            .split(*comma)
+            .map(|name| column(name.trim_matches('"')));
         let known = head.filter(|column| !matches!(column, Column::Other | Column::Useless));
         known.count() >= 2
     });
@@ -207,7 +226,10 @@ pub fn read(text: &str, now: u64) -> Result<Brought, Problem> {
     let (head, rows) = rows.split_first().ok_or(Problem::Unknown)?;
     let head: Vec<String> = head.iter().map(|name| name.trim().to_lowercase()).collect();
     let columns: Vec<_> = head.iter().map(|name| column(name)).collect();
-    if !columns.iter().any(|c| matches!(c, Column::Password | Column::Note)) {
+    if !columns
+        .iter()
+        .any(|c| matches!(c, Column::Password | Column::Note))
+    {
         return Err(Problem::Unknown);
     }
     let mut out = Brought {
@@ -218,7 +240,9 @@ pub fn read(text: &str, now: u64) -> Result<Brought, Problem> {
     for row in rows {
         let mut raw = item(&head, &columns, row, now);
         if row.len() != head.len() {
-            raw.left("Its line has not as many columns as the first one. Compare it with the original.");
+            raw.left(
+                "Its line has not as many columns as the first one. Compare it with the original.",
+            );
         }
         raw.finish(&mut out);
     }

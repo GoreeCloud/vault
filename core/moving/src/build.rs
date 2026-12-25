@@ -73,7 +73,9 @@ impl Raw {
         let mut others = (2..).map(|n| format!("{wanted}-{n}"));
         match taken(wanted) {
             false => wanted.to_owned(),
-            true => others.find(|label| !taken(label)).expect("some number is free"),
+            true => others
+                .find(|label| !taken(label))
+                .expect("some number is free"),
         }
     }
 
@@ -158,7 +160,10 @@ impl Raw {
             field.text = text.into();
         }
         if cleaned {
-            self.tell(out, "Signs that nobody can see were taken out of its text.".into());
+            self.tell(
+                out,
+                "Signs that nobody can see were taken out of its text.".into(),
+            );
         }
         for left in std::mem::take(&mut self.left) {
             self.tell(out, left);
@@ -173,7 +178,13 @@ impl Raw {
     fn finish_login(mut self, out: &mut Brought) {
         let [login, site, note, password] =
             ["login", "site", "note", "password"].map(|label| self.take(label));
-        let parts = [&*self.name, login.trim(), site.trim(), note.trim_end(), &password];
+        let parts = [
+            &*self.name,
+            login.trim(),
+            site.trim(),
+            note.trim_end(),
+            &password,
+        ];
         let entry = match Entry::new(parts, self.changed) {
             Ok(entry) => entry,
             Err(why) => {
@@ -198,10 +209,17 @@ impl Raw {
         // A login of Vault has five fields. The others go into a record beside it.
         if !self.fields.is_empty() {
             let name = format!("{}, more", self.name);
-            let names: Vec<_> = self.fields.iter().map(|f| f.label.replace('-', " ")).collect();
+            let names: Vec<_> = self
+                .fields
+                .iter()
+                .map(|f| f.label.replace('-', " "))
+                .collect();
             self.tell(
                 out,
-                format!("Vault keeps this beside it, in \u{201c}{name}\u{201d}: {}.", names.join(", ")),
+                format!(
+                    "Vault keeps this beside it, in \u{201c}{name}\u{201d}: {}.",
+                    names.join(", ")
+                ),
             );
             self.kind = Kind::Other;
             self.favorite = false;
