@@ -2,7 +2,8 @@
 //! What the website gets back.
 
 use base64ct::{Base64UrlUnpadded, Encoding};
-use p256::ecdsa::{Signature, SigningKey, signature::Signer};
+use p256::ecdsa::signature::{Signer, Verifier};
+use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use p256::pkcs8::EncodePublicKey;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -22,8 +23,31 @@ const KEY_FOLLOWS: u8 = 0x40;
 pub struct Truth {
     /// The person was just checked, with a finger, a face or the passphrase.
     pub checked: bool,
-    /// There is a copy of the passkey somewhere else, such as a backup.
+    /// There is a copy of the passkey somewhere else, such as a backup. It says
+    /// nothing about a passkey that belongs to one device.
     pub copied: bool,
+}
+
+/// A private key that the protected place of this device keeps, and that nobody
+/// can read, not even Vault. It is for the curve P-256.
+pub trait DeviceKey {
+    /// The public half: a 4, then x and y with 32 bytes each.
+    fn public(&self) -> [u8; 65];
+    /// ECDSA with SHA-256 over `message`, in the form DER. `None` if the device
+    /// did not sign, for example because nobody touched it.
+    fn sign(&self, message: &[u8]) -> Option<Vec<u8>>;
+}
+
+/// What a website knows about a passkey that belongs to this device. The key is
+/// not in here.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OnDevice {
+    pub id: Vec<u8>,
+    pub address: String,
+    /// The user's number at the website.
+    pub user: Vec<u8>,
+    pub account: String,
+    pub shown: String,
 }
 
 /// What the browser says about the page that is open. The website checks it.
@@ -55,13 +79,15 @@ fn text(bytes: &[u8]) -> String {
     Base64UrlUnpadded::encode_string(bytes)
 }
 
-/// Always says that the passkey can be copied, because backups hold it. The
-/// counter of uses stays zero, which WebAuthn allows for just that reason.
-fn about(address: &str, truth: Truth, more: u8) -> Vec<u8> {
+/// Says that the passkey can be copied, because backups hold it, unless it
+/// belongs to this device. The counter of uses stays zero, which WebAuthn allows
+/// for just that reason.
+fn about(address: &str, truth: Truth, bound: bool, more: u8) -> Vec<u8> {
     let mut out = Sha256::digest(address.as_bytes()).to_vec();
     let checked = if truth.checked { PERSON_CHECKED } else { 0 };
     let copied = if truth.copied { IS_COPIED } else { 0 };
-    out.push(PERSON_THERE | checked | CAN_BE_COPIED | copied | more);
+    let copies = if bound { 0 } else { CAN_BE_COPIED | copied };
+    out.push(PERSON_THERE | checked | copies | more);
     out.extend_from_slice(&[0; 4]);
     out
 }
@@ -84,8 +110,8 @@ fn new_key() -> Result<(SigningKey, Zeroizing<[u8; 32]>), Refusal> {
 }
 
 /// The public key in the form that WebAuthn wants: a map with five entries.
-fn public(key: &SigningKey) -> Vec<u8> {
-    let point = key.verifying_key().to_sec1_point(false);
+fn public(key: &VerifyingKey) -> Vec<u8> {
+    let point = key.to_sec1_point(false);
     let (x, y) = (&point.as_bytes()[1..33], &point.as_bytes()[33..]);
     // An elliptic curve (1: 2), ES256 (3: -7), P-256 (-1: 1), then -2: x and -3: y.
     [
@@ -109,21 +135,79 @@ pub fn make<'a>(
     page: Page,
     now: u64,
 ) -> Result<(Passkey, String), Refusal> {
+    let have = have.into_iter().map(|p| (&*p.address, &p.id[..]));
+    may_make(asked, have, truth)?;
+    let (key, bytes) = new_key()?;
+    let id = random::<32>()?;
+    let answer = made(asked, &id, key.verifying_key(), truth, false, page);
+    let passkey = Passkey {
+        id: id.to_vec(),
+        address: asked.address.clone(),
+        user: asked.user.clone(),
+        account: asked.account.clone(),
+        shown: asked.shown.clone(),
+        name: asked.address.chars().take(MAX_NAME).collect(),
+        made: now,
+        key: bytes,
+    };
+    Ok((passkey, answer))
+}
+
+/// The same with a key that belongs to this device. `have` is the address and
+/// the number of every passkey that works on this device: a website may already
+/// know passkeys of the other devices, and those are no reason to refuse.
+pub fn make_on_device<'a>(
+    asked: &Making,
+    have: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+    truth: Truth,
+    page: Page,
+    key: &impl DeviceKey,
+) -> Result<(OnDevice, String), Refusal> {
+    may_make(asked, have, truth)?;
+    let point = key.public();
+    let public = VerifyingKey::from_sec1_bytes(&point).map_err(|_| Refusal::Device)?;
+    let id = random::<32>()?;
+    let answer = made(asked, &id, &public, truth, true, page);
+    let passkey = OnDevice {
+        id: id.to_vec(),
+        address: asked.address.clone(),
+        user: asked.user.clone(),
+        account: asked.account.clone(),
+        shown: asked.shown.clone(),
+    };
+    Ok((passkey, answer))
+}
+
+fn may_make<'a>(
+    asked: &Making,
+    have: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+    truth: Truth,
+) -> Result<(), Refusal> {
     if asked.must_check && !truth.checked {
         return Err(Refusal::NotChecked);
     }
-    let known = |p: &Passkey| p.address == asked.address && asked.known.contains(&p.id);
-    if have.into_iter().any(known) {
-        return Err(Refusal::Exists);
+    let named = |id: &[u8]| asked.known.iter().any(|known| known == id);
+    let mut have = have.into_iter();
+    match have.any(|(address, id)| address == asked.address && named(id)) {
+        true => Err(Refusal::Exists),
+        false => Ok(()),
     }
-    let (key, bytes) = new_key()?;
-    let id = random::<32>()?;
-    let mut about = about(&asked.address, truth, KEY_FOLLOWS);
+}
+
+fn made(
+    asked: &Making,
+    id: &[u8; 32],
+    key: &VerifyingKey,
+    truth: Truth,
+    bound: bool,
+    page: Page,
+) -> String {
+    let mut about = about(&asked.address, truth, bound, KEY_FOLLOWS);
     // Which product made the key: not told, so sixteen zeros.
     about.extend_from_slice(&[0; 16]);
     about.extend_from_slice(&[0, 32]);
-    about.extend_from_slice(&*id);
-    about.extend_from_slice(&public(&key));
+    about.extend_from_slice(id);
+    about.extend_from_slice(&public(key));
     let length = u8::try_from(about.len()).expect("it always has the same length");
     // {"fmt": "none", "attStmt": {}, "authData": about}
     let object = [
@@ -132,7 +216,7 @@ pub fn make<'a>(
         &about,
     ]
     .concat();
-    let public = key.verifying_key().to_public_key_der();
+    let public = key.to_public_key_der();
     let public = public.expect("a key of this kind always has this form");
     let results = match asked.wants_properties {
         true => json!({"credProps": {"rk": true}}),
@@ -146,17 +230,7 @@ pub fn make<'a>(
         "publicKeyAlgorithm": -7,
         "transports": ["internal", "hybrid"],
     });
-    let passkey = Passkey {
-        id: id.to_vec(),
-        address: asked.address.clone(),
-        user: asked.user.clone(),
-        account: asked.account.clone(),
-        shown: asked.shown.clone(),
-        name: asked.address.chars().take(MAX_NAME).collect(),
-        made: now,
-        key: bytes,
-    };
-    Ok((passkey, whole(&id[..], response, results)))
+    whole(id, response, results)
 }
 
 /// Signs in. Call this only after the person agreed to this website and account.
@@ -166,25 +240,62 @@ pub fn sign(
     truth: Truth,
     page: Page,
 ) -> Result<String, Refusal> {
-    if passkey.address != asked.address {
-        return Err(Refusal::OtherWebsite);
-    }
-    if !asked.wants(passkey) {
-        return Err(Refusal::NotAsked);
-    }
-    if asked.must_check && !truth.checked {
-        return Err(Refusal::NotChecked);
-    }
-    let about = about(&passkey.address, truth, 0);
+    may_sign(asked, &passkey.address, &passkey.id, truth)?;
+    let about = about(&passkey.address, truth, false, 0);
     let key = SigningKey::from_slice(&*passkey.key).expect("checked when it was read");
     let signature: Signature = key.sign(&[&about[..], &page.hash()].concat());
+    let signature = signature.to_der();
+    Ok(signed(
+        &passkey.id,
+        &passkey.user,
+        &about,
+        signature.as_bytes(),
+        page,
+    ))
+}
+
+/// The same with a key that belongs to this device.
+pub fn sign_on_device(
+    asked: &SigningIn,
+    passkey: &OnDevice,
+    truth: Truth,
+    page: Page,
+    key: &impl DeviceKey,
+) -> Result<String, Refusal> {
+    may_sign(asked, &passkey.address, &passkey.id, truth)?;
+    let public = VerifyingKey::from_sec1_bytes(&key.public()).map_err(|_| Refusal::Device)?;
+    let about = about(&passkey.address, truth, true, 0);
+    let message = [&about[..], &page.hash()].concat();
+    let signature = key.sign(&message).ok_or(Refusal::Device)?;
+    // A website would refuse a wrong one, and nobody would know why.
+    let right = Signature::from_der(&signature).map_err(|_| Refusal::Device)?;
+    public
+        .verify(&message, &right)
+        .map_err(|_| Refusal::Device)?;
+    Ok(signed(&passkey.id, &passkey.user, &about, &signature, page))
+}
+
+fn may_sign(asked: &SigningIn, address: &str, id: &[u8], truth: Truth) -> Result<(), Refusal> {
+    if address != asked.address {
+        return Err(Refusal::OtherWebsite);
+    }
+    if !asked.wants_id(id) {
+        return Err(Refusal::NotAsked);
+    }
+    match asked.must_check && !truth.checked {
+        true => Err(Refusal::NotChecked),
+        false => Ok(()),
+    }
+}
+
+fn signed(id: &[u8], user: &[u8], about: &[u8], signature: &[u8], page: Page) -> String {
     let response = json!({
         "clientDataJSON": page.text(),
-        "authenticatorData": text(&about),
-        "signature": text(signature.to_der().as_bytes()),
-        "userHandle": text(&passkey.user),
+        "authenticatorData": text(about),
+        "signature": text(signature),
+        "userHandle": text(user),
     });
-    Ok(whole(&passkey.id, response, json!({})))
+    whole(id, response, json!({}))
 }
 
 fn whole(id: &[u8], response: Value, results: Value) -> String {
@@ -202,7 +313,15 @@ fn whole(id: &[u8], response: Value, results: Value) -> String {
 impl SigningIn {
     /// Whether this passkey answers what the website asks.
     pub fn wants(&self, passkey: &Passkey) -> bool {
-        self.address == passkey.address
-            && (self.wanted.is_empty() || self.wanted.contains(&passkey.id))
+        self.address == passkey.address && self.wants_id(&passkey.id)
+    }
+
+    fn wants_id(&self, id: &[u8]) -> bool {
+        self.wanted.is_empty() || self.wanted.iter().any(|wanted| wanted == id)
+    }
+
+    /// The numbers of the passkeys that will do, or none if any will.
+    pub fn wanted(&self) -> &[Vec<u8>] {
+        &self.wanted
     }
 }

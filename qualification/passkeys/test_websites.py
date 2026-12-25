@@ -59,7 +59,7 @@ class Phone:
         self.program.wait(10)
         self.program.stdout.close()
 
-    def ask(self, make, asked, page=PAGE, checked=True, copied=False):
+    def ask(self, make, asked, page=PAGE, checked=True, copied=False, bound=False):
         """What the browser does: it adds which page is open."""
         asked = asked if isinstance(asked, str) else json.dumps(asked)
         about = {
@@ -75,6 +75,7 @@ class Phone:
             "text": json.dumps(about),
             "checked": checked,
             "copied": copied,
+            "bound": bound,
         }
         self.program.stdin.write(json.dumps(request) + "\n")
         self.program.stdin.flush()
@@ -134,6 +135,34 @@ class Websites(unittest.TestCase):
             self.assertEqual(result.new_sign_count, 0)
             self.assertEqual(result.credential_backed_up, copied)
             self.assertEqual(data(answer["response"]["userHandle"]), b"ada")
+
+    def test_duo_accepts_a_passkey_that_belongs_to_one_device(self):
+        account, _ = self.duo_registers(bound=True)
+        self.assertEqual(account.credential_device_type, "single_device")
+        self.assertFalse(account.credential_backed_up)
+        for copied in (False, True):
+            result, _ = self.duo_signs_in(account, bound=True, copied=copied)
+            self.assertEqual(result.credential_device_type, "single_device")
+            self.assertFalse(result.credential_backed_up)
+        # One for each device, all for the same account.
+        other, _ = self.duo_registers(bound=True)
+        self.assertNotEqual(other.credential_id, account.credential_id)
+        self.duo_signs_in(other, bound=True)
+        with self.assertRaises(WebAuthnException):
+            self.duo_signs_in(account, bound=True)
+
+    def test_yubico_accepts_a_passkey_that_belongs_to_one_device(self):
+        server = yubico()
+        user = PublicKeyCredentialUserEntity(id=b"fay", name="fay")
+        options, state = server.register_begin(user)
+        options = dict(options)["publicKey"]
+        answer = json.loads(self.phone.ask(True, options, bound=True)["answer"])
+        account = server.register_complete(state, answer).credential_data
+        options, state = server.authenticate_begin([account])
+        options = dict(options)["publicKey"]
+        answer = json.loads(self.phone.ask(False, options, bound=True)["answer"])
+        found = server.authenticate_complete(state, [account], answer)
+        self.assertEqual(found.credential_id, account.credential_id)
 
     def test_duo_learns_that_nobody_was_checked(self):
         account, _ = self.duo_registers(checked=False)

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-24T19:12:00-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-25T08:14:19-06:00 |
 | External edition | Not assigned |
 
 A chamber stores bytes for each item and does not look into them. This is what the bytes mean for a secure note, an SSH key, a token and a record of your own. [Passwords have a format of their own](PASSWORD-ENTRY.md). The code is in [`core/records`](../core/records/src/lib.rs). Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.
@@ -43,7 +43,7 @@ Example, a record named `A` with the secret field `pin` that holds `42`:
 
 A field that is secret in that list is always stored as a secret, whoever adds it.
 
-Labels that begin with `vault-` belong to Vault itself. The field `vault-kind` holds the word of a kind that has no number in [the chamber format](CHAMBER-FORMAT.md#body), such as `wifi`. The field `vault-place` makes a record [a place](#places). The field `vault-action` holds [an action that an assistant may use](../apps/cli/README.md#for-assistants).
+Labels that begin with `vault-` belong to Vault itself. The field `vault-kind` holds the word of a kind that has no number in [the chamber format](CHAMBER-FORMAT.md#body), such as `wifi`. The field `vault-place` makes a record [a place](#places). The field `vault-passkey` makes it [the card of a passkey](MANY-PASSKEYS.md#what-a-card-holds). The field `vault-action` holds [an action that an assistant may use](../apps/cli/README.md#for-assistants).
 
 ## Places
 
