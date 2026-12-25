@@ -841,7 +841,13 @@ def passkeys(phone, passed):
     phone.shell(f"cat /data/local/tmp/six.tar | run-as {APP} sh -c 'cd files && tar xf - && cp before/settings.txt vault/settings.txt'")
     phone.start()
     phone.open(OTHER)
-    phone.see("Your profile", 60)
+    end = time.time() + 60
+    while not phone.look("Your profile"):
+        # A phone that keeps its counter outside of the folder does not know this vault.
+        if phone.look("Restore this copy"):
+            phone.tap("Restore this copy")
+        assert time.time() < end, phone.said()
+        time.sleep(1)
     for name in ("dark", "light"):
         phone.logins()
         phone.see("6 passkeys")
