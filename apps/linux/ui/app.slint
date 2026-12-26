@@ -66,6 +66,12 @@ export component App inherits Window {
     property <length> wide: root.width;
     property <length> high: root.height;
     changed wide => { Guide.offer(); }
+    /// Ctrl and F search from anywhere, except from a form that would be lost.
+    public function look() -> bool {
+        if (root.at-the-door || root.guided || Guide.shown || State.page == Page.edit) { return false; }
+        State.visit(At.search);
+        return true;
+    }
     changed high => { Guide.offer(); }
 
     // Every key counts as a sign that somebody is there.
@@ -79,11 +85,6 @@ export component App inherits Window {
             if (event.text == Key.Escape && State.place == Place.setting-up && State.step == 1 && Guide.begun) {
                 Guide.begun = false;
                 Guide.keep();
-                return accept;
-            }
-            // Search from anywhere, except from a form that would be lost.
-            if (event.modifiers.control && (event.text == "f" || event.text == "F") && !root.at-the-door && !root.guided && State.page != Page.edit) {
-                State.visit(At.search);
                 return accept;
             }
             reject

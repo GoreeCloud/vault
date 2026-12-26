@@ -6,7 +6,9 @@ use crate::desk;
 use crate::guide::{Hole, Memory, Progress, veil};
 use goreecloud_vault_app::vault::{self, Ask, Capture, Effect, Setting, Vault, View};
 use goreecloud_vault_passwords::Kinds;
-use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+use slint::winit_030::winit::event::{ElementState, WindowEvent};
+use slint::winit_030::winit::keyboard::Key;
+use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 use std::cell::Cell as Flag;
 use std::rc::Rc;
@@ -305,11 +307,26 @@ fn fixed_width() -> SharedString {
 /// does not press something that nobody could see.
 const UNCOVER: Duration = Duration::from_millis(150);
 
-/// Tell the window whether it is the one that somebody uses.
+/// Tell the window whether it is the one that somebody uses, and when they want to
+/// search. The toolkit passes a key on only if something on the page can get it.
 fn watch_front(app: &App) {
     let weak = app.as_weak();
     let front = Rc::new(Flag::new(true));
+    let control = Flag::new(false);
     app.window().on_winit_window_event(move |_, event| {
+        match event {
+            WindowEvent::ModifiersChanged(now) => control.set(now.state().control_key()),
+            WindowEvent::KeyboardInput { event, .. }
+                if control.get()
+                    && event.state == ElementState::Pressed
+                    && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("f")) =>
+            {
+                if weak.upgrade().is_some_and(|app| app.invoke_look()) {
+                    return EventResult::PreventDefault;
+                }
+            }
+            _ => {}
+        }
         if let WindowEvent::Focused(now) = *event {
             front.set(now);
             let set = |weak: &slint::Weak<App>, now| {
