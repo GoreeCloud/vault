@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-25T08:20:12-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026, a proposal. Only [the passkey library](PASSKEYS.md) and [the rules for several passkeys in one login](MANY-PASSKEYS.md) exist, and [Vault itself answers websites](ANDROID-PASSKEYS.md) in the preview for Android. The app of its own, its chamber and the connection between the two apps are not built. It is about Android first; [Linux](#linux) is at the end.

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.43 |
-| Last edited | 2026-12-25T13:26:57-06:00 |
+| Internal revision | rev.44 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.

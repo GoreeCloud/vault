@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-24T12:36:00-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.

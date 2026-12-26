@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.1 |
-| Last edited | 2026-12-25T17:00:00-06:00 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 A website in a browser can ask Vault for a passkey, and Vault can sign a person in with it. Android stands between the two: it asks Vault what it has and shows the list. This page says what Vault does there, and what it refuses. The code is in [`apps/shared`](../apps/shared/src/vault/websites.rs) and [`apps/android`](../apps/android/README.md).

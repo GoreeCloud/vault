@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-25T08:14:19-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 A passkey signs a person in without a password. The website keeps a public key, and Vault keeps the private one and signs with it. This is what a passkey holds in Vault, how Vault makes one, and what it answers a website. The code is in [`core/passkeys`](../core/passkeys/src/lib.rs). [The preview for Android](ANDROID-PASSKEYS.md) uses it, for made-up websites only. Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.

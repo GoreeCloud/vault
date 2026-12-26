@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.38 |
-| Last edited | 2026-12-25T13:26:57-06:00 |
+| Internal revision | rev.39 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).

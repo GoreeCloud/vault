@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.14 |
-| Last edited | 2026-12-25T04:29:39-06:00 |
+| Internal revision | rev.15 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). Everything that Vault is meant to become is compared with what exists in [the whole of Vault](SCOPE.md). A model or a trial program for something does not make it a feature.

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-25T10:04:27-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 Status: December 25, 2026. The owner wrote down everything that Vault is meant to become, in 32 areas. This page compares that with what exists. It is a goal, not a description of a product: Vault is a preview, and nothing in it may hold a real password. What can be tried is in [implemented features](IMPLEMENTED%20FEATURES.md).

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T13:53:00-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026, a proposal. Only [passkeys on Android](ANDROID-PASSKEYS.md) are built, for made-up websites. The owner asked for "various autofill options for Android, ios, browser extension, and more". What can be filled in is in [kinds of items](ITEM-KINDS.md).

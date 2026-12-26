@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-25T10:04:16-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 A login in Vault is an account. It can have a password, codes, notes and any number of passkeys. Some websites, such as GoreeCloud Identity, want a passkey of its own for each device. All of them belong into one login. This page says how that is stored and what Vault does with it. The code is in [`core/records`](../core/records/src/passkeys.rs) and [`apps/shared`](../apps/shared/src/vault/passkeys.rs).
