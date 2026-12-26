@@ -92,6 +92,7 @@ export component Tip inherits FocusScope {
         x: root.words-x;
         y: root.words-y;
         width: min(460px, root.width - self.x - 32px);
+        height: self.preferred-height;
         Words { text: "Tip " + (root.tip + 1) + " of 3"; color: Theme.amber; font-size: 15px; font-weight: 600; }
         Rectangle { height: 6px; }
         Heading { text: root.tip == 0 ? "Look for anything" : root.tip == 1 ? "Copy without looking" : "Going away?"; color: Theme.pale; }

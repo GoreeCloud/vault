@@ -189,8 +189,18 @@ def choices(desk, phrase):
     desk.press("Go to my vault")
 
 
+def whole(desk, width=1280, height=800):
+    """Everything about a tip is in the window, and close together."""
+    places = [desk.place_of(desk.sees(name)) for name in ("Got it", "No more tips")]
+    first = next(node for node in desk.all("label") if node.get_name().startswith("Tip "))
+    places.append(desk.place_of(first))
+    assert all(20 < x < width - 20 and 20 < y < height - 20 for x, y in places), places
+    assert places[0][1] - places[2][1] < 260, places
+
+
 def tips(desk, phrase):
     desk.sees("Look for anything")
+    whole(desk)
     desk.wait(lambda: focused(desk) == "Got it", "the tip cannot be read at once")
     desk.picture("26-tip-search")
     for name in ("No more tips", "Got it"):
@@ -204,6 +214,7 @@ def tips(desk, phrase):
     desk.wait(lambda: focused(desk) == "Search passwords" or desk.find("any", "Copy without looking"), "the button under the tip does nothing")
     desk.sees("Copy without looking")
     desk.sees("One click copies the password, even while it is hidden. After 30 seconds Vault clears it again.")
+    whole(desk)
     desk.picture("27-tip-copy")
     desk.leave()
     assert covered(desk), "a tip is not covered"
@@ -216,6 +227,7 @@ def tips(desk, phrase):
     assert clipboard() == "" or len(clipboard()) == 20
     desk.sees("Going away?")
     desk.sees("Lock it with one click. If you forget, Vault locks by itself after 5 minutes.")
+    whole(desk)
     desk.picture("28-tip-lock")
     restart(desk, phrase)
     desk.sees("Going away?")
@@ -247,9 +259,11 @@ def tips(desk, phrase):
     # Another size: the tip finds its button again.
     desk.resize(1080, 680)
     desk.sees("Copy without looking")
+    whole(desk, 1080, 680)
     desk.picture("31-small-tip")
     desk.press("Got it")
     desk.sees("Going away?")
+    whole(desk, 1080, 680)
     desk.picture("32-small-tip-lock")
     desk.press("No more tips")
     no_tip(desk)
