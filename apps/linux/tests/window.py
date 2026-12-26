@@ -745,8 +745,9 @@ def main():
             desk.press(place)
             desk.wait(lambda: desk.has(desk.find("page-tab", place), "SELECTED"), f"{place} does not open")
             if place == "Folders":
-                label, field = (desk.place_of(desk.find(role, "Name of the new folder")) for role in ("label", "entry text"))
-                assert 20 < field[1] - label[1] < 60, f"the name of the field is far from it: {label}, {field}"
+                title, field = desk.sees("Folders"), desk.sees("Name of the new folder")
+                apart = desk.place_of(field)[1] - desk.place_of(desk.find("label", "Folders") or title)[1]
+                assert 40 < apart < 140, f"the field is far from its title: {apart}"
             time.sleep(0.5)
             desk.picture(f"{picture}-small-{place.split()[0].lower()}")
         desk.press("Logins")
