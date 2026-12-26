@@ -207,7 +207,10 @@ private fun ForTheFinger(keeper: Keeper, shown: Shown, window: MainActivity, on:
             Fact(TURN, "After a restart Vault asks for the passphrase", colors.wheel, colors.text, colors.line, false)
             Fact(DAYS, "At least every three days too, so that you do not forget it", colors.wheel, colors.text, colors.line, false)
             // Only the first minutes of a new vault do without this.
-            if (asks) Field("Passphrase", field, Typing.HIDDEN, onDone = turnOn) { keeper.touch() }
+            if (asks) {
+                Gap(16)
+                Field("Passphrase", field, Typing.HIDDEN, onDone = turnOn) { keeper.touch() }
+            }
         }
         if (!ready && !already) Beware("This phone knows no fingerprint yet. Add one in Android's settings first.")
         if (shown.tone == "bad") Said(shown, Modifier.padding(24.dp, 14.dp))
