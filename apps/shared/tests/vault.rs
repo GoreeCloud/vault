@@ -772,6 +772,21 @@ fn is_covered_until_somebody_allows_pictures() {
 }
 
 #[test]
+fn only_an_offered_time_can_be_chosen() {
+    let (mut desk, _) = Desk::ready();
+    for (minutes, then) in [(15, 15), (7, 15), (0, 15), (u64::MAX, 15), (1, 1)] {
+        desk.ask(Ask::Setting(Setting::Lock(minutes)));
+        assert_eq!(desk.view().lock_after, then, "{minutes}");
+    }
+    desk.start();
+    assert_eq!(desk.view().lock_after, 1, "it is not stored");
+    desk.unlock(PHRASE);
+    desk.wait(60);
+    desk.ask(Ask::Tick);
+    assert_eq!(desk.view().place, Place::Locked);
+}
+
+#[test]
 fn only_a_lasting_choice_about_pictures_lasts() {
     let (mut desk, _) = Desk::ready();
     let choose = |desk: &mut Desk, capture| {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Page, State } from "state.slint";
+import { Guide, Page, State } from "state.slint";
 import { Heading, Look, Pick-row, Press, Status, Words } from "parts.slint";
 
 component Setting inherits VerticalLayout {
@@ -17,7 +17,7 @@ component Setting inherits VerticalLayout {
             alignment: center;
             spacing: 3px;
             Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 650; }
-            Text { text: root.about; color: Theme.soft; font-size: 15px; wrap: word-wrap; }
+            Text { text: root.about; color: Theme.soft; font-size: 15px; wrap: word-wrap; min-width: 200px; }
         }
         VerticalLayout { alignment: center; Press { text: root.value; spoken: root.title + ", " + root.value; clicked => { root.act(); } } }
     }
@@ -71,11 +71,60 @@ export component Settings inherits VerticalLayout {
     Setting { title: "Appearance"; about: "Light or dark."; value: Theme.dark ? "Dark" : "Light"; act => { State.change-appearance(); } }
     Setting { title: "Screenshots"; about: "What a picture of the screen can show of Vault."; value: "Choose"; act => { State.go(Page.screenshots); } }
     Setting { title: "Passphrase and recovery key"; about: "Changing one always changes both."; value: "Change"; act => { State.new-passphrase(); } }
+    Setting { title: "Support"; about: "The setup and the tips again, and reporting a problem."; value: "Open"; act => { State.support = true; } }
     Rectangle { height: 24px; }
-    Paragraph { text: "Report a bug at github.com/GoreeCloud/vault/issues. Never write a password, a user name or a website in a report. There is no private place for security problems yet: write only that you found one, and no details."; }
-    Rectangle { height: 8px; }
     Paragraph { text: "Vault for Linux, preview " + State.version + ". GPL-3.0-only. Made with Slint."; }
     Status { text: State.note; tone: State.tone; }
+}
+
+export component Support inherits VerticalLayout {
+    property <string> said;
+    padding: 64px;
+    padding-top: 28px;
+    alignment: start;
+    function copy() {
+        address.select-all();
+        address.copy();
+        root.said = "Address copied.";
+    }
+    HorizontalLayout {
+        alignment: start;
+        padding-left: -10px;
+        Press { text: "Settings"; spoken: "Back to the settings"; icon: @image-url("art/left.svg"); look: Look.link; size: 16px; side: 8px; clicked => { State.support = false; } }
+    }
+    Heading { text: "Support"; }
+    Rectangle { height: 24px; }
+    Rectangle { height: 2px; background: Theme.line; }
+    Setting {
+        title: "Go through the setup again";
+        about: "Your vault and your passphrase stay as they are.";
+        value: "Begin";
+        act => {
+            State.support = false;
+            State.go(Page.passwords);
+            Guide.go(1);
+        }
+    }
+    Setting {
+        title: "Show the tips again";
+        about: "They appear once more where they belong.";
+        value: "Show";
+        act => {
+            Guide.tip = 0;
+            Guide.keep();
+            root.said = "The tips are back.";
+        }
+    }
+    Setting { title: "Report a problem"; about: "At github.com/GoreeCloud/vault/issues. Never write a password, a user name or a website in a report."; value: "Copy the address"; act => { root.copy(); } }
+    Setting { title: "Report a security problem"; about: "There is no private place for this yet. Write only that you found one, and no details."; value: "Copy the address"; act => { root.copy(); } }
+    Rectangle { height: 18px; }
+    Status { text: root.said; tone: 1; min-height: 22px; }
+    // Only to have something that can be copied.
+    Rectangle {
+        height: 0px;
+        clip: true;
+        address := TextInput { text: "https://github.com/GoreeCloud/vault/issues"; read-only: true; enabled: false; opacity: 0; accessible-role: none; }
+    }
 }
 
 component Capture-choice inherits VerticalLayout {

@@ -2,6 +2,7 @@
 //! Between the window and the vault: clicks go one way, the view comes back.
 
 use crate::clipboard::Copier;
+use crate::guide::{Hole, Memory, Progress, veil};
 use goreecloud_vault_app::vault::{self, Ask, Capture, Effect, Setting, Tone, Vault, View};
 use goreecloud_vault_passwords::Kinds;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
@@ -40,10 +41,86 @@ fn lines(lines: &[vault::Line]) -> ModelRc<Line> {
 /// In the order in which the window lists them.
 const CAPTURES: [Capture; 3] = [Capture::Block, Capture::UntilLocked, Capture::Always];
 
+/// Long enough to see how something went before a tip comes over it.
+const READ: Duration = Duration::from_secs(4);
+/// Until the page is drawn and its buttons said where they are.
+const DRAWN: Duration = Duration::from_millis(80);
+const TIPS: i32 = 3;
+
+/// Whether a tip may come now. It never covers a secret, or what Vault just said.
+fn is_free(app: &App) -> bool {
+    let (state, guide) = (State::get(app), Guide::get(app));
+    let seen = state.get_in_front() || !state.get_covered_when_left();
+    guide.get_tip() < TIPS
+        && guide.get_step() == 0
+        && state.get_place() == Place::Open
+        && state.get_step() == 0
+        && state.get_page() == Page::Passwords
+        && !state.get_password_shown()
+        && seen
+}
+
+/// Take away the tip, if there is one, and bring the next if its button is there.
+fn offer_tip(app: &App) {
+    let guide = Guide::get(app);
+    guide.set_shown(false);
+    guide.set_veil(slint::Image::default());
+    guide.set_spot(Spot::default());
+    let ticket = guide.get_asked().wrapping_add(1);
+    guide.set_asked(ticket);
+    if !is_free(app) {
+        return;
+    }
+    let said = !State::get(app).get_note().is_empty();
+    let app = app.as_weak();
+    let wait = if said { READ } else { DRAWN };
+    slint::Timer::single_shot(wait, move || {
+        // If something else happened meanwhile, it asked once more.
+        if let Some(app) = app.upgrade()
+            && Guide::get(&app).get_asked() == ticket
+            && is_free(&app)
+        {
+            show_tip(&app);
+        }
+    });
+}
+
+fn show_tip(app: &App) {
+    let guide = Guide::get(app);
+    let spot = guide.get_spot();
+    if spot.width <= 0.0 {
+        return;
+    }
+    let Ok(page) = app.window().take_snapshot() else {
+        return;
+    };
+    let scale = app.window().scale_factor();
+    let around = 6.0;
+    let hole = Hole {
+        left: (spot.x - around) * scale,
+        top: (spot.y - around) * scale,
+        right: (spot.x + spot.width + around) * scale,
+        bottom: (spot.y + spot.height + around) * scale,
+        round: 18.0 * scale,
+    };
+    guide.set_veil(slint::Image::from_rgba8(veil(&page, hole, scale)));
+    guide.set_shown(true);
+}
+
 /// `form` is the number of the form that the window shows already.
 fn show(app: &App, view: &View, form: u32) {
     Theme::get(app).set_dark(view.dark);
-    let state = State::get(app);
+    let (state, guide) = (State::get(app), Guide::get(app));
+    let new = state.get_place() == Place::SettingUp && !state.get_replacing();
+    if new && view.place == vault::Place::Locked {
+        guide.invoke_go(2); // the vault was made just now
+    }
+    if guide.get_step() == 4 && view.page == vault::Page::Edit {
+        guide.invoke_go(5); // the form is what they chose
+    }
+    if view.place != vault::Place::Open {
+        state.set_support(false);
+    }
     state.set_place(match view.place {
         vault::Place::SettingUp => Place::SettingUp,
         vault::Place::Locked => Place::Locked,
@@ -108,6 +185,33 @@ fn show(app: &App, view: &View, form: u32) {
         state.set_form_site(fill(|p| &p.site));
         state.set_form_note(fill(|p| &p.note));
     }
+    offer_tip(app);
+}
+
+/// Setting up and the tips. Only this side stores how far somebody is.
+fn guide(app: &App, memory: Memory) {
+    let guide = Guide::get(app);
+    let Progress { step, tip, begun } = memory.read();
+    guide.set_step(step);
+    guide.set_tip(tip);
+    guide.set_begun(begun);
+    let weak = app.as_weak();
+    guide.on_keep(move || {
+        if let Some(app) = weak.upgrade() {
+            let guide = Guide::get(&app);
+            memory.write(Progress {
+                step: guide.get_step(),
+                tip: guide.get_tip(),
+                begun: guide.get_begun(),
+            });
+        }
+    });
+    let weak = app.as_weak();
+    guide.on_offer(move || {
+        if let Some(app) = weak.upgrade() {
+            offer_tip(&app);
+        }
+    });
 }
 
 fn connect(app: &App, asks: &Sender<Ask>) {
@@ -180,6 +284,9 @@ fn connect(app: &App, asks: &Sender<Ask>) {
     on!(on_pick_copy, send, |index| Ask::PickCopy(index as usize));
     on!(on_leave_closed, send, Ask::LeaveClosed);
     on!(on_change_lock_after, send, Ask::Setting(Setting::LockAfter));
+    on!(on_set_lock_after, send, |minutes| {
+        Ask::Setting(Setting::Lock(minutes.max(0) as u64))
+    });
     on!(
         on_change_clear_after,
         send,
@@ -225,6 +332,9 @@ fn watch_front(app: &App) {
             let set = |weak: &slint::Weak<App>, now| {
                 if let Some(app) = weak.upgrade() {
                     State::get(&app).set_in_front(now);
+                    if now {
+                        offer_tip(&app); // perhaps it had to wait for this
+                    }
                 }
             };
             if now {
@@ -272,11 +382,12 @@ impl Drop for CloseWithMe {
     }
 }
 
-pub fn run(mut vault: Vault) -> Result<(), String> {
+pub fn run(mut vault: Vault, memory: Memory) -> Result<(), String> {
     let failed = |error: slint::PlatformError| format!("The window could not be opened: {error}");
     let app = App::new().map_err(failed)?;
     State::get(&app).set_version(env!("CARGO_PKG_VERSION").into());
     Theme::get(&app).set_mono(fixed_width());
+    guide(&app, memory);
     show(&app, vault.view(), 0);
     watch_front(&app);
     let (asks, asked) = channel();

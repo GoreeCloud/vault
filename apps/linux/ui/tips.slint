@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// A tip at the button that it is about. The page behind is out of focus, except for
+// that button: `Guide.veil` is a picture of the page with a hole in it.
+import { Theme } from "theme.slint";
+import { Guide, State } from "state.slint";
+import { Heading, Look, Press, Status, Words } from "parts.slint";
+
+component Nothing inherits TouchArea { }
+
+export component Tip inherits FocusScope {
+    property <int> tip: Guide.tip;
+    // The ring around the button.
+    property <length> left: Guide.spot.x - 6px;
+    property <length> top: Guide.spot.y - 6px;
+    property <length> right: Guide.spot.x + Guide.spot.width + 6px;
+    property <length> bottom: Guide.spot.y + Guide.spot.height + 6px;
+    // Where the words begin, and where the line starts and ends.
+    property <length> words-x: root.tip == 0 ? root.left + 178px : root.tip == 1 ? root.width - 516px : root.right + 138px;
+    property <length> words-y: root.tip == 2 ? root.top - 224px : root.bottom + (root.tip == 0 ? 186px : 146px);
+    property <length> from-x: root.tip == 0 ? root.left + 84px : root.tip == 1 ? (root.left + root.right) / 2 : root.right;
+    property <length> from-y: root.tip == 2 ? (root.top + root.bottom) / 2 : root.bottom;
+    property <length> to-x: root.tip == 2 ? root.words-x - 22px : root.words-x + 16px;
+    property <length> to-y: root.tip == 2 ? root.words-y + 70px : root.words-y - 24px;
+    function use() {
+        if (root.tip == 0) {
+            Guide.searches += 1;
+        } else if (root.tip == 1) {
+            State.copy-password();
+        } else {
+            State.lock();
+        }
+        Guide.seen(root.tip + 1);
+    }
+
+    // Nothing behind the tip can be reached by the keyboard either.
+    capture-key-pressed(event) => {
+        if (event.text == Key.Tab || event.text == Key.Backtab) {
+            if (got.focused) { end.focus(); } else { got.focus(); }
+            return accept;
+        }
+        if (event.text == Key.Escape) {
+            Guide.seen(root.tip + 1);
+            return accept;
+        }
+        reject
+    }
+
+    Image { width: 100%; height: 100%; source: Guide.veil; image-fit: fill; accessible-role: none; }
+    // A click beside the button does nothing, so that nobody misses a tip by accident.
+    Nothing { x: 0; y: 0; width: 100%; height: root.top; }
+    Nothing { x: 0; y: root.bottom; width: 100%; height: root.height - root.bottom; }
+    Nothing { x: 0; y: root.top; width: root.left; height: root.bottom - root.top; }
+    Nothing { x: root.right; y: root.top; width: root.width - root.right; height: root.bottom - root.top; }
+    TouchArea {
+        x: root.left;
+        y: root.top;
+        width: root.right - root.left;
+        height: root.bottom - root.top;
+        mouse-cursor: pointer;
+        clicked => { root.use(); }
+    }
+    Rectangle {
+        x: root.left;
+        y: root.top;
+        width: root.right - root.left;
+        height: root.bottom - root.top;
+        border-radius: 18px;
+        border-width: 3.5px;
+        border-color: Theme.amber;
+    }
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        stroke: Theme.amber;
+        stroke-width: 3px;
+        MoveTo { x: root.from-x / 1px; y: root.from-y / 1px; }
+        CubicTo {
+            control-1-x: root.tip == 2 ? (root.from-x + 101px) / 1px : root.from-x / 1px;
+            control-1-y: root.tip == 2 ? root.from-y / 1px : (root.from-y + (root.to-y - root.from-y) * 0.75) / 1px;
+            control-2-x: root.tip == 2 ? (root.from-x + 21px) / 1px : root.to-x / 1px;
+            control-2-y: root.tip == 2 ? root.to-y / 1px : (root.from-y + (root.to-y - root.from-y) * 0.35) / 1px;
+            x: root.to-x / 1px;
+            y: root.to-y / 1px;
+        }
+    }
+    Rectangle { x: root.to-x - 6px; y: root.to-y - 6px; width: 12px; height: 12px; border-radius: 6px; background: Theme.amber; }
+    VerticalLayout {
+        x: root.words-x;
+        y: root.words-y;
+        width: min(460px, root.width - self.x - 32px);
+        Words { text: "Tip " + (root.tip + 1) + " of 3"; color: Theme.amber; font-size: 15px; font-weight: 600; }
+        Rectangle { height: 6px; }
+        Heading { text: root.tip == 0 ? "Look for anything" : root.tip == 1 ? "Copy without looking" : "Going away?"; color: Theme.pale; }
+        Rectangle { height: 10px; }
+        Status {
+            color: #D3DCF0;
+            font-size: 18px;
+            font-weight: 400;
+            text: root.tip == 0 ? "Type part of a name, a website or a user name. The list gets shorter while you type."
+                : root.tip == 1 ? "One click copies the password, even while it is hidden. After " + State.clear-after + " seconds Vault clears it again."
+                : "Lock it with one click. If you forget, Vault locks by itself after " + (State.lock-after == 1 ? "1 minute." : State.lock-after + " minutes.");
+        }
+        Rectangle { height: 24px; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            got := Press { text: "Got it"; look: Look.amber; size: 17px; side: 30px; height: 52px; init => { self.focus(); } clicked => { Guide.seen(root.tip + 1); } }
+            end := Press { text: "No more tips"; look: Look.pale; size: 16px; height: 52px; clicked => { Guide.seen(3); } }
+        }
+    }
+}

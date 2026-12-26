@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Line, Page, Picked, Place, Row, State } from "state.slint";
+import { Guide, Line, Page, Picked, Place, Row, Spot, State } from "state.slint";
 import { Cell, Look, Press } from "parts.slint";
 import { Door } from "door.slint";
 import { Check, Locked, Old-file, Paper, Phrase } from "outside.slint";
 import { Passwords } from "passwords.slint";
 import { Edit } from "edit.slint";
-import { Backups, Screenshots, Settings } from "more.slint";
+import { Backups, Screenshots, Settings, Support } from "more.slint";
+import { Inside, Welcome } from "guide.slint";
+import { Tip } from "tips.slint";
 
-export { Cell, Line, Page, Picked, Place, Row, State, Theme }
+export { Cell, Guide, Line, Page, Picked, Place, Row, Spot, State, Theme }
 
 component Destination inherits Rectangle {
     in property <string> text;
@@ -86,19 +88,19 @@ component Side inherits Rectangle {
                 count: State.total;
                 icon: @image-url("art/passwords.svg");
                 here: State.page == Page.passwords || State.page == Page.edit;
-                clicked => { State.go(Page.passwords); }
+                clicked => { State.support = false; State.go(Page.passwords); }
             }
             Destination {
                 text: "Backups";
                 icon: @image-url("art/backups.svg");
                 here: State.page == Page.backups;
-                clicked => { State.go(Page.backups); }
+                clicked => { State.support = false; State.go(Page.backups); }
             }
             Destination {
                 text: "Settings";
                 icon: @image-url("art/settings.svg");
                 here: State.page == Page.settings || State.page == Page.screenshots;
-                clicked => { State.go(Page.settings); }
+                clicked => { State.support = false; State.go(Page.settings); }
             }
         }
         Rectangle { vertical-stretch: 1; }
@@ -109,6 +111,12 @@ component Side inherits Rectangle {
             size: 16px;
             height: 52px;
             clicked => { State.lock(); }
+            property <int> asked: Guide.asked;
+            changed asked => {
+                if (Guide.tip == 2) {
+                    Guide.spot = { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height };
+                }
+            }
         }
         Text {
             text: State.lock-after == 1 ? "Locks after 1 minute" : "Locks after " + State.lock-after + " minutes";
@@ -133,17 +141,37 @@ export component App inherits Window {
 
     property <bool> dark: Theme.dark;
     property <bool> at-the-door: State.place != Place.open || State.step > 0;
+    // Only a new vault is greeted.
+    property <bool> greeted: State.place == Place.setting-up && State.step == 1 && !State.replacing && !Guide.begun;
+    // The end waits until somebody comes back from what they chose.
+    property <bool> guided: !root.at-the-door && Guide.step > 0 && (Guide.step < 5 || State.page == Page.passwords);
     property <length> door-width: min(560px, root.width * 0.44);
 
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
 
+    property <length> wide: root.width;
+    property <length> high: root.height;
+    changed wide => { Guide.offer(); }
+    changed high => { Guide.offer(); }
+
     // Every key counts as a sign that somebody is there.
     FocusScope {
-        capture-key-pressed(event) => { State.touched(); reject }
+        capture-key-pressed(event) => {
+            State.touched();
+            if (event.text == Key.Escape && root.guided) {
+                Guide.back();
+                return accept;
+            }
+            reject
+        }
+
+        if root.greeted : Welcome { }
+        if root.guided && Guide.step == 1 : Welcome { again: true; }
+        if root.guided && Guide.step > 1 : Inside { door-width: root.door-width; }
 
         // Outside: setting up, locked, or a file that is not the latest one.
-        if root.at-the-door : Rectangle {
+        if root.at-the-door && !root.greeted : Rectangle {
             background: Theme.canvas;
             Door {
                 x: 0;
@@ -165,14 +193,16 @@ export component App inherits Window {
             }
         }
 
-        if !root.at-the-door : HorizontalLayout {
+        if !root.at-the-door && !root.guided : HorizontalLayout {
             Side { }
             if State.page == Page.passwords : Passwords { }
             if State.page == Page.edit : Edit { low: root.height < 760px; narrow: root.width < 1216px; }
             if State.page == Page.backups : Backups { }
-            if State.page == Page.settings : Settings { }
+            if State.page == Page.settings && !State.support : Settings { }
+            if State.page == Page.settings && State.support : Support { }
             if State.page == Page.screenshots : Screenshots { }
         }
+        if Guide.shown && !root.at-the-door && !root.guided : Tip { }
     }
 
     // Only for eyes and pictures. A screen reader keeps its place.

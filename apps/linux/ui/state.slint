@@ -72,5 +72,44 @@ export global State {
     callback allow-screenshots(int);
     callback allow-secret-screenshots(int);
     callback touched();
+    callback set-lock-after(int);
+    /// The page about help, under the settings. Only the window knows it.
+    in-out property <bool> support;
     in property <string> version;
+}
+
+/// Where a button is in the window.
+export struct Spot { x: length, y: length, width: length, height: length }
+
+/// What comes after the three bolts, and the tips. Vault itself knows nothing of
+/// it. The Rust side keeps the first three, so that it goes on after an interruption.
+export global Guide {
+    /// 0 is none, then the welcome, the three choices and the end.
+    in-out property <int> step;
+    /// The tip that comes next. After the third there is none.
+    in-out property <int> tip;
+    /// Somebody read the welcome of a new vault.
+    in-out property <bool> begun;
+    callback keep();
+
+    out property <bool> empty: State.total == 0;
+    out property <int> choices: root.empty ? 3 : 2;
+    public function go(to: int) { root.step = to; root.keep(); }
+    public function next() { root.go(root.step == 3 && !root.empty ? 5 : root.step + 1); }
+    public function back() { root.go(root.step == 5 && !root.empty ? 3 : root.step - 1); }
+
+    /// The tip is on the screen, with this in front of the page.
+    in-out property <bool> shown;
+    in property <image> veil;
+    /// The button of the next tip says where it is each time that this changes.
+    in property <int> asked;
+    in-out property <Spot> spot;
+    /// Somebody wants to type into the search.
+    in-out property <int> searches;
+    callback offer();
+    public function seen(up-to: int) {
+        root.tip = up-to;
+        root.keep();
+        root.offer();
+    }
 }
