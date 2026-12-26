@@ -576,7 +576,8 @@ def pictures_of_the_screen(desk, name):
     cover = desk.pixels()
     desk.focus()
     time.sleep(0.3)
-    assert not covered(desk) and desk.pixels() == before, "it is not as it was"
+    assert not covered(desk)
+    assert not desk.differs(before), f"it is not as it was: {desk.differs(before)}"
     desk.leave()
     desk.glance()
     assert covered(desk), "it stays open after a short look"

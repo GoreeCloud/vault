@@ -259,6 +259,15 @@ class Desk:
         start, line = head[0] + head[19] * 12, head[12]
         return [data[start + y * line:start + y * line + 4 * WIDTH] for y in range(HEIGHT)]
 
+    def differs(self, before):
+        """Where the screen changed: left, top, right and bottom, or nothing."""
+        now = self.pixels()
+        lines = [y for y in range(HEIGHT) if now[y] != before[y]]
+        if not lines:
+            return None
+        spots = [x for y in lines for x in range(WIDTH) if now[y][4 * x:4 * x + 4] != before[y][4 * x:4 * x + 4]]
+        return min(spots), lines[0], max(spots), lines[-1]
+
     def share(self, color):
         """How much of the screen has exactly this color, from 0 to 1. This is
         what a program gets that takes a picture of the whole screen."""
