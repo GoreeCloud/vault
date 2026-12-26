@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.2 |
-| Last edited | 2026-12-26T03:06:09-06:00 |
+| Last edited | 2026-12-26T03:56:29-06:00 |
 | External edition | Not assigned |
 
 What somebody meets who opens Vault for the first time, and what helps later. It is part of the previews for [Android](../apps/android/README.md) and [Linux](../apps/linux/README.md), for made-up data only. The owner approved the drawings on December 25 and 26, 2026. This page tells of Android first. [What is different on Linux](#on-linux) is at the end.
