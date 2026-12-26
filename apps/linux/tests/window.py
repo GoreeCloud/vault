@@ -221,12 +221,12 @@ def tips(desk, phrase):
     desk.focus()
     desk.sees("Copy without looking")
     time.sleep(0.4)
+    before = time.monotonic()
     desk.click(*desk.place_of(desk.find("push-button button", "Copy the password")))
     desk.sees("Password copied. Vault clears the clipboard after 30 seconds.")
-    said = time.monotonic()
     assert clipboard() == "" or len(clipboard()) == 20
     desk.sees("Going away?")
-    assert time.monotonic() - said > 3, "the tip comes before somebody can read that"
+    assert time.monotonic() - before > 4, "the tip comes before somebody can read that"
     desk.sees("Lock it with one click. If you forget, Vault locks by itself after 5 minutes.")
     whole(desk)
     desk.picture("28-tip-lock")
