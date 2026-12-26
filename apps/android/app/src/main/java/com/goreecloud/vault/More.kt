@@ -60,7 +60,7 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
     Part("Security", 4.dp)
     Action("Lock after", "When you leave Vault or do nothing.", minutes, first = true) { keeper.ask("lock-after") }
     if (keeper.finger.possible) {
-        val (on, ready) = (shown.finger != "off") to keeper.finger.ready
+        val (on, ready) = (shown.finger != "off") to keeper.fingerReady
         val text = if (on || ready) "The passphrase is still needed after a restart." else "Add a fingerprint in Android's settings first."
         Action("Open with fingerprint", text, if (on) "On" else "Off") {
             if (on) keeper.turnFingerOff() else if (ready) keeper.help = "finger"

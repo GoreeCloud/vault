@@ -43,7 +43,7 @@ abstract class VaultWindow : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        keeper.lookAtWebsites()
+        keeper.lookAtPhone()
         keeper.shown?.let(::protect)
     }
 

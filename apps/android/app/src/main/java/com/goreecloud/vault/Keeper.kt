@@ -117,6 +117,10 @@ internal class Keeper(private val app: Application) {
     var begun by mutableStateOf(seen.getBoolean("begun", false))
         private set
 
+    /** Android knows a fingerprint. */
+    var fingerReady by mutableStateOf(false)
+        private set
+
     /** Android asks Vault when a website wants a passkey. Null if this phone cannot do that. */
     var websites by mutableStateOf<Boolean?>(null)
         private set
@@ -149,7 +153,7 @@ internal class Keeper(private val app: Application) {
     private val clear = Runnable { clearClipboard() }
 
     init {
-        lookAtWebsites()
+        lookAtPhone()
         worker.execute {
             val starts = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
             val name = Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
@@ -370,8 +374,9 @@ internal class Keeper(private val app: Application) {
         if (last == null) say("good", "The tips are back.")
     }
 
-    /** Somebody may have changed it in Android's settings. */
-    fun lookAtWebsites() {
+    /** Somebody may have changed something in Android's settings. */
+    fun lookAtPhone() {
+        fingerReady = finger.ready
         if (Build.VERSION.SDK_INT < 34) return
         val manager = app.getSystemService(CredentialManager::class.java) ?: return
         websites = try {

@@ -181,7 +181,7 @@ internal fun Guided(keeper: Keeper, shown: Shown, step: Step, window: MainActivi
 @Composable
 private fun ForTheFinger(keeper: Keeper, shown: Shown, window: MainActivity, on: () -> Unit) {
     val field = rememberText()
-    val (already, ready) = (shown.finger != "off") to keeper.finger.ready
+    val (already, ready) = (shown.finger != "off") to keeper.fingerReady
     val asks = ready && !already && !shown.justMade
     val turnOn = { keeper.turnFingerOn(field.text.toString().takeIf { asks }, on) }
     val button = when {
