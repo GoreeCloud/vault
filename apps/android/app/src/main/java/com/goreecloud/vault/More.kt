@@ -62,6 +62,9 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
             if (on) keeper.turnFingerOff() else if (ready) keeper.help = "finger"
         }
     }
+    keeper.websites?.let { on ->
+        Action("Passkeys for websites", "Saved and used through Android.", if (on) "On" else "Off") { keeper.help = "sites" }
+    }
     val pictures = when (shown.screenshots) {
         "always" -> "Allowed"
         "until-locked" -> "Until Vault locks"
@@ -78,7 +81,40 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
     Action("AI server or OpenRouter", "Nothing is connected, and Vault asks nobody.", "Off", first = true) { keeper.go(Spot.Assistant) }
     Part("This app")
     Action("Appearance", "Light or dark.", if (shown.dark) "Dark" else "Light", first = true) { keeper.ask("appearance") }
-    Action("Support", "Report a problem, and see the tips again.", "Open") { keeper.help = "support" }
+    Action("Support", "The setup and the tips again, and reporting a problem.", "Open") { keeper.help = "support" }
+}
+
+/** Android decides who answers websites. This says what it decided, and leads there. */
+@Composable
+internal fun ForSites(keeper: Keeper, shown: Shown, window: MainActivity) = Page(sides = false) {
+    val colors = LocalColors.current
+    val on = keeper.websites == true
+    Column(Modifier.padding(horizontal = SIDE)) {
+        Back("Settings") { keeper.help = null }
+        Title("Passkeys for websites", Modifier.padding(top = 4.dp, bottom = 8.dp))
+        Say(if (on) "Android asks Vault when a website wants a passkey." else "Android does not ask Vault yet.", size = 17, color = colors.soft)
+    }
+    if (on) {
+        val (here, everywhere) = shown.worksHere to shown.worksEverywhere
+        Part("What you have", 24.dp)
+        Fact("$here ${if (here == 1) "belongs" else "belong"} to this phone", if (here == 1) "If it is lost, it is gone." else "If it is lost, they are gone.", true)
+        Fact("$everywhere ${if (everywhere == 1) "is" else "are"} in your vault", "In your backups too.")
+    } else {
+        Part("How to turn it on", 24.dp)
+        Numbered(listOf("Open Android's page for passkeys", "Choose Vault in the list", "Come back here"), SIDE)
+    }
+    Part("Browsers that Vault believes", 24.dp)
+    Fact("None yet", "Vault checks who made a browser before it answers. This preview knows no real one.", true)
+    Press(if (on) "Turn it off in Android" else "Open Android's page", Modifier.padding(SIDE, 20.dp).fillMaxWidth(), loud = !on, onClick = window::openPasskeySettings)
+}
+
+@Composable
+private fun Fact(title: String, text: String, first: Boolean = false) = Column(
+    Modifier.fillMaxWidth().ruled(top = first).heightIn(min = 68.dp).padding(SIDE, 10.dp),
+    Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+) {
+    Say(title, size = 17, weight = 650)
+    Say(text, size = 15, color = LocalColors.current.soft)
 }
 
 /** Whoever picks up an open vault must not be able to add their own finger to it. */
@@ -134,12 +170,13 @@ internal fun Support(keeper: Keeper, shown: Shown, window: MainActivity) = Page(
         Back("Settings") { keeper.help = null }
         Title("Support", Modifier.padding(top = 4.dp, bottom = 12.dp), 32)
     }
-    Action("Report a problem", "You see the whole report before it is sent, and can change it.", first = true) { keeper.help = "report" }
+    Action("Go through the setup again", "Your vault and your passphrase stay as they are.", first = true, onClick = keeper::setUpAgain)
+    Action("Show the tips again", "They appear once more where they belong.") { keeper.seen(null) }
+    Action("Report a problem", "You see the whole report before it is sent, and can change it.") { keeper.help = "report" }
     Action(
         "Report a security problem",
         "There is no private place for this yet. Write only that you found one, and no details.",
     ) { keeper.help = "report" }
-    Action("Show the tips again", "They appear once more where they belong.") { keeper.showTip(true) }
     Action("Source and licenses", "Opens github.com/GoreeCloud/vault in your browser.") { window.visit(SOURCE) }
     Said(shown, Modifier.padding(SIDE, 14.dp))
     Say(

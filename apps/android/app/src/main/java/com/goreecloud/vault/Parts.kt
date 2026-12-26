@@ -387,8 +387,7 @@ internal fun Icon(path: String, color: Color, size: Dp = 24.dp, width: Float = 2
 
 /** Lists are separated by lines, not put on cards. */
 @Composable
-internal fun Modifier.ruled(top: Boolean = false, bottom: Boolean = true): Modifier {
-    val color = LocalColors.current.line
+internal fun Modifier.ruled(top: Boolean = false, bottom: Boolean = true, color: Color = LocalColors.current.line): Modifier {
     return drawBehind {
         if (top) drawLine(color, Offset.Zero, Offset(size.width, 0f), 2.dp.toPx())
         if (bottom) drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())

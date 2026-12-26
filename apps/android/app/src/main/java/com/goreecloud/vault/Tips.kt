@@ -13,20 +13,30 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,20 +64,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** What is explained once, at the button itself. */
-internal enum class Tip(val title: String, val says: String, val does: String) {
+internal enum class Tip(val title: String, private val text: String, val does: String) {
     SEARCH(
         "Look for anything",
         "Type part of a name, a website or a user name. The sliders at the right narrow it down by kind or folder.",
         "Search",
     ),
-    SIDEBAR("Everything else is here", "Favorites, folders, hidden items and the settings.", "Open the sidebar"),
-    COPY("Copy without opening", "One tap copies the password. Then Vault clears it again by itself.", "Copy the password"),
+    SIDEBAR("Everything else is here", "TOTP codes, favorites, folders, hidden items and the settings.", "Open the sidebar"),
+    COPY("Copy without opening", "One tap copies the password. After # seconds Vault clears it again.", "Copy the password"),
+    ;
+
+    fun says(seconds: Int) = text.replace("#", "$seconds")
 }
 
 /** Where the real buttons are at this moment, and what they do. */
 internal class Buttons {
     val at = mutableStateMapOf<Tip, Rect>()
     val does = HashMap<Tip, () -> Unit>()
+
+    /** A tip is on the screen. */
+    var shown by mutableStateOf(false)
 }
 
 internal val LocalButtons = staticCompositionLocalOf { Buttons() }
@@ -77,7 +93,7 @@ internal val LocalButtons = staticCompositionLocalOf { Buttons() }
 internal fun Modifier.explained(tip: Tip?, act: () -> Unit): Modifier {
     if (tip == null) return this
     val buttons = LocalButtons.current
-    buttons.does[tip] = act
+    SideEffect { buttons.does[tip] = act }
     DisposableEffect(tip) { onDispose { buttons.at -= tip; buttons.does -= tip } }
     return onGloballyPositioned { buttons.at[tip] = it.boundsInRoot() }
 }
@@ -106,7 +122,7 @@ internal fun Modifier.behindTip(button: Rect?): Modifier {
 
 /** A ring and a line from the button to the words. The button works as always. */
 @Composable
-internal fun Pointing(tip: Tip, button: Rect, act: () -> Unit, seen: () -> Unit, end: () -> Unit) {
+internal fun Pointing(tip: Tip, button: Rect, seconds: Int, act: () -> Unit, seen: () -> Unit, end: () -> Unit) {
     val nothing = remember { MutableInteractionSource() }
     val pulse = remember(tip) { Animatable(1f) }
     LaunchedEffect(tip) {
@@ -123,16 +139,18 @@ internal fun Pointing(tip: Tip, button: Rect, act: () -> Unit, seen: () -> Unit,
         val ring = button.inflate(with(density) { ROOM.toPx() })
         val under = with(density) { ring.bottom.toDp() }
         // On a low screen the words come closer, so that they fit.
-        val gap = (maxHeight - under - 260.dp).coerceIn(28.dp, 132.dp)
-        val words = under + gap
+        val over = with(density) { ring.top.toDp() }
+        val above = maxHeight - under < 330.dp && over > maxHeight - under
+        val gap = ((if (above) over else maxHeight - under) - 290.dp).coerceIn(28.dp, 132.dp)
+        val words = if (above) over - gap else under + gap
         Canvas(Modifier.fillMaxSize()) {
             val corner = CornerRadius(CORNER.toPx())
             val grown = ring.inflate(12.dp.toPx() * pulse.value)
             drawRoundRect(GOLD, grown.topLeft, grown.size, corner, Stroke(3.dp.toPx()), alpha = (1f - pulse.value) * 0.7f)
             drawRoundRect(GOLD, ring.topLeft, ring.size, corner, Stroke(3.5.dp.toPx()))
             val wide = ring.width > 120.dp.toPx()
-            val from = Offset(if (wide) ring.left + 54.dp.toPx() else ring.center.x, ring.bottom)
-            val end = Offset(if (!wide && ring.left < 24.dp.toPx()) from.x else 44.dp.toPx(), (words - 10.dp).toPx())
+            val from = Offset(if (wide) ring.left + 54.dp.toPx() else ring.center.x, if (above) ring.top else ring.bottom)
+            val end = Offset(if (!wide && ring.left < 24.dp.toPx()) from.x else 44.dp.toPx(), (if (above) words + 10.dp else words - 10.dp).toPx())
             val down = (end.y - from.y) * 0.6f
             val line = Path().apply {
                 moveTo(from.x, from.y)
@@ -143,13 +161,15 @@ internal fun Pointing(tip: Tip, button: Rect, act: () -> Unit, seen: () -> Unit,
         }
         Column(
             Modifier
-                .padding(start = 28.dp, end = 28.dp, top = words + 8.dp)
+                .then(if (above) Modifier.height(words).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier.padding(top = words + 8.dp))
+                .padding(horizontal = 28.dp)
                 .widthIn(max = 480.dp)
                 .verticalScroll(rememberScrollState()),
+            if (above) Arrangement.Bottom else Arrangement.Top,
         ) {
             Say("Tip ${tip.ordinal + 1} of ${Tip.entries.size}", size = 15, weight = 600, color = GOLD)
             Title(tip.title, Modifier.padding(top = 4.dp), 30, RING)
-            Say(tip.says, Modifier.padding(top = 8.dp, bottom = 20.dp), 17, color = Color(0xFFD3DCF0))
+            Say(tip.says(seconds), Modifier.padding(top = 8.dp, bottom = 20.dp), 17, color = Color(0xFFD3DCF0))
             Row(Modifier.padding(bottom = 24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Box(
                     Modifier

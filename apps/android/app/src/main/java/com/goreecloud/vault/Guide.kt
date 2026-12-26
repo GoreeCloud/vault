@@ -5,6 +5,7 @@ import android.content.Intent
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,19 +64,19 @@ import androidx.compose.ui.unit.min
  */
 internal enum class Step { HELLO, FINGER, WEBSITES, FIRST, DONE }
 
-private val PEN = "M4 20L5.2 15.4L16 4.6A2.2 2.2 0 0 1 19.4 8L8.6 18.8ZM14 6.6L17.4 10"
-private val BOLTS = "M6 4H8V11H6ZM11 4H13V11H11ZM16 4H18V11H16ZM4 15H20M4 19H14"
-private val PHONE = "M8 3H16A1.6 1.6 0 0 1 17.6 4.6V19.4A1.6 1.6 0 0 1 16 21H8A1.6 1.6 0 0 1 6.4 19.4V4.6A1.6 1.6 0 0 1 8 3ZM11 18H13"
-private val TURN = "M19.5 12A7.5 7.5 0 1 1 17 6.4M17.5 3V7H13.5"
-private val DAYS = "M4.5 6H19.5V20H4.5ZM4.5 10.5H19.5M8.5 3.5V7.5M15.5 3.5V7.5M8.5 14.5H8.6M12 14.5H12.1M15.5 14.5H15.6"
-private val BRING = "M4 5V19H12M12 12H21M17.5 8.5L21 12L17.5 15.5M4 5H12"
+private const val PEN = "M4 20L5.2 15.4L16 4.6A2.2 2.2 0 0 1 19.4 8L8.6 18.8ZM14 6.6L17.4 10"
+private const val BOLTS = "M6 4H8V11H6ZM11 4H13V11H11ZM16 4H18V11H16ZM4 15H20M4 19H14"
+private const val PHONE = "M8 3H16A1.6 1.6 0 0 1 17.6 4.6V19.4A1.6 1.6 0 0 1 16 21H8A1.6 1.6 0 0 1 6.4 19.4V4.6A1.6 1.6 0 0 1 8 3ZM11 18H13"
+private const val TURN = "M19.5 12A7.5 7.5 0 1 1 17 6.4M17.5 3V7H13.5"
+private const val DAYS = "M4.5 6H19.5V20H4.5ZM4.5 10.5H19.5M8.5 3.5V7.5M15.5 3.5V7.5M8.5 14.5H8.6M12 14.5H12.1M15.5 14.5H15.6"
+private const val BRING = "M4 5V19H12M12 12H21M17.5 8.5L21 12L17.5 15.5M4 5H12"
 private val SHELF = Color(0xFF5A70AC)
 private val FINE = Color(0xFF95E0BB)
 private val THIN = Color(0xFF3A4C80)
 
 /** The first thing that anybody sees of Vault, and once more when somebody asks for it. */
 @Composable
-internal fun Welcome(again: Boolean, begin: () -> Unit, other: () -> Unit) = Box(Modifier.fillMaxSize().background(NAVY), Alignment.TopCenter) {
+internal fun Welcome(again: Boolean, choices: Int, begin: () -> Unit, other: () -> Unit) = Box(Modifier.fillMaxSize().background(NAVY), Alignment.TopCenter) {
     BoxWithConstraints(Modifier.widthIn(max = 560.dp).semantics { paneTitle = "Welcome" }) {
         val high = min(352.dp, maxHeight * 0.42f)
         Column {
@@ -95,7 +97,7 @@ internal fun Welcome(again: Boolean, begin: () -> Unit, other: () -> Unit) = Box
                     } else {
                         listOf(
                             PEN to "Have a pen and a sheet of paper ready",
-                            BOLTS to "Three bolts lock it. Then come choices that you can skip",
+                            BOLTS to "Three bolts lock it. Then ${if (choices == 1) "comes one choice" else "come ${if (choices == 2) "two" else "three"} choices"} that you can skip",
                             PHONE to "Vault cannot use the network. Everything stays here",
                         )
                     }
@@ -129,7 +131,7 @@ internal fun Welcome(again: Boolean, begin: () -> Unit, other: () -> Unit) = Box
 private fun Fact(icon: String, says: String, drawn: Color, text: Color, line: Color, first: Boolean) = Row(
     Modifier
         .fillMaxWidth()
-        .lined(line, first)
+        .ruled(top = first, color = line)
         .heightIn(min = 52.dp)
         .padding(vertical = 8.dp),
     Arrangement.spacedBy(16.dp),
@@ -143,8 +145,13 @@ private fun Fact(icon: String, says: String, drawn: Color, text: Color, line: Co
 @Composable
 internal fun Guided(keeper: Keeper, shown: Shown, step: Step, window: MainActivity) {
     val on = { keeper.nextStep(step) }
+    // Something may have changed since: the vault is not empty any more, for example.
+    if (step != Step.HELLO && step != Step.DONE && step !in keeper.steps()) {
+        LaunchedEffect(step) { on() }
+        return
+    }
     when (step) {
-        Step.HELLO -> Welcome(true, on) { keeper.guideTo(null) }
+        Step.HELLO -> Welcome(true, 0, on) { keeper.guideTo(null) }
         Step.FINGER -> ForTheFinger(keeper, shown, window, on)
         Step.WEBSITES -> ForWebsites(keeper, window, on)
         Step.FIRST -> Inside(keeper, step, "What goes in first?", "You can do the others at any time.", null) {
@@ -153,8 +160,7 @@ internal fun Guided(keeper: Keeper, shown: Shown, step: Step, window: MainActivi
                 keeper.go(Spot.MoveIn)
             }
             Way(PLUS, "Add one login", "A name, a user name and a password") {
-                on()
-                keeper.add("password")
+                keeper.add("password", on)
             }
             Way(Spot.Dashboard.icon, "Start with an empty vault", "Look around first", onClick = on)
             Beware("Put in made-up things only. This is a preview.")
@@ -231,7 +237,7 @@ private fun Inside(
     BoxWithConstraints(Modifier.semantics { paneTitle = title }) {
         val high = min(244.dp, maxHeight * 0.32f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.weight(1f).verticalScroll(remember(step) { androidx.compose.foundation.ScrollState(0) }), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).verticalScroll(remember(step) { ScrollState(0) }), horizontalAlignment = Alignment.CenterHorizontally) {
                 OpenDoor(step, high)
                 Column(
                     Modifier

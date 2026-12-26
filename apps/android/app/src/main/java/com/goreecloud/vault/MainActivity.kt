@@ -4,7 +4,9 @@ package com.goreecloud.vault
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
@@ -20,8 +22,25 @@ class MainActivity : VaultWindow() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) look(intent)
         setContent { VaultScreen(keeper, this) }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        look(intent)
+    }
+
+    /** From the list of recent apps Android sends the old one again. */
+    private fun look(intent: Intent) {
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Wish.of(intent)?.let(keeper::want)
+    }
+
+    internal fun openPasskeySettings() {
+        if (Build.VERSION.SDK_INT >= 34) leaveTo(Intent(Settings.ACTION_CREDENTIAL_PROVIDER, "package:$packageName".toUri()))
+    }
+
+    internal fun leaveTo(settings: Intent) = open { startActivity(settings) }
 
     internal fun chooseWhereToStore() = open { store.launch("GoreeCloud Vault ${LocalDate.now()}.db") }
 
