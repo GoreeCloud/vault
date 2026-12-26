@@ -16,7 +16,19 @@ component Promise inherits VerticalLayout {
             alignment: center;
             Image { source: root.icon; width: 26px; height: 26px; colorize: Theme.amber; accessible-role: none; }
         }
-        Words { text: root.text; color: Theme.pale; vertical-alignment: center; horizontal-stretch: 1; }
+        space := Rectangle {
+            horizontal-stretch: 1;
+            min-height: words.preferred-height;
+            property <length> middle: self.absolute-position.y + (self.height - words.preferred-height) / 2;
+            // Between two pixels, the letters would lose a line.
+            words := Words {
+                y: round(space.middle / 1px) * 1px - space.absolute-position.y;
+                width: 100%;
+                height: self.preferred-height;
+                text: root.text;
+                color: Theme.pale;
+            }
+        }
     }
     Rectangle { height: 1px; background: #3A4C80; }
 }
@@ -37,7 +49,8 @@ export component Welcome inherits Rectangle {
     VerticalLayout {
         x: 716px * root.scale;
         width: min(500px * max(1, root.scale), root.width - self.x - 40px);
-        alignment: center;
+        height: self.preferred-height;
+        y: round((root.height - self.height) / 2px) * 1px;
         Heading { text: "A vault of your own"; color: Theme.pale; font-size: 46px; }
         Rectangle { height: 14px; }
         Words { text: "For passwords and what belongs to them. Only you can open it."; color: Theme.pale-soft; font-size: 19px; }
@@ -273,7 +286,8 @@ export component Inside inherits Rectangle {
     VerticalLayout {
         x: root.door-width + (root.width > 1150px ? 100px : 76px);
         width: min(520px, root.width - self.x - 32px);
-        alignment: center;
+        height: self.preferred-height;
+        y: round((root.height - self.height) / 2px) * 1px;
         if Guide.step < 5 : HorizontalLayout {
             padding-bottom: 14px;
             spacing: 14px;
