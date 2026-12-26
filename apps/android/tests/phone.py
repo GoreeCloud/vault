@@ -158,9 +158,16 @@ class Phone:
         time.sleep(1)
 
     def type(self, field, text):
-        self.tap(field)
-        self.shell("input", "text", text.replace(" ", "%s"))
-        time.sleep(0.5)
+        for _ in range(3):
+            self.tap(field)
+            self.shell("input", "text", text.replace(" ", "%s"))
+            time.sleep(0.5)
+            covered = [node.get("text") for node in self.nodes() if re.fullmatch("•+", node.get("text", ""))]
+            if not covered or len(covered[-1]) == len(text):
+                break
+            # A busy phone can miss the first letters. A person sees that there are too few dots.
+            print(f"typed {len(text)} letters, and {len(covered[-1])} arrived. Once more.", flush=True)
+            self.shell("input", "keyevent", *["KEYCODE_DEL"] * 60)
         self.put_keyboard_away()
 
     def put_keyboard_away(self):
