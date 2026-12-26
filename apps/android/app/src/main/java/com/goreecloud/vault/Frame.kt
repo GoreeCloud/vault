@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -137,9 +138,39 @@ private fun Keeper.isGuiding(shown: Shown): Boolean {
 @Composable
 private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
     val trouble = keeper.trouble
+    val covered = shown == null || keeper.covered
+    val nothing = remember { MutableInteractionSource() }
+    if (trouble != null) {
+        Page { Title("Vault cannot start"); Gap(8); Say(trouble) }
+    } else {
+        // What somebody was writing stays, but is neither drawn nor read out before Vault said how much time passed.
+        Box(if (covered) Modifier.drawWithContent {}.clearAndSetSemantics {} else Modifier) { if (shown != null) Now(keeper, shown, window) }
+        if (covered) Box(Modifier.clickable(nothing, null, false) {}) { ClosedDoor() }
+    }
+    val up = keeper.spot.up
+    val back: (() -> Unit)? = when {
+        shown == null || trouble != null -> null
+        keeper.busy -> ({}) // nothing can be taken back now
+        shown.step > 1 || shown.replacing || shown.brought -> ({ keeper.ask("back-a-step") })
+        shown.step == 1 && keeper.begun -> ({ keeper.begin(false) })
+        !shown.open -> null
+        keeper.isGuiding(shown) -> ({ keeper.guide?.let(keeper::stepBefore) })
+        keeper.sidebar || keeper.profile -> ({ keeper.sidebar = false; keeper.profile = false })
+        keeper.help == "report" -> ({ keeper.help = "support" })
+        keeper.help == "join" -> keeper::leaveBoth
+        keeper.help != null -> ({ keeper.help = null })
+        shown.page == "edit" -> keeper::leaveForm
+        shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
+        keeper.reading -> keeper::closeItem
+        up != null -> ({ keeper.go(up) })
+        else -> null
+    }
+    BackHandler(back != null) { back?.invoke() }
+}
+
+@Composable
+private fun Now(keeper: Keeper, shown: Shown, window: MainActivity) {
     when {
-        trouble != null -> Page { Title("Vault cannot start"); Gap(8); Say(trouble) }
-        shown == null || keeper.covered -> ClosedDoor()
         keeper.saysHello(shown) -> Welcome(false, keeper.steps().size, { keeper.begin(true) }) {
             keeper.begin(true)
             window.chooseBackup()
@@ -163,25 +194,6 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         keeper.reading && shown.picked != null -> Item(keeper, shown, shown.picked)
         else -> Frame(keeper, shown) { Spots(keeper, shown, window, it) }
     }
-    val up = keeper.spot.up
-    val back: (() -> Unit)? = when {
-        shown == null || trouble != null -> null
-        keeper.busy -> ({}) // nothing can be taken back now
-        shown.step > 1 || shown.replacing || shown.brought -> ({ keeper.ask("back-a-step") })
-        shown.step == 1 && keeper.begun -> ({ keeper.begin(false) })
-        !shown.open -> null
-        keeper.isGuiding(shown) -> ({ keeper.guide?.let(keeper::stepBefore) })
-        keeper.sidebar || keeper.profile -> ({ keeper.sidebar = false; keeper.profile = false })
-        keeper.help == "report" -> ({ keeper.help = "support" })
-        keeper.help == "join" -> keeper::leaveBoth
-        keeper.help != null -> ({ keeper.help = null })
-        shown.page == "edit" -> keeper::leaveForm
-        shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
-        keeper.reading -> keeper::closeItem
-        up != null -> ({ keeper.go(up) })
-        else -> null
-    }
-    BackHandler(back != null) { back?.invoke() }
 }
 
 @Composable
