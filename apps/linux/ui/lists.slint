@@ -86,7 +86,7 @@ component Entries inherits Rectangle {
                 spacing: 4px;
                 if State.deep : VerticalLayout { alignment: center; Press { spoken: "Back"; icon: @image-url("art/left.svg"); look: Style.link; side: 7px; height: 36px; clicked => { State.back(); } } }
                 Words { text: State.title; font-size: 22px; font-weight: 700; letter-spacing: -0.2px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; min-width: 40px; }
-                Text { text: State.found; color: Theme.soft; font-size: 15px; vertical-alignment: center; }
+                Text { text: State.found; accessible-label: State.rows.length == 1 ? "1 thing" : State.rows.length + " things"; color: Theme.soft; font-size: 15px; vertical-alignment: center; }
             }
             HorizontalLayout {
                 spacing: 10px;
