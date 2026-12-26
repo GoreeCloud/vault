@@ -105,7 +105,9 @@ def android(phone, *words):
     end = time.time() + 40
     while True:
         nodes = phone.nodes()
-        for word in words:
+        # Android 14 explains passkeys once before its first list.
+        intro = phone.look("Safer with passkeys", nodes=nodes)
+        for word in ("Continue",) if intro else words:
             for node in nodes:
                 text = node.get("text") or node.get("content-desc") or ""
                 # The title of the list begins like its button, but it is a whole sentence.
@@ -113,7 +115,9 @@ def android(phone, *words):
                     x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
                     phone.shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
                     time.sleep(1.5)
-                    return
+                    if intro:
+                        return android(phone, *words)
+                    return None
         assert time.time() < end, f"not in Android's list: {words}. There is: {phone.said(nodes)}"
         time.sleep(1)
 
