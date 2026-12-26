@@ -6,6 +6,13 @@ import { Heading, Look, Pick-row, Press, Status, Words } from "parts.slint";
 import { Later } from "rows.slint";
 import { Pane } from "places.slint";
 
+component Back inherits HorizontalLayout {
+    callback clicked();
+    alignment: start;
+    padding-left: -10px;
+    Press { text: "Settings"; spoken: "Back to the settings"; icon: @image-url("art/left.svg"); look: Look.link; size: 16px; side: 8px; clicked => { root.clicked(); } }
+}
+
 component Setting inherits VerticalLayout {
     in property <string> title;
     in property <string> about;
@@ -64,13 +71,6 @@ export component Backups inherits VerticalLayout {
             }
         }
     }
-}
-
-component Back inherits HorizontalLayout {
-    callback clicked();
-    alignment: start;
-    padding-left: -10px;
-    Press { text: "Settings"; spoken: "Back to the settings"; icon: @image-url("art/left.svg"); look: Look.link; size: 16px; side: 8px; clicked => { root.clicked(); } }
 }
 
 export component Settings inherits HorizontalLayout {
