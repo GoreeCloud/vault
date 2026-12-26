@@ -2,11 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.45 |
-| Last edited | 2026-12-25T23:38:06-06:00 |
+| Internal revision | rev.46 |
+| Last edited | 2026-12-26T03:06:09-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
+
+## 2026-12-26
+
+- Greet a new person in the preview for Linux too, as the owner approved the drawings: a welcome, three choices that can be skipped (when it locks, who may look at it, what goes in first) and an end. Three tips explain the search, copying and "Lock now" at the real button. The settings have a page for support, which starts both again and copies the address for reports. No new dependency. Made-up data only. [How it works](SETUP-AND-TIPS.md#on-linux).
 
 ## 2026-12-25
 

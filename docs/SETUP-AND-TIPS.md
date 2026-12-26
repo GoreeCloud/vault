@@ -1,12 +1,12 @@
-# Setting up, tips and shortcuts on Android
+# Setting up, tips and shortcuts
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-25T23:38:06-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-26T03:06:09-06:00 |
 | External edition | Not assigned |
 
-What somebody meets who opens Vault for the first time, and what helps later. It is part of [the preview for Android](../apps/android/README.md), for made-up data only. The owner approved the drawings on December 25, 2026. Linux has none of it yet.
+What somebody meets who opens Vault for the first time, and what helps later. It is part of the previews for [Android](../apps/android/README.md) and [Linux](../apps/linux/README.md), for made-up data only. The owner approved the drawings on December 25 and 26, 2026. This page tells of Android first. [What is different on Linux](#on-linux) is at the end.
 
 ## A new vault
 
@@ -48,10 +48,26 @@ They say nothing about what is in the vault, and there are none before there is 
 
 Which choice comes next, which tip comes next, and that the welcome was read. This is outside of the vault, because it is needed before the vault is open. It says nothing about what is in it.
 
+## On Linux
+
+The welcome, the three bolts, the end, going back and starting again are the same. These parts are different:
+
+- **The three choices** are when it locks, whether it is covered while another window is used, and what goes in first. A choice counts only with "Go on". There is no fingerprint, no passkey for websites, no moving in and no backup to bring back, because the app for Linux has none of them yet.
+- **"Who may look at it?"** is the first of two choices in the settings. The second one is about passwords alone and stays as strict as it was, and the page says so.
+- **The tips** are at the search, at the button that copies a password, and at "Lock now". The Escape key means "Got it" there, and a step back while setting up. The Tab key stays within the tip.
+- **The page behind a tip** is a picture of the window that Vault takes of itself, out of focus and with a hole for the button. It never leaves the memory, and is gone with the tip. There is no tip while a password is shown, and a tip is covered like everything else when another window comes to the front.
+- **Movement:** the ring always stands still, because the window toolkit cannot say whether somebody wants less movement.
+- **A screen reader** hears the tip first, but can still go to the page behind it. The toolkit has no way to leave a part out.
+- **What the computer stores** is in `guide.txt` in the folder of the vault.
+
+There are no shortcuts at the icon on Linux yet.
+
 ## Tests
 
 - `apps/shared`: the finger without the passphrase works once, for a new vault, for less than five minutes, and not after locking, ending the app or changing the passphrase. How many passkeys work here is counted correctly.
 - [The whole way](../apps/android/tests/guide.py), on phones that do not exist, with Android 11 and 16: skipping everything, taking everything, interruptions at three places, going back, going through it again, each tip, large text, dark colors, and each shortcut with a locked and an open vault.
+
+- [The real window for Linux](../apps/linux/tests/window.py): each choice taken and skipped, two interruptions, going back, going through it again, each tip by mouse and keyboard, both sizes, light and dark. `apps/linux` tests that nothing can be read through the picture behind a tip.
 
 ## Limits
 
