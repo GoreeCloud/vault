@@ -158,7 +158,7 @@ def choices(desk, phrase):
     desk.sees("What goes in first?")
     desk.sees("Make it yours, 3 of 3")
     desk.leave()
-    assert not covered(desk), "the choice does nothing"
+    assert not desk.find("any", COVER) and desk.share(DOOR) < 0.5, "the choice does nothing"
     desk.focus()
     time.sleep(0.4)
     desk.picture("23-first")
