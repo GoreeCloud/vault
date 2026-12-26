@@ -615,7 +615,11 @@ fn how_many_work_here() {
     let id = phone.view().rows[0].id;
     phone.ask(Ask::Pick(id));
     phone.ask(Ask::Hide(true));
-    assert_eq!(phone.view().works, (0, 0), "nothing tells of a hidden login");
+    assert_eq!(
+        phone.view().works,
+        (0, 0),
+        "nothing tells of a hidden login"
+    );
 }
 
 #[test]
