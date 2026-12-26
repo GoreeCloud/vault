@@ -250,6 +250,10 @@ class Desk:
         self.x.XSync(self.link, 0)
         time.sleep(0.4)
 
+    def point(self, x, y):
+        self.xtest.XTestFakeMotionEvent(self.link, -1, x, y, 0)
+        self.x.XSync(self.link, 0)
+
     # The screen
 
     def pixels(self):

@@ -567,6 +567,7 @@ def pictures_of_the_screen(desk, name):
     desk.press(name + ", made-up-user")
     desk.press("Show the password")
     desk.sees("Hide the password")
+    desk.point(4, 4)  # the pointer has another shape over a field
     time.sleep(0.5)
     assert not covered(desk)
     before = desk.pixels()
