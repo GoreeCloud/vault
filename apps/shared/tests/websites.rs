@@ -217,11 +217,18 @@ impl Phone {
     fn keys_in_a_backup(&mut self) -> usize {
         self.ask(Ask::BackUp);
         let phrase = Passphrase::new(PHRASE).unwrap();
-        let (file, unlock) = (self.path.join("backups/backup-1.db"), Unlock::Passphrase(&phrase));
+        let (file, unlock) = (
+            self.path.join("backups/backup-1.db"),
+            Unlock::Passphrase(&phrase),
+        );
         let saves = review_backup(&file, &unlock, ChamberId::new(1).unwrap()).unwrap();
         let contents = saves[0].contents();
-        let kinds = contents.items().filter_map(|item| contents.values(item).next());
-        kinds.filter(|value| value.kind == RecordKind::Passkey).count()
+        let kinds = contents
+            .items()
+            .filter_map(|item| contents.values(item).next());
+        kinds
+            .filter(|value| value.kind == RecordKind::Passkey)
+            .count()
     }
 
     fn website(&mut self, ask: WebsiteAsk) -> Website {
@@ -595,7 +602,11 @@ fn only_what_was_offered_signs() {
     let json = entry(&[]);
     // One account, whatever it has.
     assert_eq!(phone.accounts(&json, PAGE).unwrap().len(), 1);
-    let ids: Vec<_> = phone.offered(&json, "ada").iter().map(|row| row.id).collect();
+    let ids: Vec<_> = phone
+        .offered(&json, "ada")
+        .iter()
+        .map(|row| row.id)
+        .collect();
     assert_eq!(ids.len(), 2);
     phone.passkeys(login);
     phone.ask(Ask::Passkey(PasskeyAsk::Aside(ids[0], true)));
