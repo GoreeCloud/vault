@@ -14,11 +14,6 @@ component Choice inherits Rectangle {
     in property <int> icon;
     in property <bool> here;
     callback clicked();
-    accessible-role: root.icon < 0 ? AccessibleRole.checkbox : AccessibleRole.button;
-    accessible-label: root.text;
-    accessible-checkable: root.icon < 0;
-    accessible-checked: root.on;
-    accessible-action-default => { root.clicked(); }
     height: root.icon < 0 ? 42px : 48px;
     border-radius: 12px;
     background: root.here || over.has-hover ? Theme.tonal : transparent;
@@ -38,6 +33,20 @@ component Choice inherits Rectangle {
         }
         Text { text: root.text; color: Theme.text; font-size: 16px; font-weight: root.on ? 650 : 400; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; accessible-role: none; }
     }
+}
+
+component Mark inherits Choice {
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+}
+
+component Leading inherits Choice {
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
 }
 
 export component Open-menu inherits FocusScope {
@@ -78,7 +87,10 @@ export component Open-menu inherits FocusScope {
                 accessible-role: list;
                 accessible-label: State.menu == Menu.add ? "What do you want to keep?" : State.menu == Menu.sort ? "Folders" : "Choose";
                 if State.menu == Menu.add : HorizontalLayout { padding: 12px; padding-top: 10px; padding-bottom: 8px; Words { text: "What do you want to keep?"; font-size: 18px; font-weight: 700; } }
-                for option[i] in State.options : Choice { text: option.text; on: option.on; icon: option.icon; here: i == root.here; clicked => { State.option(i); } }
+                for option[i] in State.options : VerticalLayout {
+                    if option.icon < 0 : Mark { text: option.text; on: option.on; icon: -1; here: i == root.here; clicked => { State.option(i); } }
+                    if option.icon >= 0 : Leading { text: option.text; icon: option.icon; here: i == root.here; clicked => { State.option(i); } }
+                }
                 if State.options.length == 0 : HorizontalLayout { padding: 12px; Words { text: "There are no folders yet. Make one under Folders."; font-size: 15px; color: Theme.soft; } }
             }
         }
