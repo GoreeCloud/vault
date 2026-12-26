@@ -591,6 +591,22 @@ fn passkeys_of_a_hidden_login_stay_hidden() {
     phone.ask(Ask::Pick(login));
     phone.ask(Ask::Hide(true));
     assert!(phone.accounts(&entry(&[]), PAGE).unwrap().is_empty());
+    assert_eq!(phone.view().works, (0, 0));
+}
+
+#[test]
+fn how_many_work_here() {
+    let mut phone = Phone::ready();
+    let login = phone.login("Made-up Identity", "ada");
+    assert_eq!(phone.view().works, (0, 0));
+    phone.save("ada", Home::Into(login), true);
+    phone.save("ada", Home::Into(login), true);
+    phone.save("ada", Home::Into(login), false);
+    assert_eq!(phone.view().works, (2, 1));
+    let rows = phone.passkeys(login);
+    let own = rows.iter().find(|row| row.name == "Made-up Phone").unwrap();
+    phone.ask(Ask::Passkey(PasskeyAsk::Aside(own.id, true)));
+    assert_eq!(phone.view().works, (1, 1));
 }
 
 #[test]

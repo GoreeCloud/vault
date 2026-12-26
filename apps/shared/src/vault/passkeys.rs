@@ -267,12 +267,34 @@ impl Vault {
             .collect()
     }
 
+    /// Those that do not belong to something hidden.
+    fn seen_cards(&self) -> impl Iterator<Item = (ItemId, &Card)> {
+        let seen = |item: &ItemId| {
+            let mut with = self.places.with(*item, false).peekable();
+            with.peek().is_none() || with.any(|login| self.is_shown(login))
+        };
+        let cards = self.places.cards().filter(move |(item, _)| seen(item));
+        cards.filter_map(|(item, found)| match found {
+            Found::Card(card) => Some((item, &**card)),
+            Found::Unclear => None,
+        })
+    }
+
+    fn works(&self) -> (usize, usize) {
+        let here = |card: &Card| card.reach(self.here()) == Reach::Here && card.aside.is_none();
+        let cards = self.seen_cards().filter(|(_, card)| here(card));
+        let (vault, device): (Vec<_>, Vec<_>) =
+            cards.partition(|(_, card)| card.keeper == Keeper::Vault);
+        (device.len(), vault.len())
+    }
+
     /// Passkeys without a login, and logins that look like one account.
     pub(super) fn gather(&mut self) {
         let alone = |item: &ItemId| self.places.with(*item, false).next().is_none();
         let loose = self.places.cards().map(|(item, _)| item).filter(alone);
         let loose = loose.collect();
         self.view.loose = self.rows(loose);
+        self.view.works = self.works();
         let logins = self.logins();
         let facts = self.facts(&logins);
         // Only those with the same website and user name can be the same.
@@ -777,15 +799,7 @@ impl Vault {
     /// What a website can be answered with. `wanted` has the numbers that it
     /// named, or none if any will do.
     pub fn offer(&mut self, address: &str, wanted: &[Vec<u8>]) -> Offer {
-        let seen = |item: &ItemId| {
-            let mut with = self.places.with(*item, false).peekable();
-            with.peek().is_none() || with.any(|login| self.is_shown(login))
-        };
-        let cards = self.places.cards().filter(|(item, _)| seen(item));
-        let cards = cards.filter_map(|(item, found)| match found {
-            Found::Card(card) => Some((item, &**card)),
-            Found::Unclear => None,
-        });
+        let cards = self.seen_cards();
         let (items, cards): (Vec<_>, Vec<_>) = cards.unzip();
         let choice = choose(&cards, Asked { address, wanted }, self.here());
         let mut rows = |at: Vec<usize>| {

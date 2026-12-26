@@ -1277,6 +1277,65 @@ fn an_old_file_is_noticed_with_a_finger_too() {
 }
 
 #[test]
+fn a_new_vault_gets_a_finger_without_the_passphrase_once_more() {
+    let new = || {
+        let mut desk = Desk::on(Device::Phone);
+        desk.set_up(PHRASE);
+        assert!(!desk.view().just_made, "it is not open yet");
+        desk
+    };
+    let refused = |desk: &mut Desk| {
+        assert!(!desk.view().just_made);
+        assert!(matches!(desk.ask(Ask::FingerFirst), Effect::None));
+        assert_eq!(desk.note().0, Tone::Bad);
+        desk.ask(Ask::FingerSealed(b"sealed by the phone".to_vec()));
+        assert_eq!(desk.view().finger, Finger::Off);
+    };
+    let mut desk = new();
+    assert!(matches!(desk.ask(Ask::FingerFirst), Effect::None));
+    desk.unlock(PHRASE);
+    assert!(desk.view().just_made);
+    let Effect::Seal(kept) = desk.ask(Ask::FingerFirst) else {
+        panic!("{:?}", desk.note());
+    };
+    desk.ask(Ask::FingerSealed(b"sealed by the phone".to_vec()));
+    let kept = kept.as_bytes().to_vec();
+    desk.ask(Ask::Lock);
+    assert_eq!(touch(&mut desk, &kept), Place::Open);
+    // Whoever picks it up later has to know the passphrase.
+    assert!(!desk.view().just_made);
+    desk.ask(Ask::FingerOff(false));
+    refused(&mut desk);
+
+    // It locked once, or the app was ended, or some time went by.
+    let mut desk = new();
+    desk.unlock(PHRASE);
+    desk.ask(Ask::Lock);
+    desk.unlock(PHRASE);
+    refused(&mut desk);
+    let mut desk = new();
+    desk.start();
+    desk.unlock(PHRASE);
+    refused(&mut desk);
+    let mut desk = new();
+    desk.unlock(PHRASE);
+    desk.boot.1.fetch_add(299, Ordering::Relaxed);
+    desk.ask(Ask::Touch);
+    assert!(desk.view().just_made);
+    desk.boot.1.fetch_add(1, Ordering::Relaxed);
+    desk.ask(Ask::Touch);
+    refused(&mut desk);
+
+    // A new passphrase for an old vault is no new vault.
+    let mut desk = new();
+    desk.unlock(PHRASE);
+    desk.ask(Ask::NewPassphrase);
+    desk.set_up("other made-up words here");
+    desk.unlock("other made-up words here");
+    refused(&mut desk);
+}
+
+#[test]
 fn a_computer_has_no_finger() {
     let (mut desk, _) = Desk::ready();
     assert!(matches!(
