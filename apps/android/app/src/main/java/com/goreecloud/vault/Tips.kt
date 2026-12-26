@@ -114,7 +114,7 @@ internal fun Modifier.behindTip(button: Rect?): Modifier {
         soft.record { drawLayer(sharp) }
         drawLayer(soft)
         // Before Android 12 there is no blur, so the words need more of this.
-        drawRect(DIM, alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0.84f else 0.94f)
+        drawRect(DIM, alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0.84f else 0.97f)
         val round = CornerRadius(CORNER.toPx())
         clipPath(Path().apply { addRoundRect(RoundRect(button.inflate(ROOM.toPx()), round)) }) { drawLayer(sharp) }
     }

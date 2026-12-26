@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
@@ -78,7 +79,7 @@ private val THIN = Color(0xFF3A4C80)
 @Composable
 internal fun Welcome(again: Boolean, choices: Int, begin: () -> Unit, other: () -> Unit) = Box(Modifier.fillMaxSize().background(NAVY), Alignment.TopCenter) {
     BoxWithConstraints(Modifier.widthIn(max = 560.dp).semantics { paneTitle = "Welcome" }) {
-        val high = min(352.dp, maxHeight * 0.42f)
+        val high = min(352.dp, maxHeight * (0.42f / LocalDensity.current.fontScale.coerceAtLeast(1f)))
         Column {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 WholeDoor(high)
@@ -235,9 +236,12 @@ private fun Inside(
 ) = Box(Modifier.fillMaxSize().background(LocalColors.current.surface).imePadding(), Alignment.TopCenter) {
     val colors = LocalColors.current
     BoxWithConstraints(Modifier.semantics { paneTitle = title }) {
-        val high = min(244.dp, maxHeight * 0.32f)
+        // Large words need the room more than the drawing.
+        val high = min(244.dp, maxHeight * (0.32f / LocalDensity.current.fontScale.coerceAtLeast(1f)))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).verticalScroll(remember(step) { ScrollState(0) }), horizontalAlignment = Alignment.CenterHorizontally) {
+                // A little lower, so that the clock of the phone is not on the door.
+                Box(Modifier.fillMaxWidth().height(12.dp).background(NAVY))
                 OpenDoor(step, high)
                 Column(
                     Modifier
