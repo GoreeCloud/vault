@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.2 |
-| Last edited | 2026-12-26T03:56:29-06:00 |
+| Last edited | 2026-12-26T04:33:07-06:00 |
 | External edition | Not assigned |
 
 What somebody meets who opens Vault for the first time, and what helps later. It is part of the previews for [Android](../apps/android/README.md) and [Linux](../apps/linux/README.md), for made-up data only. The owner approved the drawings on December 25 and 26, 2026. This page tells of Android first. [What is different on Linux](#on-linux) is at the end.
@@ -55,7 +55,7 @@ The welcome, the three bolts, the end, going back and starting again are the sam
 - **The three choices** are when it locks, whether it is covered while another window is used, and what goes in first. A choice counts only with "Go on". There is no fingerprint, no passkey for websites, no moving in and no backup to bring back, because the app for Linux has none of them yet.
 - **"Who may look at it?"** is the first of two choices in the settings. The second one is about passwords alone and stays as strict as it was, and the page says so.
 - **The tips** are at the search, at the button that copies a password, and at "Lock now". The Escape key means "Got it" there, and a step back while setting up. The Tab key stays within the tip.
-- **The page behind a tip** is a picture of the window that Vault takes of itself, out of focus and with a hole for the button. It never leaves the memory, and is gone with the tip. There is no tip while a password is shown, and a tip is covered like everything else when another window comes to the front.
+- **The page behind a tip** is a picture of the window that Vault takes of itself, out of focus and with a hole for the button. The large name of the chosen password can still be guessed through it. It never leaves the memory, and is gone with the tip. There is no tip while a password is shown, and a tip is covered like everything else when another window comes to the front.
 - **Movement:** the ring always stands still, because the window toolkit cannot say whether somebody wants less movement.
 - **A screen reader** hears the tip first, but can still go to the page behind it. The toolkit has no way to leave a part out.
 - **What the computer stores** is in `guide.txt` in the folder of the vault.

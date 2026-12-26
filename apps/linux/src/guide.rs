@@ -99,8 +99,9 @@ fn soften(from: &Small, wide: usize, high: usize, reach: usize) -> Small {
     pass(&across, &|x, y, step| near(y, step, high) * wide + x)
 }
 
-/// The page out of focus and in the shade, with a hole for one button. Nothing on it
-/// can be read any more.
+/// The page out of focus and in the shade, with a hole for one button. The text cannot
+/// be read any more, but the large name at the top can still be guessed. So this is no
+/// protection, and there is no tip while a secret is shown.
 pub fn veil(
     page: &SharedPixelBuffer<Rgba8Pixel>,
     hole: Hole,
@@ -183,11 +184,11 @@ mod tests {
         std::fs::remove_dir_all(folder).unwrap();
     }
 
-    /// Black and white lines, two pixels wide each, as small letters are.
-    fn letters() -> SharedPixelBuffer<Rgba8Pixel> {
+    /// Black and white lines next to each other, as the strokes of letters are.
+    fn letters(stroke: usize) -> SharedPixelBuffer<Rgba8Pixel> {
         let mut page = SharedPixelBuffer::new(200, 120);
         for (n, pixel) in page.make_mut_slice().iter_mut().enumerate() {
-            let light = if n % 200 / 2 % 2 == 0 { 0 } else { 255 };
+            let light = if n % 200 / stroke % 2 == 0 { 0 } else { 255 };
             *pixel = Rgba8Pixel::new(light, light, light, 255);
         }
         page
@@ -202,7 +203,7 @@ mod tests {
             bottom: 70.0,
             round: 18.0,
         };
-        let made = veil(&letters(), hole, 1.0);
+        let made = veil(&letters(2), hole, 1.0);
         let at = |x: usize, y: usize| made.as_slice()[y * 200 + x];
         assert_eq!(at(70, 50).a, 0, "the button is covered");
         assert_eq!(at(41, 50).a, 0);
@@ -210,11 +211,14 @@ mod tests {
         for (x, y) in [(0, 0), (199, 119), (38, 50), (102, 50), (70, 28), (70, 72)] {
             assert_eq!(at(x, y).a, 255, "{x} {y}");
         }
-        // Next to each other they were black and white.
-        let line: Vec<_> = (110..190).map(|x| at(x, 90).r).collect();
-        let (low, high) = (line.iter().min().unwrap(), line.iter().max().unwrap());
-        assert!(high - low <= 2, "something can still be read: {line:?}");
-        assert!(*high < 60, "it is not in the shade");
+        for stroke in 1..=5 {
+            let made = veil(&letters(stroke), hole, 1.0);
+            let line = &made.as_slice()[90 * 200 + 110..90 * 200 + 190];
+            let low = line.iter().map(|pixel| pixel.r).min().unwrap();
+            let high = line.iter().map(|pixel| pixel.r).max().unwrap();
+            assert!(high - low <= 5, "{stroke}: it can be read, {low} to {high}");
+            assert!(high < 60, "{stroke}: it is not in the shade");
+        }
     }
 
     #[test]
