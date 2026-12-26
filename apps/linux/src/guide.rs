@@ -188,7 +188,8 @@ mod tests {
     fn letters(stroke: usize) -> SharedPixelBuffer<Rgba8Pixel> {
         let mut page = SharedPixelBuffer::new(200, 120);
         for (n, pixel) in page.make_mut_slice().iter_mut().enumerate() {
-            let light = if n % 200 / stroke % 2 == 0 { 0 } else { 255 };
+            let dark = (n % 200 / stroke).is_multiple_of(2);
+            let light = if dark { 0 } else { 255 };
             *pixel = Rgba8Pixel::new(light, light, light, 255);
         }
         page
