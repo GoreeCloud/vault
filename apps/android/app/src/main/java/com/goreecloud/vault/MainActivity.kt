@@ -6,12 +6,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.core.net.toUri
 import java.time.LocalDate
+
+/** Android 14 has this page already. Its name became public one version later. */
+private const val PASSKEYS = "android.settings.CREDENTIAL_PROVIDER"
 
 class MainActivity : VaultWindow() {
     private val store = registerForActivityResult(CreateDocument("application/octet-stream")) { place: Uri? ->
@@ -37,7 +39,7 @@ class MainActivity : VaultWindow() {
     }
 
     internal fun openPasskeySettings() {
-        if (Build.VERSION.SDK_INT >= 34) leaveTo(Intent(Settings.ACTION_CREDENTIAL_PROVIDER, "package:$packageName".toUri()))
+        if (Build.VERSION.SDK_INT >= 34) leaveTo(Intent(PASSKEYS, "package:$packageName".toUri()))
     }
 
     internal fun leaveTo(settings: Intent) = open { startActivity(settings) }

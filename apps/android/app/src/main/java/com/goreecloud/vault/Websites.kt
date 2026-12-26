@@ -32,6 +32,11 @@ import java.util.UUID
 class Websites : CredentialProviderService() {
     private val keeper get() = (application as VaultApp).keeper
 
+    override fun onCreate() {
+        super.onCreate()
+        keeper.wasChosen()
+    }
+
     override fun onBeginGetCredentialRequest(
         request: BeginGetCredentialRequest,
         cancellationSignal: CancellationSignal,

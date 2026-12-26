@@ -374,7 +374,19 @@ internal class Keeper(private val app: Application) {
     fun lookAtWebsites() {
         if (Build.VERSION.SDK_INT < 34) return
         val manager = app.getSystemService(CredentialManager::class.java) ?: return
-        websites = manager.isEnabledCredentialProviderService(ComponentName(app, Websites::class.java))
+        websites = try {
+            manager.isEnabledCredentialProviderService(ComponentName(app, Websites::class.java))
+        } catch (why: RuntimeException) {
+            // Android 14 stumbles over a password manager that it has not started. Then
+            // what was known before still counts, and being started is an answer too.
+            Log.w("Vault", "Android could not say who answers websites.", why)
+            websites ?: false
+        }
+    }
+
+    /** Android starts the part that answers websites only if somebody chose Vault for that. */
+    fun wasChosen() {
+        main.post { websites = true }
     }
 
     // What was chosen at the icon.
