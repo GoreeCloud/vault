@@ -21,7 +21,8 @@ export { Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page,
 
 /// What Vault just said, on a page that has no line of its own for it.
 component Said inherits Rectangle {
-    width: min(parent.width - 80px, said.preferred-width + 40px);
+    in property <length> room;
+    width: min(root.room - 80px, said.preferred-width + 40px);
     height: said.preferred-height + 26px;
     border-radius: 16px;
     background: Theme.dark ? Theme.pale : Theme.night;
@@ -128,7 +129,7 @@ export component App inherits Window {
                 if State.at == At.send : Later { icon: @image-url("art/send.svg"); title: "Sending comes later"; text: "Vault cannot use the internet yet, so nothing can leave this computer. Sending gets a design of its own first."; }
                 if State.at == At.totp : Later { icon: @image-url("art/totp.svg"); title: "One-time codes come later"; text: "Vault will show the codes of your logins here. The part that makes them is still being checked."; }
                 if State.at == At.collections : Later { icon: @image-url("art/collections.svg"); title: "Sharing comes later"; text: "A collection shares things with other people. That needs Vault on more than one device first. Folders sort things for you alone."; }
-                if State.note != "" && (State.at == At.dashboard || State.at == At.folders) : Said { y: parent.height - self.height - 24px; }
+                if State.note != "" && (State.at == At.dashboard || State.at == At.folders) : Said { room: parent.width; y: parent.height - self.height - 24px; }
             }
             if State.page == Page.edit && State.form-kind == "" : Edit { low: root.low; narrow: root.narrow; }
             if State.page == Page.edit && State.form-kind != "" : Item-form { low: root.low; narrow: root.narrow; }

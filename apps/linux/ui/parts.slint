@@ -206,8 +206,8 @@ export component Area inherits VerticalLayout {
             y: 12px;
             width: parent.width - 32px;
             height: parent.height - 24px;
-            viewport-width: self.width;
-            viewport-height: max(self.height, input.preferred-height);
+            content-width: self.width;
+            content-height: max(self.height, input.preferred-height);
             input := TextInput {
                 accessible-label: root.label;
                 text: root.text;
@@ -221,10 +221,10 @@ export component Area inherits VerticalLayout {
                 width: 100%;
                 height: max(view.height, self.preferred-height);
                 cursor-position-changed(at) => {
-                    if (at.y + view.viewport-y < 0px) {
-                        view.viewport-y = -at.y;
-                    } else if (at.y + 24px + view.viewport-y > view.height) {
-                        view.viewport-y = view.height - at.y - 24px;
+                    if (at.y + view.content-y < 0px) {
+                        view.content-y = -at.y;
+                    } else if (at.y + 24px + view.content-y > view.height) {
+                        view.content-y = view.height - at.y - 24px;
                     }
                 }
                 edited => { root.edited(self.text); }

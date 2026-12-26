@@ -160,7 +160,7 @@ export component Folders inherits HorizontalLayout {
         Rule { thick: true; }
         ListView {
             vertical-stretch: 1;
-            for row in State.inside : Thing { row: row; }
+            for row in State.inside : Thing { thing: row; }
         }
         if State.inside.length == 0 : Words { vertical-stretch: 10; text: "Nothing is in this folder. Open something, and choose its folders."; color: Theme.soft; font-size: 16px; }
         Rectangle {

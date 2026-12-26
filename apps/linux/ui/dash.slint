@@ -143,7 +143,7 @@ component Favorites inherits VerticalLayout {
     Section { text: "Favorites"; }
     Rectangle { height: 8px; }
     Rule { thick: true; }
-    for row in State.favorites : Thing { row: row; }
+    for row in State.favorites : Thing { thing: row; }
 }
 
 export component Dashboard inherits VerticalLayout {
@@ -184,7 +184,7 @@ export component Dashboard inherits VerticalLayout {
                 Section { text: "Changed lately"; }
                 Rectangle { height: 8px; }
                 Rule { thick: true; }
-                for row in State.lately : Thing { row: row; tipped: row.id == State.first-login; }
+                for row in State.lately : Thing { thing: row; tipped: row.id == State.first-login; }
             }
         }
     }
