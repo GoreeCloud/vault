@@ -489,6 +489,9 @@ fn a_website_does_not_keep_the_vault_open() {
     assert!(matches!(phone.ask(ask), Effect::None));
     assert_eq!(phone.view().place, Place::Locked);
     // Nothing is asked of a vault that is locked, whoever agreed before.
+    let (json, origin) = (entry(&[]), PAGE.to_owned());
+    let ask = Ask::Website(WebsiteAsk::Accounts { json, origin });
+    assert!(matches!(phone.ask(ask), Effect::None));
     let (json, origin) = (wish("ada", &[]), PAGE.to_owned());
     let ask = Ask::Website(WebsiteAsk::Save { json, origin });
     assert!(matches!(phone.ask(ask), Effect::None));
@@ -566,4 +569,24 @@ fn passkeys_of_a_hidden_login_stay_hidden() {
     phone.ask(Ask::Pick(login));
     phone.ask(Ask::Hide(true));
     assert!(phone.accounts(&entry(&[]), PAGE).unwrap().is_empty());
+}
+
+#[test]
+fn only_what_was_offered_signs() {
+    let mut phone = Phone::ready();
+    let login = phone.login("Made-up Identity", "ada");
+    phone.save("ada", Home::Into(login), true);
+    phone.save("ada", Home::Into(login), false);
+    let json = entry(&[]);
+    // One account, whatever it has.
+    assert_eq!(phone.accounts(&json, PAGE).unwrap().len(), 1);
+    let ids: Vec<_> = phone.offered(&json, "ada").iter().map(|row| row.id).collect();
+    assert_eq!(ids.len(), 2);
+    phone.passkeys(login);
+    phone.ask(Ask::Passkey(PasskeyAsk::Aside(ids[0], true)));
+    assert_eq!(phone.sign(&json, ids[0]).err(), Some(Refusal::NotAsked));
+    assert!(phone.sign(&json, ids[1]).is_ok());
+    phone.ask(Ask::Pick(login));
+    phone.ask(Ask::Hide(true));
+    assert_eq!(phone.sign(&json, ids[1]).err(), Some(Refusal::NotAsked));
 }
