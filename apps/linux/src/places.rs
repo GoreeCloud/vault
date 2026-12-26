@@ -430,8 +430,23 @@ mod tests {
             assert_eq!(index(Some(*kind)), Some(at));
         }
         assert_eq!(index(None), None);
-        let titles = ["", "Bank account", "SSH key", "VPN", "Wi-Fi", "Something else"].map(new);
-        let said = ["", "New bank account", "New SSH key", "New VPN", "New Wi-Fi", "Something else"];
+        let titles = [
+            "",
+            "Bank account",
+            "SSH key",
+            "VPN",
+            "Wi-Fi",
+            "Something else",
+        ]
+        .map(new);
+        let said = [
+            "",
+            "New bank account",
+            "New SSH key",
+            "New VPN",
+            "New Wi-Fi",
+            "Something else",
+        ];
         assert_eq!(titles, said);
         assert_eq!(KINDS[0].0, Kind::Password);
     }
