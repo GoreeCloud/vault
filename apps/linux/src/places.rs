@@ -269,13 +269,13 @@ mod tests {
             found.iter().map(|row| row.id).collect()
         };
         let all = Narrow::default();
-        assert_eq!(ids(Place::NoList, all, ""), []);
+        assert!(ids(Place::NoList, all, "").is_empty());
         assert_eq!(ids(Place::Logins, all, ""), [0, 2]);
         assert_eq!(ids(Place::Logins, all, " LIB "), [2]);
         assert_eq!(ids(Place::Kind(Kind::Card), all, "1111"), [1]);
         assert_eq!(ids(Place::Favorites, all, ""), [1]);
         assert_eq!(ids(Place::Folder(9), all, ""), [0]);
-        assert_eq!(ids(Place::Folder(8), all, ""), []);
+        assert!(ids(Place::Folder(8), all, "").is_empty());
         // Only one place shows what is hidden, and only after somebody proved it.
         assert_eq!(ids(Place::Hidden, all, ""), [7]);
         assert!(Place::Hidden.rows(&rows, None, &all, "", NOW).is_empty());
