@@ -413,7 +413,7 @@ export component Lists inherits VerticalLayout {
                 details := Details { narrow: root.narrow; width: parent.visible-width; height: parent.content-height; }
             }
             // The last one left the list, and with it the page that says what happened.
-            if State.rows.length == 0 && State.ready && State.note != "" : Said { room: parent.width; y: parent.height - self.height - 24px; }
+            if State.rows.length == 0 && State.note != "" : Said { room: parent.width; y: parent.height - self.height - 24px; }
         }
     }
 }
