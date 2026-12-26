@@ -9,6 +9,9 @@ component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> on;
     callback flipped();
+    callback reached();
+    property <bool> focused: keys.has-focus;
+    changed focused => { if (root.focused) { root.reached(); } }
     accessible-role: checkbox;
     accessible-label: root.text;
     accessible-checkable: true;
@@ -37,6 +40,7 @@ component Choices inherits VerticalLayout {
     in property <string> text;
     in property <[string]> choices;
     callback edited(string);
+    callback reached();
     spacing: 8px;
     Text { text: root.label; color: Theme.text; font-size: 14px; font-weight: 600; }
     room := Rectangle {
@@ -50,6 +54,7 @@ component Choices inherits VerticalLayout {
             text: choice;
             on: choice == root.text;
             flipped => { root.edited(self.on ? "" : choice); }
+            reached => { root.reached(); }
         }
     }
 }
@@ -61,24 +66,34 @@ export component Item-form inherits VerticalLayout {
     padding-top: root.low ? 32px : 44px;
     padding-bottom: 24px;
     spacing: 18px;
-    Heading { text: State.editing ? "Change " + State.form-name : State.form-kind; overflow: elide; wrap: no-wrap; min-width: 40px; }
+    // Whoever goes through the form with the keyboard sees where they are.
+    function follow(y: length, high: length) {
+        if (y + view.content-y < 0px) {
+            view.content-y = -y;
+        } else if (y + high + view.content-y > view.visible-height) {
+            view.content-y = view.visible-height - y - high;
+        }
+    }
+    Heading { text: State.editing ? "Change " + State.form-name : State.form-title; overflow: elide; wrap: no-wrap; min-width: 40px; }
     Words { text: "This is a preview. Use made-up data only."; color: Theme.warning; font-size: 15px; font-weight: 600; }
-    ScrollView {
+    view := ScrollView {
         vertical-stretch: 1;
         content-width: self.visible-width;
         content-height: max(self.visible-height, fields.preferred-height);
         fields := VerticalLayout {
+            x: 0;
             // Room for the ring around a field, which would be cut off otherwise.
             padding: 5px;
             padding-right: 24px;
             width: min(620px, parent.visible-width);
             spacing: 16px;
             alignment: start;
-            Field { label: "Name"; text <=> State.form-name; init => { self.take-focus(); } }
-            for blank[i] in State.blanks : VerticalLayout {
-                if blank.form == 0 : Field { label: blank.name; text: blank.text; font: blank.secret ? Theme.mono : ""; edited(text) => { State.type-blank(i, text); } }
-                if blank.form == 1 : Area { label: blank.name; text: blank.text; font: blank.secret ? Theme.mono : ""; edited(text) => { State.type-blank(i, text); } }
-                if blank.form == 2 : Choices { label: blank.name; text: blank.text; choices: blank.choices; edited(text) => { State.type-blank(i, text); } }
+            Field { label: "Name"; text <=> State.form-name; init => { self.take-focus(); } changed focused => { if (self.focused) { root.follow(0px, self.height + 10px); } } }
+            for blank[i] in State.blanks : one := VerticalLayout {
+                function reached() { root.follow(one.y - 6px, one.height + 12px); }
+                if blank.form == 0 : Field { changed focused => { if (self.focused) { one.reached(); } } label: blank.name; text: blank.text; font: blank.secret ? Theme.mono : ""; edited(text) => { State.type-blank(i, text); } }
+                if blank.form == 1 : Area { changed focused => { if (self.focused) { one.reached(); } } label: blank.name; text: blank.text; font: blank.secret ? Theme.mono : ""; edited(text) => { State.type-blank(i, text); } }
+                if blank.form == 2 : Choices { reached => { one.reached(); } label: blank.name; text: blank.text; choices: blank.choices; edited(text) => { State.type-blank(i, text); } }
             }
             if State.form-kind == "SSH key" && !State.editing && State.blanks[0].name != "Private key" : Words { text: "Vault makes the key itself when you save."; color: Theme.soft; font-size: 15px; }
         }

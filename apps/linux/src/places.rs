@@ -146,6 +146,18 @@ impl Place {
     }
 }
 
+/// What a form says at its top, such as "New bank account" and "New SSH key".
+pub fn new(one: &str) -> String {
+    let mut signs = one.chars();
+    let first = signs.next().unwrap_or_default();
+    let usual = signs.next().is_some_and(char::is_lowercase) && !one.contains('-');
+    match one {
+        "" | "Something else" => one.into(),
+        _ if usual => format!("New {}{}", first.to_lowercase(), &one[first.len_utf8()..]),
+        _ => format!("New {one}"),
+    }
+}
+
 pub fn things(count: usize) -> String {
     match count {
         1 => "1 thing".into(),
@@ -418,6 +430,9 @@ mod tests {
             assert_eq!(index(Some(*kind)), Some(at));
         }
         assert_eq!(index(None), None);
+        let titles = ["", "Bank account", "SSH key", "VPN", "Wi-Fi", "Something else"].map(new);
+        let said = ["", "New bank account", "New SSH key", "New VPN", "New Wi-Fi", "Something else"];
+        assert_eq!(titles, said);
         assert_eq!(KINDS[0].0, Kind::Password);
     }
 }

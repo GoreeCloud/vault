@@ -498,6 +498,7 @@ fn form(app: &App, desk: &mut Desk, view: &View) {
     let kind = view.form_kind.filter(|_| open);
     let name = places::index(kind).map_or("", |at| KINDS[at].1);
     state.set_form_kind(name.into());
+    state.set_form_title(places::new(name).into());
     if !open {
         desk.form.clear();
         desk.form_number = 0;

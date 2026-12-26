@@ -328,6 +328,14 @@ def places(desk, phrase):
         desk.wait(lambda: focused(desk) == name, f"the next field is not {name!r}")
         desk.type(text)
     desk.picture("43-new-card-dark")
+    # The last field of the form is below what can be seen.
+    for _ in range(5):
+        desk.key("Tab")
+    desk.wait(lambda: focused(desk) == "Note", "the keyboard does not reach the last field")
+    time.sleep(0.3)
+    _, y = desk.place_of(desk.find("entry text", "Note"))
+    assert 200 < y < 700, f"nobody sees where they type: {y}"
+    desk.picture("54-form-end-dark")
     desk.press("Save in your vault")
     desk.sees("Saved.")
     list_of("Family card, Ends with 1111")

@@ -114,6 +114,7 @@ export component Press inherits Rectangle {
 }
 
 export component Field inherits VerticalLayout {
+    out property <bool> focused: input.has-focus;
     in property <string> label;
     in property <string> placeholder;
     in property <bool> show-label: true;
@@ -190,6 +191,7 @@ export component Field inherits VerticalLayout {
 
 /// Several lines.
 export component Area inherits VerticalLayout {
+    out property <bool> focused: input.has-focus;
     in property <string> label;
     in property <string> text;
     in property <string> font;
