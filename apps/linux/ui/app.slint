@@ -163,6 +163,11 @@ export component App inherits Window {
                 Guide.back();
                 return accept;
             }
+            if (event.text == Key.Escape && State.place == Place.setting-up && State.step == 1 && Guide.begun) {
+                Guide.begun = false;
+                Guide.keep();
+                return accept;
+            }
             reject
         }
 
