@@ -4,7 +4,7 @@ import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { At, Guide, Menu, Part, State } from "state.slint";
 import { Characters, Field, Heading, Look as Style, Press, Stars, Status, Words } from "parts.slint";
-import { Rule, Tile } from "rows.slint";
+import { Rule, Said, Tile } from "rows.slint";
 import { Profile } from "dash.slint";
 
 component Entry-row inherits Rectangle {
@@ -412,6 +412,8 @@ export component Lists inherits VerticalLayout {
                 content-height: max(self.visible-height, details.preferred-height);
                 details := Details { narrow: root.narrow; width: parent.visible-width; height: parent.content-height; }
             }
+            // The last one left the list, and with it the page that says what happened.
+            if State.rows.length == 0 && State.ready && State.note != "" : Said { room: parent.width; y: parent.height - self.height - 24px; }
         }
     }
 }

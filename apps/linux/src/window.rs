@@ -319,11 +319,10 @@ fn watch_front(app: &App) {
             WindowEvent::KeyboardInput { event, .. }
                 if control.get()
                     && event.state == ElementState::Pressed
-                    && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("f")) =>
+                    && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("f"))
+                    && weak.upgrade().is_some_and(|app| app.invoke_look()) =>
             {
-                if weak.upgrade().is_some_and(|app| app.invoke_look()) {
-                    return EventResult::PreventDefault;
-                }
+                return EventResult::PreventDefault;
             }
             _ => {}
         }

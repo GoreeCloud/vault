@@ -11,34 +11,13 @@ import { Lists } from "lists.slint";
 import { Folders, Generator, Hidden-door, Types } from "places.slint";
 import { Item-form } from "form.slint";
 import { Open-menu } from "menu.slint";
-import { Later } from "rows.slint";
+import { Later, Said } from "rows.slint";
 import { Edit } from "edit.slint";
 import { Backups, Not-yet, Screenshots, Settings, Support } from "more.slint";
 import { Inside, Welcome } from "guide.slint";
 import { Tip } from "tips.slint";
 
 export { Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State, Theme }
-
-/// What Vault just said, on a page that has no line of its own for it.
-component Said inherits Rectangle {
-    in property <length> room;
-    width: min(root.room - 80px, said.preferred-width + 40px);
-    height: said.preferred-height + 26px;
-    border-radius: 16px;
-    background: Theme.dark ? Theme.pale : Theme.night;
-    said := Text {
-        width: parent.width - 40px;
-        text: State.note;
-        color: Theme.dark ? #141B2E : Theme.pale;
-        font-size: 15px;
-        font-weight: 600;
-        wrap: word-wrap;
-        horizontal-alignment: center;
-        accessible-role: text;
-        accessible-label: State.note;
-        accessible-live-region: polite;
-    }
-}
 
 export component App inherits Window {
     title: "Vault (preview)";

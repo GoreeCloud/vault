@@ -144,3 +144,24 @@ export component Later inherits Rectangle {
         }
     }
 }
+
+/// What Vault just said, on a page that has no line of its own for it.
+export component Said inherits Rectangle {
+    in property <length> room;
+    width: min(root.room - 80px, said.preferred-width + 40px);
+    height: said.preferred-height + 26px;
+    border-radius: 16px;
+    background: Theme.dark ? Theme.pale : Theme.night;
+    said := Text {
+        width: parent.width - 40px;
+        text: State.note;
+        color: Theme.dark ? #141B2E : Theme.pale;
+        font-size: 15px;
+        font-weight: 600;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        accessible-role: text;
+        accessible-label: State.note;
+        accessible-live-region: polite;
+    }
+}
