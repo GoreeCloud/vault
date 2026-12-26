@@ -333,8 +333,8 @@ def places(desk, phrase):
         desk.key("Tab")
     desk.wait(lambda: focused(desk) == "Note", "the keyboard does not reach the last field")
     time.sleep(0.3)
-    _, y = desk.place_of(desk.find("entry text", "Note"))
-    assert 200 < y < 700, f"nobody sees where they type: {y}"
+    field, save = (desk.edges(desk.find(*what)) for what in (("entry text", "Note"), ("push-button button", "Save in your vault")))
+    assert 160 < field[0] and field[1] < save[0], f"only a part of the last field can be seen: {field}, {save}"
     desk.picture("54-form-end-dark")
     desk.press("Save in your vault")
     desk.sees("Saved.")
@@ -362,7 +362,11 @@ def places(desk, phrase):
 
     # Folders.
     desk.press("Folders")
-    desk.wait(lambda: desk.find("entry text", "Name of the new folder"), "the first folder cannot be named")
+    field = desk.wait(lambda: desk.find("entry text", "Name of the new folder"), "the first folder cannot be named")
+    time.sleep(0.3)
+    apart = desk.place_of(field)[1] - desk.place_of(desk.find("label", "Folders"))[1]
+    assert 40 < apart < 140, f"the field is far from its title: {apart}"
+    desk.picture("55-first-folder-dark")
     for name in ("Home", "Money"):
         if name != "Home":
             desk.press("New folder")
@@ -744,10 +748,6 @@ def main():
         for place, picture in (("Dashboard", "60"), ("Folders", "61"), ("Types", "62"), ("Generator", "63"), ("Hidden Items", "64")):
             desk.press(place)
             desk.wait(lambda: desk.has(desk.find("page-tab", place), "SELECTED"), f"{place} does not open")
-            if place == "Folders":
-                title, field = desk.sees("Folders"), desk.sees("Name of the new folder")
-                apart = desk.place_of(field)[1] - desk.place_of(desk.find("label", "Folders") or title)[1]
-                assert 40 < apart < 140, f"the field is far from its title: {apart}"
             time.sleep(0.5)
             desk.picture(f"{picture}-small-{place.split()[0].lower()}")
         desk.press("Logins")

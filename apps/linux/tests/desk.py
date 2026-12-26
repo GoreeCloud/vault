@@ -232,6 +232,11 @@ class Desk:
 
     # The mouse
 
+    def edges(self, node):
+        """Its upper and its lower edge."""
+        box = node.get_component_iface().get_extents(self.atspi.CoordType.WINDOW)
+        return box.y, box.y + box.height
+
     def place_of(self, node):
         """The middle of something. The window has no frame here."""
         box = node.get_component_iface().get_extents(self.atspi.CoordType.WINDOW)
