@@ -8,6 +8,9 @@ use goreecloud_vault_app::vault::{
     Account, Ask, Asking, Clock, Device, DeviceKeys, Effect, Home, New, PasskeyAsk, PasskeyRow,
     Place, Saving, Secret, This, Vault, View, Website, WebsiteAsk,
 };
+use goreecloud_vault_catalog::{ChamberId, RecordKind};
+use goreecloud_vault_chamber::store::review_backup;
+use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
 use goreecloud_vault_passkeys::Refusal;
 use p256::ecdsa::signature::{Signer, Verifier};
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
@@ -210,6 +213,17 @@ impl Phone {
         self.vault.as_mut().unwrap().handle(ask)
     }
 
+    /// How many private keys of passkeys the file of the vault holds.
+    fn keys_in_a_backup(&mut self) -> usize {
+        self.ask(Ask::BackUp);
+        let phrase = Passphrase::new(PHRASE).unwrap();
+        let (file, unlock) = (self.path.join("backups/backup-1.db"), Unlock::Passphrase(&phrase));
+        let saves = review_backup(&file, &unlock, ChamberId::new(1).unwrap()).unwrap();
+        let contents = saves[0].contents();
+        let kinds = contents.items().filter_map(|item| contents.values(item).next());
+        kinds.filter(|value| value.kind == RecordKind::Passkey).count()
+    }
+
     fn website(&mut self, ask: WebsiteAsk) -> Website {
         match self.ask(Ask::Website(ask)) {
             Effect::Website(answer) => answer,
@@ -378,6 +392,7 @@ fn removing_a_passkey_removes_its_key_and_no_other() {
     assert_eq!(offered.len(), 1);
     signed_in(&phone.sign(&json, offered[0].id).unwrap(), &other);
     assert_eq!(phone.view().total, 1);
+    assert_eq!(phone.keys_in_a_backup(), 1);
 }
 
 #[test]
