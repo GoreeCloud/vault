@@ -110,6 +110,7 @@ export component Folders inherits HorizontalLayout {
                 Press { spoken: "New folder"; icon: @image-url("art/add.svg"); look: Style.primary; side: 11px; clicked => { root.making = !root.making; } }
             }
             if root.making || State.folders.length == 0 : VerticalLayout {
+                vertical-stretch: 0;
                 padding: 16px;
                 padding-top: 4px;
                 spacing: 10px;

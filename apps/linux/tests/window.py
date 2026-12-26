@@ -743,6 +743,11 @@ def main():
         desk.resize(1080, 680)
         for place, picture in (("Dashboard", "60"), ("Folders", "61"), ("Types", "62"), ("Generator", "63"), ("Hidden Items", "64")):
             desk.press(place)
+            desk.wait(lambda: desk.has(desk.find("page-tab", place), "SELECTED"), f"{place} does not open")
+            if place == "Folders":
+                label, field = (desk.place_of(desk.find(role, "Name of the new folder")) for role in ("label", "entry text"))
+                assert 20 < field[1] - label[1] < 60, f"the name of the field is far from it: {label}, {field}"
+            time.sleep(0.5)
             desk.picture(f"{picture}-small-{place.split()[0].lower()}")
         desk.press("Logins")
         desk.press("Show the password")
