@@ -72,14 +72,14 @@ MISTAKES = [
     (
         "known passkey of another website counts",
         "answer.rs",
-        "address == asked.address && named(id)",
+        "address == self.address && named(id)",
         "named(id)",
     ),
     (
         "second passkey",
         "answer.rs",
-        "named(id)) {\n        true => Err(Refusal::Exists),",
-        "named(id)) {\n        true => Ok(()),",
+        "named(id)) {\n            true => Err(Refusal::Exists),",
+        "named(id)) {\n            true => Ok(()),",
     ),
     (
         "other website not named as such",
