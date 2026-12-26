@@ -52,7 +52,10 @@ pub struct Hole {
 impl Hole {
     /// From 0 outside to 1 inside, with a soft edge of one pixel.
     fn shows(&self, x: f32, y: f32) -> f32 {
-        let middle = ((self.left + self.right) / 2.0, (self.top + self.bottom) / 2.0);
+        let middle = (
+            (self.left + self.right) / 2.0,
+            (self.top + self.bottom) / 2.0,
+        );
         let half = (
             (self.right - self.left) / 2.0,
             (self.bottom - self.top) / 2.0,
@@ -117,7 +120,10 @@ pub fn veil(
         for column in 0..few {
             let (mut sum, mut count) = ([0.0; 3], 0.0);
             for y in (row * part..high).take(part) {
-                for pixel in seen[y * wide + column * part..(y + 1) * wide].iter().take(part) {
+                for pixel in seen[y * wide + column * part..(y + 1) * wide]
+                    .iter()
+                    .take(part)
+                {
                     for (sum, seen) in sum.iter_mut().zip([pixel.r, pixel.g, pixel.b]) {
                         *sum += f32::from(seen);
                     }
