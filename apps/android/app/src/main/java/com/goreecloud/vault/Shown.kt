@@ -161,6 +161,9 @@ internal data class Shown(
     val loose: List<Passkey>,
     val same: List<List<Int>>,
     val joining: Joining?,
+    val worksHere: Int,
+    val worksEverywhere: Int,
+    val justMade: Boolean,
     val website: Told,
 ) {
     val open get() = place == "open"
@@ -282,6 +285,9 @@ internal data class Shown(
                 loose = passkeys("loose"),
                 same = getJSONArray("same").each { getJSONArray(it).each { at -> getInt(at) } },
                 joining = optJSONObject("joining")?.run { Joining(getInt("other"), lines("lines")) },
+                worksHere = getInt("worksHere"),
+                worksEverywhere = getInt("worksEverywhere"),
+                justMade = getBoolean("justMade"),
                 website = optJSONObject("website")?.told() ?: Told(),
             )
         }

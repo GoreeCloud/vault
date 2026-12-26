@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 /// So that nobody forgets the passphrase.
 const PASSPHRASE_EVERY: u64 = 3 * 24 * 60 * 60;
+/// This long after a vault was made, its passphrase is not asked for once more.
+const JUST_NOW: u64 = 5 * 60;
 const MAGIC: &[u8; 5] = b"GCVF\x01";
 /// What a device makes of 32 bytes is far smaller.
 const MAX_SEALED: usize = 256;
@@ -92,6 +94,33 @@ impl Vault {
             }
             Err(error) => Err(error),
         };
+        self.hand_out(made)
+    }
+
+    /// Whoever picks up an open vault must not be able to add a finger of their
+    /// own, so this is only for the first minutes of a new vault, until it locks.
+    pub(super) fn just_made(&self) -> bool {
+        let (Some(boot), Some(made)) = (&self.boot, self.made) else {
+            return false;
+        };
+        let since = (boot.up)().checked_sub(made);
+        self.live.is_some() && since.is_some_and(|since| since < JUST_NOW)
+    }
+
+    pub(super) fn finger_first(&mut self) -> Effect {
+        match self.live.as_ref().filter(|_| self.just_made()) {
+            Some(live) => {
+                let made = QuickLock::new(live.key());
+                self.hand_out(made)
+            }
+            None => {
+                self.view.note = bad("Vault needs your passphrase for this.");
+                Effect::None
+            }
+        }
+    }
+
+    fn hand_out(&mut self, made: Result<(QuickLock, DeviceSecret), UnlockError>) -> Effect {
         match made {
             Ok((lock, secret)) => {
                 self.unsealed = Some(lock);

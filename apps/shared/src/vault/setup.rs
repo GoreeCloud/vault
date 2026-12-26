@@ -117,7 +117,9 @@ impl Vault {
         match done {
             Ok(()) => {
                 self.forget_finger(); // it belongs to the key from before
+                let new = !self.view.replacing;
                 self.lock();
+                self.made = self.boot.as_ref().filter(|_| new).map(|boot| (boot.up)());
                 self.view.note = good(ready);
             }
             Err(error) => self.failed(error),

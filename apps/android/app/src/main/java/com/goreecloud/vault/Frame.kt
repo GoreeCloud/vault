@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -95,15 +97,20 @@ internal val LocalKeeper = staticCompositionLocalOf<Keeper> { error("There is no
 internal fun VaultScreen(keeper: Keeper, window: MainActivity) {
     val shown = keeper.shown
     CompositionLocalProvider(LocalColors provides if (shown?.dark == true) DARK else LIGHT, LocalKeeper provides keeper) {
-        val atTheDoor = shown == null || keeper.covered || !shown.open || shown.step > 0
-        val framed = shown?.page != "edit" && shown?.page != "screenshots" && keeper.help == null && !keeper.reading
+        val hello = shown != null && keeper.saysHello(shown)
+        val guided = shown != null && keeper.isGuiding(shown)
+        val atTheDoor = shown == null || keeper.covered || !shown.open || shown.step > 0 || guided
+        val pointing = remember { Buttons() }
+        val dark = hello || guided && keeper.guide == Step.HELLO || pointing.shown
+        val framed = shown?.page != "edit" && shown?.page != "screenshots" && keeper.help == null && !keeper.reading ||
+            keeper.help == "sites" || keeper.help == "support"
         SideEffect {
             WindowCompat.getInsetsController(window.window, window.window.decorView).run {
                 isAppearanceLightStatusBars = !(atTheDoor || framed || shown.dark)
-                isAppearanceLightNavigationBars = shown != null && !keeper.covered && !shown.dark && !keeper.sidebar
+                isAppearanceLightNavigationBars = shown != null && !keeper.covered && !shown.dark && !keeper.sidebar && !dark
             }
         }
-        ForgetfulKeyboard { Screens(keeper, shown, window) }
+        CompositionLocalProvider(LocalButtons provides pointing) { ForgetfulKeyboard { Screens(keeper, shown, window) } }
     }
 }
 
@@ -120,15 +127,60 @@ internal fun ForgetfulKeyboard(content: @Composable () -> Unit) = InterceptPlatf
     )
 }, content)
 
+/** Only a new vault is greeted. */
+private fun Keeper.saysHello(shown: Shown) = shown.place == "setting-up" && shown.step == 1 && !begun
+
+/** The last page waits until somebody comes back from what they chose. */
+private fun Keeper.isGuiding(shown: Shown): Boolean {
+    val home = spot == Spot.Dashboard && shown.page != "edit" && help == null && !reading
+    return shown.open && shown.step == 0 && guide != null && (guide != Step.DONE || home)
+}
+
 @Composable
 private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
     val trouble = keeper.trouble
+    val covered = shown == null || keeper.covered
+    val nothing = remember { MutableInteractionSource() }
+    if (trouble != null) {
+        Page { Title("Vault cannot start"); Gap(8); Say(trouble) }
+    } else {
+        // What somebody was writing stays, but is neither drawn nor read out before Vault said how much time passed.
+        Box(if (covered) Modifier.drawWithContent {}.clearAndSetSemantics {} else Modifier) { if (shown != null) Now(keeper, shown, window) }
+        if (covered) Box(Modifier.clickable(nothing, null, false) {}) { ClosedDoor() }
+    }
+    val up = keeper.spot.up
+    val back: (() -> Unit)? = when {
+        shown == null || trouble != null -> null
+        keeper.busy -> ({}) // nothing can be taken back now
+        shown.step > 1 || shown.replacing || shown.brought -> ({ keeper.ask("back-a-step") })
+        shown.step == 1 && keeper.begun -> ({ keeper.begin(false) })
+        !shown.open -> null
+        keeper.isGuiding(shown) -> ({ keeper.guide?.let(keeper::stepBefore) })
+        keeper.sidebar || keeper.profile -> ({ keeper.sidebar = false; keeper.profile = false })
+        keeper.help == "report" -> ({ keeper.help = "support" })
+        keeper.help == "join" -> keeper::leaveBoth
+        keeper.help != null -> ({ keeper.help = null })
+        shown.page == "edit" -> keeper::leaveForm
+        shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
+        keeper.reading -> keeper::closeItem
+        up != null -> ({ keeper.go(up) })
+        else -> null
+    }
+    BackHandler(back != null) { back?.invoke() }
+}
+
+@Composable
+private fun Now(keeper: Keeper, shown: Shown, window: MainActivity) {
     when {
-        trouble != null -> Page { Title("Vault cannot start"); Gap(8); Say(trouble) }
-        shown == null || keeper.covered -> ClosedDoor()
+        keeper.saysHello(shown) -> Welcome(false, keeper.steps().size, { keeper.begin(true) }) {
+            keeper.begin(true)
+            window.chooseBackup()
+        }
         shown.step > 0 -> SettingUp(keeper, shown, window::chooseBackup)
         shown.place == "locked" -> Locked(keeper, shown)
         shown.place == "old-file" -> OldFile(keeper, shown)
+        keeper.isGuiding(shown) -> Guided(keeper, shown, keeper.guide ?: Step.DONE, window)
+        keeper.help == "sites" -> ForSites(keeper, shown, window)
         keeper.help == "report" -> Report(keeper, window)
         keeper.help == "finger" -> WithFinger(keeper, shown)
         keeper.help == "sort" && shown.picked != null -> Sort(keeper, shown, shown.picked)
@@ -143,23 +195,6 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         keeper.reading && shown.picked != null -> Item(keeper, shown, shown.picked)
         else -> Frame(keeper, shown) { Spots(keeper, shown, window, it) }
     }
-    val up = keeper.spot.up
-    val back: (() -> Unit)? = when {
-        shown == null || trouble != null -> null
-        keeper.busy -> ({}) // nothing can be taken back now
-        shown.step > 1 || shown.replacing || shown.brought -> ({ keeper.ask("back-a-step") })
-        !shown.open -> null
-        keeper.sidebar || keeper.profile -> ({ keeper.sidebar = false; keeper.profile = false })
-        keeper.help == "report" -> ({ keeper.help = "support" })
-        keeper.help == "join" -> keeper::leaveBoth
-        keeper.help != null -> ({ keeper.help = null })
-        shown.page == "edit" -> keeper::leaveForm
-        shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
-        keeper.reading -> keeper::closeItem
-        up != null -> ({ keeper.go(up) })
-        else -> null
-    }
-    BackHandler(back != null) { back?.invoke() }
 }
 
 @Composable
@@ -223,6 +258,23 @@ internal fun Page(sides: Boolean = true, content: @Composable ColumnScope.() -> 
     }
 }
 
+/** The same under a header with a way back. What is in `foot` stays in reach. */
+@Composable
+internal fun Beneath(
+    title: String,
+    back: () -> Unit,
+    foot: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(Modifier.fillMaxSize().background(LocalColors.current.surface), horizontalAlignment = Alignment.CenterHorizontally) {
+    Bar {
+        Tool(LEFT, "Back", RING, back)
+        Title(title, Modifier.weight(1f), 26, RING)
+    }
+    val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).widthIn(max = 640.dp).fillMaxWidth()
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).then(sides).padding(bottom = if (foot == null) underNothing() else 16.dp), content = content)
+    if (foot != null) Column(sides.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(SIDE, 12.dp), content = foot)
+}
+
 /** The same inside of the frame. */
 @Composable
 internal fun Inner(sides: Boolean = true, over: Dp = 14.dp, under: Dp = underBar(), content: @Composable ColumnScope.() -> Unit) {
@@ -256,8 +308,16 @@ private fun Frame(keeper: Keeper, shown: Shown, content: @Composable (Boolean) -
     val wide = maxWidth >= WIDE
     val spot = keeper.spot
     // What is behind an open sidebar or profile cannot be used, so nobody hears of it.
-    val behind = keeper.sidebar && !wide || keeper.profile
-    Row(if (behind) Modifier.clearAndSetSemantics {} else Modifier) {
+    val aside = keeper.sidebar && !wide || keeper.profile
+    val buttons = LocalButtons.current
+    // On a wide screen the sidebar is always there and needs no tip. What Vault just said comes first.
+    val tip = keeper.tip?.let { if (it == Tip.SIDEBAR && wide) Tip.COPY else it }.takeUnless { aside || shown.note.isNotEmpty() }
+    val lowest = with(LocalDensity.current) { (maxHeight - 110.dp).toPx() }
+    val button = tip?.let { buttons.at[it] }?.takeIf { it.bottom < lowest && it.height > 0 }
+    SideEffect { buttons.shown = button != null }
+    DisposableEffect(Unit) { onDispose { buttons.shown = false } }
+    val behind = aside || button != null
+    Row((if (behind) Modifier.clearAndSetSemantics {} else Modifier).behindTip(button)) {
         if (wide) Sidebar(keeper, shown, true)
         Box(Modifier.weight(1f).fillMaxHeight().background(colors.surface)) {
             Column {
@@ -285,6 +345,9 @@ private fun Frame(keeper: Keeper, shown: Shown, content: @Composable (Boolean) -
         keeper.profile, Modifier.align(if (wide) Alignment.TopEnd else Alignment.BottomCenter),
         enter = slideInVertically { if (wide) -it else it }, exit = slideOutVertically { if (wide) -it else it },
     ) { Profile(keeper, shown, wide) }
+    if (tip != null && button != null) {
+        Pointing(tip, button, shown.clearAfter, { buttons.does[tip]?.invoke() }, { keeper.seen(tip) }) { keeper.seen(Tip.entries.last()) }
+    }
 }
 
 @Composable
@@ -338,7 +401,7 @@ internal fun Tool(icon: String, says: String, color: Color, onClick: () -> Unit)
 ) { Icon(icon, color, 24.dp) }
 
 @Composable
-private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Row(
+private fun Bar(content: @Composable RowScope.() -> Unit) = Row(
     Modifier
         .fillMaxWidth()
         .background(NAVY)
@@ -346,7 +409,11 @@ private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Ro
         .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
     Arrangement.spacedBy(6.dp),
     Alignment.CenterVertically,
-) {
+    content,
+)
+
+@Composable
+private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Bar {
     val deep = spot.up.let { it != null && it != Spot.Dashboard } || spot == Spot.Adding || spot == Spot.Backups || spot.isStep
     when {
         deep -> Tool(LEFT, "Back", RING) { keeper.go(spot.up ?: Spot.Dashboard) }

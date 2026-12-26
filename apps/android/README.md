@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-25T18:51:49-06:00 |
+| Internal revision | rev.8 |
+| Last edited | 2026-12-25T23:38:06-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -18,7 +18,9 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 
 | Screen | What works |
 | --- | --- |
-| Setting up | A passphrase, a recovery key to write down, and a check that it was written down correctly. Or bringing back a backup |
+| Setting up | [A welcome](../../docs/SETUP-AND-TIPS.md), a passphrase, a recovery key to write down, and a check that it was written down correctly. Or bringing back a backup. Then three choices that can be skipped: a fingerprint, passkeys for websites, and what goes in first |
+| Tips | Three, each once and at the real button. Support shows them again |
+| At the icon | A long press offers to search, to add a login and to make a password. The locked door comes first |
 | Locked | Opening with a fingerprint if that is turned on, with the passphrase, or with the recovery key and then a new passphrase |
 | Dashboard | Search, the profile, what needs a look, what was changed lately, and favorites. Vault notices passwords that are used twice or easy to guess, things that run out within four months, and changes that no backup has |
 | Search | By name, user name and website, and narrowed down by kind, folder, what is wrong and when it was changed. `kind:card`, `folder:home`, `is:weak` and `is:favorite` can be typed too. Never in secrets |
@@ -32,7 +34,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
 | An old file | Noticed when an old vault file was put back, or all files of the app. The copies are compared, and a person picks one |
-| Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
+| Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), whether Android asks Vault for passkeys, clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
 
 ## Screenshots
 
@@ -88,9 +90,10 @@ cargo +1.99.1 test --locked --manifest-path ../shared/Cargo.toml
 cargo +1.99.1 test --locked --manifest-path bridge/Cargo.toml
 python3 -I -B tests/phone.py 36
 python3 -B tests/websites.py 36
+python3 -B tests/guide.py 36
 ```
 
-The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). Use it only on a throwaway computer.
+The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). The fifth goes through the setup, the tips and the shortcuts, on Android 11 and 16. Use them only on a throwaway computer.
 
 ## Limits
 

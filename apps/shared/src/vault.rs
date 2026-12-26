@@ -141,6 +141,8 @@ pub enum Ask {
     Setting(Setting),
     /// Let a fingerprint open this vault from now on. Needs the passphrase.
     FingerOn(Secret),
+    /// The same without it, as long as [`View::just_made`] says so.
+    FingerFirst,
     /// The device sealed what [`Effect::Seal`] gave it.
     FingerSealed(Vec<u8>),
     /// With `true` the device says that its fingerprints changed.
@@ -386,6 +388,9 @@ pub struct View {
     /// Hide the picture among the recent apps although screenshots are allowed.
     pub hidden_in_recents: bool,
     pub finger: Finger,
+    /// This vault was made a moment ago, by whoever is still there: the passphrase
+    /// was chosen and used just now.
+    pub just_made: bool,
     /// Number and name, by name.
     pub folders: Vec<(u32, String)>,
     pub looks: Vec<Look>,
@@ -403,6 +408,9 @@ pub struct View {
     pub moved: Option<usize>,
     /// Passkeys whose login is gone. They are never removed with it.
     pub loose: Vec<PasskeyRow>,
+    /// How many passkeys work here, because their key belongs to this device or
+    /// is in the vault. None that is put aside or hidden.
+    pub works: (usize, usize),
     /// Logins that look like one account, by their numbers.
     pub same: Vec<Vec<u32>>,
     /// What the picked login will have once the other one is joined to it. Only
@@ -476,6 +484,9 @@ pub struct Vault {
     finger: Option<Stored>,
     /// Its secret was handed out, and has not come back sealed yet.
     unsealed: Option<QuickLock>,
+    /// When this vault was made, by the time of [`Boot::up`]. Forgotten once it
+    /// locks.
+    made: Option<u64>,
     /// Numbers for the window. A number is never given to another item.
     numbers: Vec<ItemId>,
     query: String,
@@ -516,6 +527,7 @@ impl Vault {
             boot: None,
             finger: None,
             unsealed: None,
+            made: None,
             numbers: Vec::new(),
             query: String::new(),
             places: Places::default(),
@@ -550,6 +562,7 @@ impl Vault {
     pub fn handle(&mut self, ask: Ask) -> Effect {
         let effect = self.act(ask);
         self.view.finger = self.finger_now();
+        self.view.just_made = self.just_made();
         effect
     }
 
@@ -663,6 +676,7 @@ impl Vault {
             Ask::BackUp => self.back_up(),
             Ask::Setting(setting) => self.set(setting),
             Ask::FingerOn(phrase) => return self.finger_on(&phrase),
+            Ask::FingerFirst => return self.finger_first(),
             Ask::FingerSealed(sealed) => self.finger_sealed(sealed),
             _ => {}
         }
@@ -751,6 +765,7 @@ impl Vault {
         self.live = None;
         self.proposal = None;
         self.unsealed = None;
+        self.made = None;
         self.copies.clear();
         self.numbers.clear();
         self.query.clear();

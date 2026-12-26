@@ -10,6 +10,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
+import android.credentials.CredentialManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -103,8 +104,33 @@ internal class Keeper(private val app: Application) {
     var filters by mutableStateOf(Filters())
     var sidebar by mutableStateOf(false)
     var profile by mutableStateOf(false)
-    var tip by mutableStateOf(!seen.getBoolean("hold", false))
+
+    /** Which tip comes next. An earlier version had one, and `hold` means that it was read. */
+    var tip by mutableStateOf(Tip.entries.getOrNull(seen.getInt("next", if (seen.getBoolean("hold", false)) Tip.entries.size else 0)))
         private set
+
+    /** What is left of setting up. It says where somebody is, and nothing about the vault. */
+    var guide by mutableStateOf(Step.entries.find { it.name == seen.getString("guide", null) })
+        private set
+
+    /** Somebody read the first page, and is on the way to the three bolts. */
+    var begun by mutableStateOf(seen.getBoolean("begun", false))
+        private set
+
+    /** Android knows a fingerprint. */
+    var fingerReady by mutableStateOf(false)
+        private set
+
+    /** Android asks Vault when a website wants a passkey. Null if this phone cannot do that. */
+    var websites by mutableStateOf<Boolean?>(null)
+        private set
+
+    /** What was chosen at the icon. It waits until the vault is open. */
+    var wish by mutableStateOf<Wish?>(null)
+        private set
+
+    /** The search came from the icon, so somebody wants to type. */
+    var eager = false
 
     /** The export that was brought in, until somebody goes elsewhere. */
     var export by mutableStateOf<Export?>(null)
@@ -127,6 +153,7 @@ internal class Keeper(private val app: Application) {
     private val clear = Runnable { clearClipboard() }
 
     init {
+        lookAtPhone()
         worker.execute {
             val starts = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
             val name = Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
@@ -187,9 +214,13 @@ internal class Keeper(private val app: Application) {
             if (BuildConfig.DEBUG && shown?.open == true) Log.i("Vault", "Locked.")
         }
         new.copy?.let { copy(it, new.clearAfter) }
+        val before = shown?.place
+        if (before == "setting-up" && new.place == "locked" && !new.brought) nextStep(Step.HELLO)
+        if (before == null || (before == "setting-up") != (new.place == "setting-up")) Wish.offer(app, new.place != "setting-up")
         // Vault forgot its part, so this one is good for nothing any more.
         if (new.finger == "off" && shown?.finger != "off") finger.forget()
         shown = new.copy(copy = null, seal = null, website = Told())
+        if (new.open) grant(new)
     }
 
     fun say(tone: String, note: String) {
@@ -234,9 +265,9 @@ internal class Keeper(private val app: Application) {
 
     fun read(id: Int) = ask("pick", "id" to id) { reading = it.open }
 
-    fun add(kind: String) {
+    fun add(kind: String, then: () -> Unit = {}) {
         reading = false
-        ask("new", "kind" to kind)
+        ask("new", "kind" to kind) { then() }
     }
 
     fun search(text: String) {
@@ -306,10 +337,81 @@ internal class Keeper(private val app: Application) {
     fun make(what: String, vararg how: Pair<String, Any>) =
         ask("generate", "what" to JSONObject(mapOf("make" to what, *how)))
 
-    fun showTip(show: Boolean) {
-        tip = show
-        seen.edit { putBoolean("hold", !show) }
-        if (show) say("good", "The tips are back.")
+    // Setting up, and the tips.
+
+    fun begin(on: Boolean) {
+        begun = on
+        seen.edit { putBoolean("begun", on) }
+    }
+
+    /** What this phone can do, and what this vault still needs. */
+    fun steps() = buildList {
+        if (finger.possible) add(Step.FINGER)
+        if (websites != null) add(Step.WEBSITES)
+        if ((shown?.total ?: 0) == 0) add(Step.FIRST)
+    }
+
+    fun guideTo(step: Step?) {
+        guide = step
+        seen.edit { putString("guide", step?.name) }
+        say("plain", "")
+    }
+
+    fun nextStep(after: Step) = guideTo(steps().find { it > after } ?: Step.DONE)
+
+    fun stepBefore(step: Step) = guideTo(if (step == Step.HELLO) null else steps().findLast { it < step } ?: Step.HELLO)
+
+    fun setUpAgain() {
+        go(Spot.Dashboard)
+        guideTo(Step.HELLO)
+    }
+
+    /** Null brings all of them back. */
+    fun seen(last: Tip?) {
+        val next = last?.let { it.ordinal + 1 } ?: 0
+        tip = Tip.entries.getOrNull(next)
+        seen.edit { putInt("next", next) }
+        if (last == null) say("good", "The tips are back.")
+    }
+
+    /** Somebody may have changed something in Android's settings. */
+    fun lookAtPhone() {
+        fingerReady = finger.ready
+        if (Build.VERSION.SDK_INT < 34) return
+        val manager = app.getSystemService(CredentialManager::class.java) ?: return
+        websites = try {
+            manager.isEnabledCredentialProviderService(ComponentName(app, Websites::class.java))
+        } catch (why: RuntimeException) {
+            // Android 14 stumbles over a password manager that it has not started. Then
+            // what was known before still counts, and being started is an answer too.
+            Log.w("Vault", "Android could not say who answers websites.", why)
+            websites ?: false
+        }
+    }
+
+    /** Android starts the part that answers websites only if somebody chose Vault for that. */
+    fun wasChosen() {
+        main.post { websites = true }
+    }
+
+    // What was chosen at the icon.
+
+    fun want(what: Wish) {
+        wish = what
+        // The vault may have to lock first, because of the time that went by.
+        if (shown != null) ask("tick")
+    }
+
+    private fun grant(now: Shown) {
+        val what = wish ?: return
+        wish = null
+        // Nobody loses what they are writing, or the page that they are on, to this.
+        if (guide != null || now.step > 0 || now.page == "edit") return
+        when (what) {
+            Wish.SEARCH -> { eager = true; go(Spot.Search) }
+            Wish.LOGIN -> { go(Spot.Dashboard); add("password") }
+            Wish.PASSWORD -> go(Spot.Generator)
+        }
     }
 
     // Time.
@@ -330,6 +432,7 @@ internal class Keeper(private val app: Application) {
     }
 
     fun left() {
+        wish = null
         val now = shown ?: return
         if (!now.open) return
         covered = true
@@ -345,7 +448,12 @@ internal class Keeper(private val app: Application) {
 
     // The finger.
 
-    fun turnFingerOn(phrase: String) = ask("finger-on", "secret" to phrase, slow = true) { answer ->
+    /** A vault that was made just now needs no passphrase for this. Vault decides whether that is so. */
+    fun turnFingerOn(phrase: String?, done: () -> Unit = {}) = ask(
+        if (phrase == null) "finger-first" else "finger-on",
+        *if (phrase == null) emptyArray() else arrayOf<Pair<String, Any>>("secret" to phrase),
+        slow = true,
+    ) { answer ->
         val (secret, window) = (answer.seal ?: return@ask) to (front ?: return@ask)
         finger.seal(window, secret) { sealed ->
             secret.fill(0)
@@ -356,7 +464,12 @@ internal class Keeper(private val app: Application) {
             }
             ask("finger-sealed", "sealed" to numbers(sealed)) {
                 // Vault may have locked itself meanwhile.
-                if (it.finger == "off") finger.forget() else help = null
+                if (it.finger == "off") {
+                    finger.forget()
+                } else {
+                    help = null
+                    done()
+                }
             }
         }
     }

@@ -228,6 +228,7 @@ private fun TouchToOpen(keeper: Keeper, shown: Shown, usePassphrase: () -> Unit)
             "Vault asks for the passphrase again after a restart, and at least every three days, so that you do not forget it.",
             color = colors.soft, align = TextAlign.Center,
         )
+        keeper.wish?.let { Awaited(it) }
         Box(
             Modifier
                 .align(Alignment.CenterHorizontally)
@@ -264,6 +265,7 @@ internal fun Locked(keeper: Keeper, shown: Shown) {
         if (shown.brought) {
             Say("Use the passphrase that you had when you made it.", color = LocalColors.current.soft)
         }
+        keeper.wish?.let { Awaited(it) }
         // A key from paper is easier to type if it can be seen.
         Field(
             if (paper) "Recovery key" else "Passphrase", field,

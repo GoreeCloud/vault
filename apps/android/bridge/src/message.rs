@@ -196,6 +196,7 @@ enum Message {
         choice: Choice,
     },
     Recents {},
+    FingerFirst,
     FingerOn {
         secret: Secret,
     },
@@ -446,6 +447,7 @@ impl From<Message> for Ask {
                 Self::Setting(Setting::SecretScreenshots(choice.into()))
             }
             Message::Recents {} => Self::Setting(Setting::Recents),
+            Message::FingerFirst => Self::FingerFirst,
             Message::FingerOn { secret } => Self::FingerOn(secret),
             Message::FingerSealed { sealed } => Self::FingerSealed(sealed),
             Message::FingerOff { changed } => Self::FingerOff(changed),
@@ -790,6 +792,9 @@ struct Answer<'a> {
     moved: Option<usize>,
     /// Passkeys whose login is gone.
     loose: Vec<Passkey<'a>>,
+    works_here: usize,
+    works_everywhere: usize,
+    just_made: bool,
     /// Logins that look like one account.
     same: &'a [Vec<u32>],
     joining: Option<Joining<'a>>,
@@ -952,6 +957,9 @@ impl<'a> Answer<'a> {
             }),
             moved: view.moved,
             loose: view.loose.iter().map(Passkey::new).collect(),
+            works_here: view.works.0,
+            works_everywhere: view.works.1,
+            just_made: view.just_made,
             same: &view.same,
             joining: view.joining.as_ref().map(|joining| Joining {
                 other: joining.other,

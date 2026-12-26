@@ -42,6 +42,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -75,7 +77,7 @@ internal fun Tile(row: Row) = Box(
 
 /** Opens at a tap. The button at its end copies what it is for. */
 @Composable
-internal fun Line(keeper: Keeper, row: Row) = Row(Modifier.fillMaxWidth().ruled(), verticalAlignment = Alignment.CenterVertically) {
+internal fun Line(keeper: Keeper, row: Row, tip: Tip? = null) = Row(Modifier.fillMaxWidth().ruled(), verticalAlignment = Alignment.CenterVertically) {
     val colors = LocalColors.current
     Row(
         Modifier
@@ -94,29 +96,18 @@ internal fun Line(keeper: Keeper, row: Row) = Row(Modifier.fillMaxWidth().ruled(
         if (row.passkeys > 0) Keys(row.passkeys)
     }
     if (row.kind.isNotEmpty()) {
-        Box(Modifier.padding(horizontal = 6.dp)) {
-            Tool(COPY, "Copy: ${row.name}", colors.link) { keeper.ask("copy-from", "id" to row.id) }
+        val copy = { keeper.ask("copy-from", "id" to row.id) }
+        Box(Modifier.padding(horizontal = 6.dp).explained(tip, copy)) {
+            Tool(COPY, "Copy: ${row.name}", colors.link, copy)
         }
     }
 }
 
 @Composable
-private fun Tip(keeper: Keeper) {
-    if (!keeper.tip) return
-    Row(
-        Modifier.background(LocalColors.current.tonal).padding(start = SIDE, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Say("Tip: the button at the end of a line copies without opening it.", Modifier.weight(1f), 15)
-        Link("Got it") { keeper.showTip(false) }
-    }
-}
-
-@Composable
 internal fun Rows(keeper: Keeper, rows: List<Row>, empty: String, under: (@Composable ColumnScope.() -> Unit)? = null) = Column {
-    if (rows.isNotEmpty()) Tip(keeper)
+    val first = rows.find { it.kind == "password" }
     LazyColumn(Modifier.weight(1f), remember(keeper.spot) { keeper.list() }, PaddingValues(bottom = underBar())) {
-        items(rows, { it.id }) { Line(keeper, it) }
+        items(rows, { it.id }) { Line(keeper, it, if (it == first) Tip.COPY else null) }
         if (rows.isEmpty()) item { Say(empty, Modifier.padding(SIDE, 36.dp), 17, color = LocalColors.current.soft) }
         if (under != null) item { Column(content = under) }
     }
@@ -167,7 +158,8 @@ internal fun Dashboard(
     val lately = rows.sortedByDescending { it.changedAt }.take(3)
     if (lately.isNotEmpty()) {
         item { Section("Changed lately") }
-        items(lately) { Line(keeper, it) }
+        val first = lately.find { it.kind == "password" }
+        items(lately) { Line(keeper, it, if (it == first) Tip.COPY else null) }
     }
     val favorites = rows.filter { it.favorite }.take(5)
     if (favorites.isNotEmpty()) {
@@ -193,9 +185,13 @@ private fun Hero(keeper: Keeper, shown: Shown, wide: Boolean) {
         Arrangement.spacedBy(18.dp),
     ) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (!wide) Tool(MENU, "Open the sidebar", RING) { keeper.sidebar = true }
+            if (!wide) {
+                val open = { keeper.sidebar = true }
+                Box(Modifier.explained(Tip.SIDEBAR, open)) { Tool(MENU, "Open the sidebar", RING, open) }
+            }
             Row(
                 Modifier
+                    .explained(Tip.SEARCH) { keeper.go(Spot.Search) }
                     .weight(1f)
                     .clip(RoundedCornerShape(14.dp))
                     .background(RING)
@@ -412,10 +408,15 @@ internal fun Search(keeper: Keeper, shown: Shown) = Column {
     ) {
         Tool(LEFT, "Back", RING) { keeper.go(Spot.Dashboard) }
         val search = rememberText(keeper.query)
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            if (keeper.eager) focus.requestFocus()
+            keeper.eager = false
+        }
         LaunchedEffect(search) { snapshotFlow { search.text.toString() }.drop(1).collect(keeper::search) }
         BasicTextField(
             search,
-            Modifier.weight(1f).semantics { contentDescription = "Search for" },
+            Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search for" },
             textStyle = TextStyle(color = LIGHT.text, fontSize = 17.sp),
             lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),

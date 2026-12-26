@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.39 |
-| Last edited | 2026-12-25T18:51:49-06:00 |
+| Internal revision | rev.40 |
+| Last edited | 2026-12-25T23:38:06-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -25,6 +25,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | A command line, secrets for programs, and a server for AI assistants | [`apps/cli`](../apps/cli/README.md) | Preview for Linux, made-up data |
 | A first app for Android | [`apps/android`](../apps/android/README.md) | Preview, as for Linux. Can also store a backup elsewhere and bring it back |
 | Opening with a fingerprint, on Android | [`core/chamber`, `apps/shared`, `apps/android`](FINGERPRINT.md) | Part of the preview. Tested on an emulator only |
+| Setting up with choices, tips at the real buttons, and shortcuts at the icon, on Android | [`apps/shared`, `apps/android`](SETUP-AND-TIPS.md) | Part of the preview. Tested on an emulator only |
 | Adding a device | [`core/chamber`](ADDING-DEVICES.md) | Tested proposal |
 | Catalog of 24 kinds of credentials, references to them, review of permissions | `core/catalog` | In memory, without any secrets |
 | One-time codes | `engines/mfa` | Imported library. No way to enroll a code |

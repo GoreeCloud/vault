@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-25T18:51:49-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-25T23:38:06-06:00 |
 | External edition | Not assigned |
 
 A website in a browser can ask Vault for a passkey, and Vault can sign a person in with it. Android stands between the two: it asks Vault what it has and shows the list. This page says what Vault does there, and what it refuses. The code is in [`apps/shared`](../apps/shared/src/vault/websites.rs) and [`apps/android`](../apps/android/README.md).
@@ -18,7 +18,7 @@ Status: December 25, 2026, a draft. **No real browser and no real website can us
 4. **Signing in:** the sheet shows the account and the address, with one passkey suggested. Each account has a line of its own in Android's list.
 5. Android checks the finger, the face or the screen lock. Then Vault acts, and the website gets its answer.
 
-Android 14 is the oldest version with this. On Android 11 to 13 Vault works as before, without websites. A person has to choose Vault once in Android's settings, under passwords and passkeys. A page in Vault that leads there has to be drawn first.
+Android 14 is the oldest version with this. On Android 11 to 13 Vault works as before, without websites. A person has to choose Vault once in Android's settings, under passwords and passkeys. [Setting up](SETUP-AND-TIPS.md) and Vault's own settings lead there and say whether it is on.
 
 ## Where the keys are
 

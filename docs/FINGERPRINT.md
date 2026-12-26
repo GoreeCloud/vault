@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-24T13:40:00-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-25T23:38:06-06:00 |
 | External edition | Not assigned |
 
 On Android a person can open Vault with a finger in place of the passphrase. It is off until somebody turns it on. This says how it works and what it protects against. It is part of [the preview](../apps/android/README.md), for made-up data only, and no real phone has run it yet.
@@ -17,7 +17,7 @@ On Android a person can open Vault with a finger in place of the passphrase. It 
 
 ## What a person sees
 
-Turning it on is in the settings and needs the passphrase, and then the finger. Otherwise somebody who picks up an open vault could make their own finger open it from then on. Turning it off needs one tap.
+Turning it on is in the settings and needs the passphrase, and then the finger. Otherwise somebody who picks up an open vault could make their own finger open it from then on. Only while [a new vault is set up](SETUP-AND-TIPS.md#why-the-finger-needs-no-passphrase-here) it is not asked for once more. Turning it off needs one tap.
 
 The locked vault shows a button for the fingerprint, and Android asks for the finger in its own box. The passphrase and the recovery key always work as well.
 
@@ -63,7 +63,7 @@ The key in the phone is made with these rules of Android's keystore: AES-256-GCM
 ## Tests
 
 - `core/chamber`: the lock opens with its own secret and for its own key only, and each changed byte is noticed.
-- `apps/shared`: turning on needs the passphrase; restarts, three days, a clock that was set back, a new passphrase, an old file, and copies of earlier `finger` files.
+- `apps/shared`: turning on needs the passphrase, except in the first minutes of a new vault; restarts, three days, a clock that was set back, a new passphrase, an old file, and copies of earlier `finger` files.
 - `apps/android/tests/phone.py`, on phones that do not exist, with Android 11 and 16: turning it on, a known and an unknown finger, a finger that is added later, a restart, and turning it off.
 
 ## Limits
