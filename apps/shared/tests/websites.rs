@@ -607,6 +607,15 @@ fn how_many_work_here() {
     let own = rows.iter().find(|row| row.name == "Made-up Phone").unwrap();
     phone.ask(Ask::Passkey(PasskeyAsk::Aside(own.id, true)));
     assert_eq!(phone.view().works, (1, 1));
+    // The key of the other one is gone, for example with the screen lock.
+    phone.chip.keys.lock().unwrap().clear();
+    phone.ask(Ask::Lock);
+    phone.open();
+    assert_eq!(phone.view().works, (0, 1));
+    let id = phone.view().rows[0].id;
+    phone.ask(Ask::Pick(id));
+    phone.ask(Ask::Hide(true));
+    assert_eq!(phone.view().works, (0, 0), "nothing tells of a hidden login");
 }
 
 #[test]

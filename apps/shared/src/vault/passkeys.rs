@@ -281,7 +281,7 @@ impl Vault {
     }
 
     fn works(&self) -> (usize, usize) {
-        let here = |card: &Card| card.reach(self.here()) == Reach::Here && card.aside.is_none();
+        let here = |card: &Card| card.reach(self.here()) == Reach::Here;
         let cards = self.seen_cards().filter(|(_, card)| here(card));
         let (vault, device): (Vec<_>, Vec<_>) =
             cards.partition(|(_, card)| card.keeper == Keeper::Vault);
