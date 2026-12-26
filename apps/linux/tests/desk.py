@@ -188,9 +188,9 @@ class Desk:
             lines.append("  " * deep + f"{node.get_role_name()} {node.get_name()!r} {' '.join(on)}".rstrip())
         return lines
 
-    def press(self, name, roles="push-button button page-tab list-item check-box"):
+    def press(self, name, roles="push-button button page-tab list-item check-box", begins=False):
         def act():
-            node = self.find(roles, name)
+            node = self.find(roles, name, begins)
             action = node and node.get_action_iface()
             if node and not action:
                 # The library remembers what it heard before the page changed.
@@ -212,12 +212,13 @@ class Desk:
 
     # The keyboard
 
-    def key(self, name, shift=False):
+    def key(self, name, shift=False, control=False):
         self.x.XStringToKeysym.restype = ctypes.c_ulong
         symbol = ctypes.c_ulong(self.x.XStringToKeysym(name.encode()))
         code = self.x.XKeysymToKeycode(self.link, symbol)
         assert code, name
-        held = self.x.XKeysymToKeycode(self.link, ctypes.c_ulong(0xFFE1))
+        held = self.x.XKeysymToKeycode(self.link, ctypes.c_ulong(0xFFE3 if control else 0xFFE1))
+        shift = shift or control
         for which, down in ([(held, 1)] if shift else []) + [(code, 1), (code, 0)] + ([(held, 0)] if shift else []):
             self.xtest.XTestFakeKeyEvent(self.link, code if which == code else held, down, 0)
         self.x.XSync(self.link, 0)

@@ -129,6 +129,12 @@ def step_back(desk):
     time.sleep(0.7)
 
 
+def settings(desk, part):
+    desk.press("Settings")
+    desk.press(part, "list-item")
+    desk.wait(lambda: desk.has(desk.find("list-item", part), "SELECTED"), f"{part} does not open")
+
+
 def no_tip(desk, seconds=1.0):
     time.sleep(seconds)
     assert not desk.find("any", "Got it"), "there is a tip"
@@ -209,9 +215,8 @@ def tips(desk, phrase):
     # A click beside the button does nothing. The button itself works.
     desk.click(700, 700)
     desk.sees("Look for anything")
-    x, y = desk.place_of(desk.find("entry text", "Search passwords"))
-    desk.click(x, y)
-    desk.wait(lambda: focused(desk) == "Search passwords" or desk.find("any", "Copy without looking"), "the button under the tip does nothing")
+    desk.click(*desk.place_of(desk.find("push-button button", "Search your vault")))
+    desk.wait(lambda: desk.find("entry text", "Search your vault"), "the button under the tip does nothing")
     desk.sees("Copy without looking")
     desk.sees("One click copies the password, even while it is hidden. After 30 seconds Vault clears it again.")
     whole(desk)
@@ -239,7 +244,7 @@ def tips(desk, phrase):
     no_tip(desk)
 
     # Again, from the page for support.
-    desk.press("Settings")
+    settings(desk, "This app")
     desk.press("Support, Open")
     desk.sees("Go through the setup again, Begin")
     desk.picture("29-support")
@@ -252,7 +257,7 @@ def tips(desk, phrase):
     desk.sees("Appearance, Light")
     desk.press("Appearance, Light")
     desk.sees("Appearance, Dark")
-    desk.press("Passwords")
+    desk.press("Dashboard")
     desk.sees("Look for anything")
     step_back(desk)
     desk.sees("Copy without looking")
@@ -268,7 +273,7 @@ def tips(desk, phrase):
     desk.picture("32-small-tip-lock")
     desk.press("No more tips")
     no_tip(desk)
-    desk.press("Settings")
+    settings(desk, "This app")
     desk.press("Support, Open")
     desk.picture("33-small-support-dark")
     desk.press("Go through the setup again, Begin")
@@ -283,13 +288,230 @@ def tips(desk, phrase):
     desk.press("Not now")
     desk.picture("37-done-dark")
     desk.press("Go to my vault")
-    desk.press("Settings")
+    settings(desk, "This app")
     desk.press("Appearance, Dark")
     desk.sees("Appearance, Light")
-    desk.press("Passwords")
+    desk.press("Dashboard")
     no_tip(desk)
     folder = desk.home / "data/goreecloud-vault-preview"
     assert (folder / "guide.txt").read_text() == "step 0\ntip 3\nbegun true\n", "it stores something else"
+
+
+def places(desk, phrase):
+    """The other places of the sidebar, in dark. Three logins are there."""
+    def list_of(*names):
+        desk.wait(lambda: [name for name, _ in rows(desk)] == list(names), f"the list is not {names}")
+
+    logins = [name + ", made-up-user" for name in NAMES]
+    desk.press("Dashboard")
+    desk.sees("One thing needs a look")
+    desk.sees("3 things in your vault.")
+    desk.press("Copy: " + NAMES[2])
+    desk.sees("Password copied. Vault clears the clipboard after 15 seconds.")
+    assert len(clipboard()) == 20
+    desk.picture("40-dashboard-dark")
+    for place, says in (("Send", "Sending comes later"), ("TOTP", "One-time codes come later"), ("Collections", "Sharing comes later")):
+        desk.press(place)
+        desk.sees(says)
+    desk.picture("41-later-dark")
+
+    # Something that is no login, with a card number that passes its test.
+    desk.press("Dashboard")
+    desk.press("Add something")
+    desk.sees("What do you want to keep?")
+    desk.picture("42-add-dark")
+    desk.press("Card")
+    desk.wait(lambda: focused(desk) == "Name", "the name can be typed at once")
+    desk.type("Family card")
+    for name, text in (("Name on the card", "Ada Example"), ("Card number", "4111111111111111"), ("Valid until, such as 2027-04", soon())):
+        desk.key("Tab")
+        desk.wait(lambda: focused(desk) == name, f"the next field is not {name!r}")
+        desk.type(text)
+    desk.picture("43-new-card-dark")
+    desk.press("Save in your vault")
+    desk.sees("Saved.")
+    list_of("Family card, Ends with 1111")
+    desk.sees("It is hidden")
+    assert not any("4111" in line for line in desk.outline()), "the number is told without asking"
+    desk.press("Show: Card number")
+    desk.press("Hide: Card number")
+    desk.press("Copy: Card number")
+    desk.sees("Card number copied. Vault clears the clipboard after 15 seconds.")
+    assert clipboard() == "4111111111111111"
+    desk.press("Favorite")
+    desk.sees("It is a favorite now.")
+    desk.picture("44-card-dark")
+    desk.press("Change Family card")
+    desk.wait(lambda: focused(desk) == "Name", "the form is not there")
+    desk.press("Cancel")
+    list_of("Family card, Ends with 1111")
+    desk.press("Back")
+    desk.sees("Cards, 1")
+    desk.sees("Logins, 3")
+    desk.picture("45-types-dark")
+    desk.press("Favorites")
+    list_of("Family card, Ends with 1111")
+
+    # Folders.
+    desk.press("Folders")
+    desk.wait(lambda: desk.find("entry text", "Name of the new folder"), "the first folder cannot be named")
+    for name in ("Home", "Money"):
+        if name != "Home":
+            desk.press("New folder")
+        node = desk.wait(lambda: desk.find("entry text", "Name of the new folder"), "a folder cannot be named")
+        desk.click(*desk.place_of(node))
+        desk.type(name)
+        desk.key("Return")
+        desk.sees("The folder is made.")
+        desk.wait(lambda: not desk.find("entry text", "Name of the new folder"), "the field stays")
+    desk.press("Logins")
+    desk.press(logins[0])
+    desk.press("Choose the folders")
+    desk.press("Home", "check-box")
+    desk.wait(lambda: desk.has(desk.find("check-box", "Home"), "CHECKED"), "it is not in the folder")
+    desk.picture("46-sort-dark")
+    desk.key("Escape")
+    desk.wait(lambda: not desk.find("check-box", "Home"), "the menu does not close")
+    desk.press("Folders")
+    desk.press("Home, 1 thing", "list-item")
+    desk.sees("Copy: " + NAMES[0])
+    desk.picture("47-folders-dark")
+    desk.press(logins[0], "push-button button")
+    list_of(logins[0])
+    desk.press("Back")
+    desk.press("Rename the folder")
+    desk.wait(lambda: focused(desk) == "Name of the folder", "the name cannot be typed at once")
+    desk.type(" and garden")
+    desk.key("Return")
+    desk.sees("Home and garden, 1 thing")
+    desk.press("Money, Empty", "list-item")
+    desk.press("Remove the folder, but nothing in it")
+    desk.sees("The folder is gone. What was in it is still there.")
+
+    # Searching, from anywhere and with the keyboard.
+    desk.press("Generator")
+    desk.sees("Another")
+    desk.key("f", control=True)
+    desk.wait(lambda: focused(desk) == "Search your vault", "nobody can type at once")
+    desk.type("ho")
+    list_of(logins[0])
+    desk.picture("48-search-dark")
+    for _ in range(2):
+        desk.key("BackSpace")
+    list_of("Family card, Ends with 1111", *logins)
+    desk.press("Only")
+    desk.press("Runs out soon", "check-box")
+    list_of("Family card, Ends with 1111")
+    desk.sees("Only, Runs out soon")
+    desk.sees("1 thing")
+    desk.press("Only, Runs out soon")
+    desk.picture("49-narrow-dark")
+    desk.press("Runs out soon", "check-box")
+    list_of("Family card, Ends with 1111", *logins)
+    desk.press("Any type")
+    desk.press("Logins", "check-box")
+    list_of(*logins)
+    desk.press("Dashboard")
+    desk.sees("Two things need a look")
+    desk.press("Family card runs out", "push-button button", begins=True)
+    list_of("Family card, Ends with 1111")
+
+    # What is hidden is gone everywhere, and comes back only with the passphrase.
+    desk.press("Logins")
+    desk.press(logins[1])
+    desk.press("Hide " + NAMES[1])
+    desk.sees("Hidden. You find it only under Hidden Items.")
+    list_of(logins[0], logins[2])
+    desk.key("f", control=True)
+    desk.wait(lambda: focused(desk) == "Search your vault", "nobody can type at once")
+    desk.type("library")
+    desk.sees("Nothing in your vault matches your search.")
+    for place in ("Dashboard", "Types", "Hidden Items"):
+        desk.press(place)
+        time.sleep(0.4)
+        assert not any(NAMES[1] in line for line in desk.outline()), f"{place} tells what is hidden"
+    desk.wait(lambda: focused(desk) == "Your passphrase, once more", "the passphrase can be typed at once")
+    desk.type("certainly not this one")
+    desk.key("Return")
+    desk.sees("That passphrase does not open the vault.")
+    desk.picture("50-hidden-dark")
+    desk.click(*desk.place_of(desk.find("entry text password-text", "Your passphrase, once more")))
+    desk.type(phrase)
+    desk.key("Return")
+    list_of(logins[1])
+    desk.press("Dashboard")
+    desk.press("Hidden Items")
+    desk.sees("Show them")
+    assert not any(NAMES[1] in line for line in desk.outline()), "it stays open"
+    desk.wait(lambda: focused(desk) == "Your passphrase, once more", "the passphrase can be typed at once")
+    desk.type(phrase)
+    desk.key("Return")
+    list_of(logins[1])
+    desk.press("Put it back on the lists")
+    desk.sees("It is back on the lists.")
+    desk.sees("Nothing is hidden. Open something and choose Hide.")
+
+    # The generator, and a password from it.
+    desk.press("Generator")
+    made = desk.wait(lambda: thing_made(desk, 20), "no password is made")
+    desk.press("Another")
+    desk.wait(lambda: thing_made(desk, 20) not in (None, made), "it is still the same")
+    desk.picture("51-generator-dark")
+    desk.press("Symbols", "check-box")
+    desk.wait(lambda: (thing_made(desk, 20) or "-").isalnum(), "it still has signs")
+    for name, says in (("Passphrase", "Hard to guess"), ("PIN", "Only for places that block"), ("User name", "Says nothing about you"),
+                       ("Wi-Fi password", "Hard to guess"), ("SSH key", "The private half stays"), ("Token", "As hard to guess")):
+        desk.press(name, "list-item")
+        if name != "Passphrase":
+            desk.sees(says, begins=True)
+        desk.picture(f"52-{name.split()[0].lower()}-dark")
+    desk.press("PIN", "list-item")
+    pin = desk.wait(lambda: thing_made(desk, 6), "no PIN is made")
+    assert pin.isdigit(), pin
+    desk.press("Copy what was made")
+    desk.sees("PIN copied. Vault clears the clipboard after 15 seconds.")
+    assert clipboard() == pin
+    desk.press("Password", "list-item")
+    made = desk.wait(lambda: thing_made(desk, 20), "no password is made")
+    desk.press("Save it in the vault")
+    desk.wait(lambda: focused(desk) == "Name", "the form is not there")
+    desk.press("Cancel")
+    desk.wait(lambda: thing_made(desk, 20) not in (None, made), "the generator starts anew")
+
+    # The profile, the pages that come later, and a trace that nothing leaves.
+    desk.press("Dashboard")
+    desk.press("Your profile")
+    desk.sees("Devices, Only this computer")
+    desk.picture("53-profile-dark")
+    desk.press("Devices, Only this computer")
+    desk.sees("Your vault is on this computer and nowhere else.", begins=True)
+    desk.press("Back to the settings")
+    for row, says in (("Website icons, Off", "Website icons are off"), ("Browsers, Off", "Filling in comes later"), ("Move in from another app, Open", "Moving in comes later here")):
+        desk.press(row)
+        desk.sees(says)
+        desk.press("Back to the settings")
+    desk.press("AI", "list-item")
+    desk.press("GoreeCloud AI server or OpenRouter, Off")
+    desk.sees("AI is off")
+    # As it was before.
+    desk.press("Favorites")
+    desk.press("Remove Family card")
+    desk.press("Remove Family card")
+    desk.sees("Removed.")
+    desk.sees("Nothing is a favorite yet. Open something and choose the star.")
+
+
+def thing_made(desk, length):
+    """What the generator made, in one piece."""
+    said = [node.get_name() for node in desk.all("label")]
+    found = [text for text in said if len(text) == length and " " not in text]
+    return found[0] if found else None
+
+
+def soon():
+    """A month from now, so that the card runs out."""
+    now = time.localtime(time.time() + 40 * 86_400)
+    return time.strftime("%Y-%m", now)
 
 
 def nobody_looks_in(desk):
@@ -329,7 +551,7 @@ def covered(desk):
 def pictures_of_the_screen(desk, name):
     """Somebody takes pictures of the whole screen, with Vault in the background."""
     def choose(row):
-        desk.press("Settings")
+        settings(desk, "Security")
         desk.press("Screenshots, Choose")
         desk.press(row)
         desk.wait(lambda: desk.has(desk.find("list-item", row), "SELECTED"), f"it is not chosen: {row}")
@@ -351,12 +573,12 @@ def pictures_of_the_screen(desk, name):
     desk.glance()
     assert covered(desk), "it stays open after a short look"
     desk.focus()
-    desk.press("Settings")
-    desk.sees("Appearance, Light")
+    settings(desk, "Your vault")
+    desk.sees("Backups, Open")
     desk.leave()
     assert desk.pixels() == cover, "the cover tells what is under it"
     desk.focus()
-    desk.press("Passwords")
+    desk.press("Logins")
     desk.press(name + ", made-up-user")
     time.sleep(0.5)
 
@@ -370,7 +592,7 @@ def pictures_of_the_screen(desk, name):
     desk.click(*remove)
     desk.sees(asked, begins=True)
 
-    desk.press("Settings")
+    settings(desk, "Security")
     desk.press("Screenshots, Choose")
     desk.sees("Everything in Vault")
     desk.picture("18-screenshots")
@@ -379,7 +601,7 @@ def pictures_of_the_screen(desk, name):
     choose(EVERYTHING[1])
     desk.leave()
     assert not covered(desk), "nothing secret is there"
-    desk.press("Passwords")
+    desk.press("Logins")
     desk.sees("The password is hidden")
     assert not covered(desk)
     # It works at once, also while the window is in the background.
@@ -388,7 +610,7 @@ def pictures_of_the_screen(desk, name):
     time.sleep(0.3)
     assert covered(desk)
     choose(SECRETS[1])
-    desk.press("Passwords")
+    desk.press("Logins")
     desk.press("Show the password")
     desk.sees("Hide the password")
     time.sleep(0.3)
@@ -397,8 +619,8 @@ def pictures_of_the_screen(desk, name):
     choose(EVERYTHING[0])
     choose(SECRETS[0])
     desk.press("Back to the settings")
-    desk.sees("Appearance, Light")
-    desk.press("Passwords")
+    desk.sees("Lock after, 5 minutes")
+    desk.press("Logins")
 
 
 def main():
@@ -434,7 +656,7 @@ def main():
         nobody_looks_in(desk)
 
         for name in NAMES:
-            desk.press("Add a password")
+            desk.press("Add a login")
             desk.wait(lambda: focused(desk) == "Name", "the name can be typed at once")
             desk.type(name)
             for text in ("made-up-user", "site.example", "A made up note"):
@@ -460,14 +682,15 @@ def main():
         desk.sees("Password copied. Vault clears the clipboard after 30 seconds.")
         assert clipboard() == shown, "something else is on the clipboard"
 
-        desk.press("Settings")
+        settings(desk, "Security")
         desk.press("Clear the clipboard after, 30 seconds")
         desk.press("Clear the clipboard after, 60 seconds")
         desk.sees("Clear the clipboard after, 15 seconds")
+        desk.press("This app", "list-item")
         desk.press("Appearance, Light")
         desk.sees("Appearance, Dark")
         desk.picture("9-settings-dark")
-        desk.press("Passwords")
+        desk.press("Logins")
         desk.press("Copy the password")
         desk.sees("Password copied. Vault clears the clipboard after 15 seconds.")
         desk.picture("10-passwords-dark")
@@ -475,9 +698,11 @@ def main():
         time.sleep(16)
         assert clipboard() == "", "the password is still on the clipboard"
 
-        desk.press("Settings")
+        places(desk, phrase)
+        settings(desk, "This app")
         desk.press("Appearance, Dark")
-        desk.press("Backups")
+        desk.press("Your vault", "list-item")
+        desk.press("Backups, Open")
         desk.press("Make a backup")
         desk.sees("Backup made.")
         desk.picture("11-backups")
@@ -488,6 +713,8 @@ def main():
 
         # Somebody puts an old file back.
         unlock(desk, phrase)
+        desk.press("Logins")
+        desk.press(NAMES[0] + ", made-up-user")
         desk.press("Remove " + NAMES[0])
         desk.press("Remove " + NAMES[0])
         desk.sees("Removed.")
@@ -504,15 +731,18 @@ def main():
 
         # The smallest window still has room for everything.
         desk.resize(1080, 680)
+        for place, picture in (("Dashboard", "60"), ("Folders", "61"), ("Types", "62"), ("Generator", "63"), ("Hidden Items", "64")):
+            desk.press(place)
+            desk.picture(f"{picture}-small-{place.split()[0].lower()}")
+        desk.press("Logins")
         desk.press("Show the password")
         desk.sees("Hide the password")
         desk.picture("13-small-passwords")
         print("\n".join(desk.outline()))
-        desk.press("Add a password")
-        desk.sees("New password")
+        desk.press("Add a login")
+        desk.sees("New login")
         desk.picture("14-small-new-password")
-        desk.press("Settings")
-        desk.sees("Appearance, Light")
+        settings(desk, "Security")
         desk.picture("15-small-settings")
         desk.press("Screenshots, Choose")
         desk.sees("Everything in Vault")

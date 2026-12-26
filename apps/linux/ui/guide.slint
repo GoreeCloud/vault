@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // What a new person meets around the three bolts.
 import { Theme } from "theme.slint";
-import { Guide, State } from "state.slint";
+import { At, Guide, State } from "state.slint";
 import { Heading, Look, Pick-row, Press, Words } from "parts.slint";
 
 component Promise inherits VerticalLayout {
@@ -220,7 +220,7 @@ component First inherits VerticalLayout {
         clicked => { State.edit(false); }
     }
     Way {
-        icon: @image-url("art/passwords.svg");
+        icon: @image-url("art/kind-password.svg");
         title: "Start with an empty vault";
         text: "Look around first";
         clicked => { Guide.next(); }
@@ -260,7 +260,7 @@ component End inherits VerticalLayout {
         no: "Look at the setup again";
         go-on => {
             Guide.go(0);
-            Guide.offer();
+            State.visit(At.dashboard);
         }
         skip => { Guide.go(1); }
     }
