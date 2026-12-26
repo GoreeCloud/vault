@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.2 |
-| Last edited | 2026-12-25T21:59:42-06:00 |
+| Last edited | 2026-12-25T23:38:06-06:00 |
 | External edition | Not assigned |
 
 On Android a person can open Vault with a finger in place of the passphrase. It is off until somebody turns it on. This says how it works and what it protects against. It is part of [the preview](../apps/android/README.md), for made-up data only, and no real phone has run it yet.
