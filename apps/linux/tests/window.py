@@ -116,6 +116,13 @@ def rows(desk):
     return [(row.get_name(), desk.has(row, "SELECTED")) for row in desk.all("list item")]
 
 
+def take(desk, row):
+    """Choose it, and wait until it is told: what is pressed at that moment can be lost."""
+    desk.press(row)
+    desk.wait(lambda: desk.has(desk.find("list-item", row), "SELECTED"), f"it is not chosen: {row}")
+    time.sleep(0.2)
+
+
 def no_tip(desk, seconds=1.0):
     time.sleep(seconds)
     assert not desk.find("any", "Got it"), "there is a tip"
@@ -127,7 +134,7 @@ def choices(desk, phrase):
     desk.wait(lambda: focused(desk) == "Go on", "it cannot go on at once")
     assert [on for _, on in rows(desk)] == [False, True, False], rows(desk)
     desk.picture("21-lock")
-    desk.press("After 1 minute. For a room where others come by.")
+    take(desk, "After 1 minute. For a room where others come by.")
     desk.press("Not now")
     desk.sees("Make it yours, 2 of 3")
     desk.sees("Always show it. For showing Vault to somebody, for example. A password stays covered.")
@@ -135,12 +142,12 @@ def choices(desk, phrase):
     desk.key("Escape")
     desk.sees("When should it lock?")
     assert [on for _, on in rows(desk)] == [False, True, False], "what was not taken is chosen"
-    desk.press("After 15 minutes. Only where nobody else can reach the computer.")
+    take(desk, "After 15 minutes. Only where nobody else can reach the computer.")
     desk.press("Go on")
     desk.sees("Who may look at it?")
     restart(desk, phrase)
     desk.sees("Who may look at it?")
-    desk.press("Always show it. For showing Vault to somebody, for example. A password stays covered.")
+    take(desk, "Always show it. For showing Vault to somebody, for example. A password stays covered.")
     desk.press("Go on")
     desk.sees("What goes in first?")
     desk.sees("Make it yours, 3 of 3")
@@ -165,9 +172,9 @@ def choices(desk, phrase):
     desk.press("Begin")
     desk.sees("Make it yours, 1 of 2")
     assert [on for _, on in rows(desk)] == [False, False, True], "it does not show what is so"
-    desk.press("After 5 minutes. Fits most desks.")
+    take(desk, "After 5 minutes. Fits most desks.")
     desk.press("Go on")
-    desk.press("Cover it when I use another window. A picture then shows only the closed door.")
+    take(desk, "Cover it when I use another window. A picture then shows only the closed door.")
     desk.press("Go on")
     # Something is in the vault, so nothing has to go in first.
     desk.sees("It is yours now")

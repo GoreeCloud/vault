@@ -31,6 +31,7 @@ export component Status inherits Text {
 
 component Ring inherits Rectangle {
     in property <length> around;
+    in property <color> ink: Theme.focus;
     Rectangle {
         x: -4px;
         y: -4px;
@@ -38,7 +39,7 @@ component Ring inherits Rectangle {
         height: root.height + 8px;
         border-radius: root.around + 4px;
         border-width: 3px;
-        border-color: Theme.focus;
+        border-color: root.ink;
     }
 }
 
@@ -108,7 +109,8 @@ export component Press inherits Rectangle {
             accessible-role: none;
         }
     }
-    if keys.has-focus : Ring { around: root.border-radius; }
+    // These two are always on something dark.
+    if keys.has-focus : Ring { around: root.border-radius; ink: root.look == Look.amber || root.look == Look.pale ? Theme.pale : Theme.focus; }
 }
 
 export component Field inherits VerticalLayout {
