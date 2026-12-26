@@ -111,9 +111,10 @@ fn show_tip(app: &App) {
 fn show(app: &App, view: &View, form: u32) {
     Theme::get(app).set_dark(view.dark);
     let (state, guide) = (State::get(app), Guide::get(app));
-    let new = state.get_place() == Place::SettingUp && !state.get_replacing();
-    if new && view.place == vault::Place::Locked {
-        guide.invoke_go(2); // the vault was made just now
+    // The third bolt of a new vault, and not only the first look at a vault that is locked.
+    let last_bolt = state.get_place() == Place::SettingUp && state.get_step() == 3;
+    if last_bolt && !state.get_replacing() && view.place == vault::Place::Locked {
+        guide.invoke_go(2);
     }
     if guide.get_step() == 4 && view.page == vault::Page::Edit {
         guide.invoke_go(5); // the form is what they chose
