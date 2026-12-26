@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.5 |
-| Last edited | 2026-12-26T12:13:46-06:00 |
+| Last edited | 2026-12-26T16:33:19-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026. The list of kinds is in [`core/records`](../core/records/src/kinds.rs). [The command line](../apps/cli/README.md) and [the preview for Android](../apps/android/README.md) use it. The owner asked for "identity and Wi-Fi item types, cards, banks, ssh key generation, and much more". This says which kinds Vault gets and what each one holds. [Filling them in](AUTOFILL.md) is described apart from this.

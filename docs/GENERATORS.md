@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.5 |
-| Last edited | 2026-12-26T12:13:46-06:00 |
+| Last edited | 2026-12-26T16:33:19-06:00 |
 | External edition | Not assigned |
 
 Status: making passwords is part of Vault in [`core/passwords`](PASSWORD-ENTRY.md#making-a-password), for made-up data. It also makes passphrases, PINs, user names and Wi-Fi passwords from [a list of 2,048 words](../licenses/words/README.md), and the previews for Android and Linux have a page for all of them. The command line and both apps also make tokens and Ed25519 SSH keys. Four families are implemented in a standalone synthetic qualification component; production runtime, native integration, key provisioning and secret storage remain unimplemented.
