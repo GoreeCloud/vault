@@ -2,7 +2,7 @@
 // A tip at the button that it is about. The page behind is out of focus, except for
 // that button: `Guide.veil` is a picture of the page with a hole in it.
 import { Theme } from "theme.slint";
-import { Guide, State } from "state.slint";
+import { At, Guide, State } from "state.slint";
 import { Heading, Look, Press, Status, Words } from "parts.slint";
 
 component Nothing inherits TouchArea { }
@@ -23,9 +23,9 @@ export component Tip inherits FocusScope {
     property <length> to-y: root.tip == 2 ? root.words-y + 70px : root.words-y - 24px;
     function use() {
         if (root.tip == 0) {
-            Guide.searches += 1;
+            State.visit(At.search);
         } else if (root.tip == 1) {
-            State.copy-password();
+            if (Guide.copies < 0) { State.copy-password(); } else { State.copy-from(Guide.copies); }
         } else {
             State.lock();
         }

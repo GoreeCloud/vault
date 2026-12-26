@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Theme } from "theme.slint";
 
-export enum Look { primary, tonal, link, danger, amber, pale }
+export enum Look { primary, tonal, link, danger, amber, pale, night }
 
 export struct Cell { ch: string, number: string, kind: int }
 
@@ -54,9 +54,9 @@ export component Press inherits Rectangle {
     out property <bool> focused: keys.has-focus;
     callback clicked();
     property <color> ink: look == Look.primary ? Theme.on-brand : look == Look.amber ? Theme.night
-        : look == Look.pale ? #C9D6FF : look == Look.link ? Theme.link : look == Look.danger ? Theme.negative : Theme.text;
+        : look == Look.pale ? #C9D6FF : look == Look.night ? Theme.pale : look == Look.link ? Theme.link : look == Look.danger ? Theme.negative : Theme.text;
     property <color> fill: look == Look.primary ? Theme.brand : look == Look.amber ? Theme.amber
-        : look == Look.tonal ? Theme.tonal : look == Look.pale ? (ta.has-hover ? #FFFFFF1C : transparent) : ta.has-hover ? Theme.tonal : transparent;
+        : look == Look.tonal ? Theme.tonal : look == Look.night ? (ta.has-hover ? #41558F : #33457A) : look == Look.pale ? (ta.has-hover ? #FFFFFF1C : transparent) : ta.has-hover ? Theme.tonal : transparent;
 
     accessible-role: button;
     accessible-label: root.spoken;
@@ -109,8 +109,8 @@ export component Press inherits Rectangle {
             accessible-role: none;
         }
     }
-    // These two are always on something dark.
-    if keys.has-focus : Ring { around: root.border-radius; ink: root.look == Look.amber || root.look == Look.pale ? Theme.pale : Theme.focus; }
+    // These three are always on something dark.
+    if keys.has-focus : Ring { around: root.border-radius; ink: root.look == Look.amber || root.look == Look.pale || root.look == Look.night ? Theme.pale : Theme.focus; }
 }
 
 export component Field inherits VerticalLayout {
@@ -183,6 +183,107 @@ export component Field inherits VerticalLayout {
             }
         }
         if input.has-focus : Ring { around: parent.border-radius; }
+    }
+}
+
+/// Several lines.
+export component Area inherits VerticalLayout {
+    in property <string> label;
+    in property <string> text;
+    in property <string> font;
+    callback edited(string);
+    spacing: 8px;
+    Text { text: root.label; color: Theme.text; font-size: 14px; font-weight: 600; accessible-role: none; }
+    Rectangle {
+        height: 112px;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.edge;
+        background: Theme.surface;
+        TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+        view := Flickable {
+            x: 16px;
+            y: 12px;
+            width: parent.width - 32px;
+            height: parent.height - 24px;
+            viewport-width: self.width;
+            viewport-height: max(self.height, input.preferred-height);
+            input := TextInput {
+                accessible-label: root.label;
+                text: root.text;
+                single-line: false;
+                wrap: word-wrap;
+                font-family: root.font;
+                font-size: 16px;
+                color: Theme.text;
+                selection-background-color: Theme.brand;
+                selection-foreground-color: Theme.on-brand;
+                width: 100%;
+                height: max(view.height, self.preferred-height);
+                cursor-position-changed(at) => {
+                    if (at.y + view.viewport-y < 0px) {
+                        view.viewport-y = -at.y;
+                    } else if (at.y + 24px + view.viewport-y > view.height) {
+                        view.viewport-y = view.height - at.y - 24px;
+                    }
+                }
+                edited => { root.edited(self.text); }
+            }
+        }
+        if input.has-focus : Ring { around: parent.border-radius; }
+    }
+}
+
+/// On or off, over the whole width.
+export component Switch inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback flipped();
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flipped(); }
+    forward-focus: keys;
+    height: 52px;
+    TouchArea { mouse-cursor: pointer; clicked => { root.flipped(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.flipped(); return accept; }
+            reject
+        }
+    }
+    Text { x: 0; text: root.text; color: Theme.text; font-size: 16px; vertical-alignment: center; accessible-role: none; }
+    Rectangle {
+        x: root.width - self.width;
+        width: 52px;
+        height: 32px;
+        border-radius: 16px;
+        background: root.on ? Theme.brand : Theme.edge;
+        Rectangle {
+            x: root.on ? 24px : 4px;
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: root.on ? Theme.on-brand : Theme.surface;
+        }
+    }
+    Rectangle { y: 0; height: 1px; background: Theme.line; }
+    if keys.has-focus : Rectangle { x: -8px; width: root.width + 16px; border-radius: 12px; border-width: 3px; border-color: Theme.focus; }
+}
+
+/// Twelve of them, however long the secret is, so that nobody can read its length.
+export component Stars inherits HorizontalLayout {
+    in property <string> spoken;
+    height: 76px;
+    spacing: 9px;
+    alignment: start;
+    accessible-role: text;
+    accessible-label: root.spoken;
+    for star in 12 : VerticalLayout {
+        alignment: center;
+        Image { source: @image-url("art/star.svg"); width: 25px; height: 25px; colorize: Theme.brand; accessible-role: none; }
     }
 }
 

@@ -6,7 +6,9 @@
 #![deny(unsafe_code)]
 
 mod clipboard;
+mod desk;
 mod guide;
+mod places;
 mod window;
 
 use goreecloud_vault_app::folder::Folder;

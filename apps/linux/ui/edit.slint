@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Theme } from "theme.slint";
-import { Page, State } from "state.slint";
+import { State } from "state.slint";
 import { Characters, Choice, Field, Heading, Look, Press, Slider, Status, Words } from "parts.slint";
 
 export component Edit inherits HorizontalLayout {
@@ -17,7 +17,7 @@ export component Edit inherits HorizontalLayout {
     padding-bottom: 28px;
     VerticalLayout {
         spacing: 24px;
-        Heading { text: State.editing ? "Change " + State.form-name : "New password"; overflow: elide; wrap: no-wrap; }
+        Heading { text: State.editing ? "Change " + State.form-name : "New login"; overflow: elide; wrap: no-wrap; }
         HorizontalLayout {
             spacing: root.narrow ? 40px : 56px;
             VerticalLayout {
@@ -62,7 +62,7 @@ export component Edit inherits HorizontalLayout {
         HorizontalLayout {
             spacing: 12px;
             Press { text: "Save in your vault"; look: Look.primary; size: 17px; side: 30px; height: 52px; clicked => { State.save(State.form-name, State.form-user, State.form-site, State.form-note); } }
-            Press { text: "Cancel"; look: Look.link; size: 16px; height: 52px; clicked => { State.go(Page.passwords); } }
+            Press { text: "Cancel"; look: Look.link; size: 16px; height: 52px; clicked => { State.leave-form(); } }
             Status { text: State.note; tone: State.tone; vertical-alignment: center; horizontal-stretch: 1; min-width: 100px; }
         }
     }

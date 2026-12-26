@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The form for anything that is no login. Vault says which fields it has.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { Area, Field, Heading, Look as Style, Press, Status, Words } from "parts.slint";
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback flipped();
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flipped(); }
+    forward-focus: keys;
+    height: 44px;
+    border-radius: 14px;
+    border-width: 1.5px;
+    border-color: root.on ? Theme.brand : Theme.edge;
+    background: root.on ? Theme.brand : over.has-hover ? Theme.tonal : Theme.surface;
+    over := TouchArea { mouse-cursor: pointer; clicked => { root.flipped(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.flipped(); return accept; }
+            reject
+        }
+    }
+    Text { width: parent.width - 12px; text: root.text; color: root.on ? Theme.on-brand : Theme.text; font-size: 14px; font-weight: root.on ? 700 : 500; horizontal-alignment: center; overflow: elide; accessible-role: none; }
+    if keys.has-focus : Rectangle { x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px; border-radius: 18px; border-width: 3px; border-color: Theme.focus; }
+}
+
+component Choices inherits VerticalLayout {
+    in property <string> label;
+    in property <string> text;
+    in property <[string]> choices;
+    callback edited(string);
+    spacing: 8px;
+    Text { text: root.label; color: Theme.text; font-size: 14px; font-weight: 600; }
+    room := Rectangle {
+        property <int> across: min(3, root.choices.length);
+        property <length> each: (self.width - (self.across - 1) * 8px) / self.across;
+        height: ceil(root.choices.length / self.across) * 52px - 8px;
+        for choice[i] in root.choices : Chip {
+            x: mod(i, room.across) * (room.each + 8px);
+            y: floor(i / room.across) * 52px;
+            width: room.each;
+            text: choice;
+            on: choice == root.text;
+            flipped => { root.edited(self.on ? "" : choice); }
+        }
+    }
+}
+
+export component Item-form inherits VerticalLayout {
+    in property <bool> narrow;
+    in property <bool> low;
+    padding: root.narrow ? 40px : 64px;
+    padding-top: root.low ? 32px : 44px;
+    padding-bottom: 24px;
+    spacing: 18px;
+    Heading { text: State.editing ? "Change " + State.form-name : State.form-kind; overflow: elide; wrap: no-wrap; min-width: 40px; }
+    Words { text: "This is a preview. Use made-up data only."; color: Theme.warning; font-size: 15px; font-weight: 600; }
+    ScrollView {
+        vertical-stretch: 1;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, fields.preferred-height);
+        fields := VerticalLayout {
+            // Room for the ring around a field, which would be cut off otherwise.
+            padding: 5px;
+            padding-right: 24px;
+            width: min(620px, parent.visible-width);
+            spacing: 16px;
+            alignment: start;
+            Field { label: "Name"; text <=> State.form-name; init => { self.take-focus(); } }
+            for blank[i] in State.blanks : VerticalLayout {
+                if blank.form == 0 : Field { label: blank.name; text: blank.text; font: blank.secret ? Theme.mono : ""; edited(text) => { State.type-blank(i, text); } }
+                if blank.form == 1 : Area { label: blank.name; text: blank.text; font: blank.secret ? Theme.mono : ""; edited(text) => { State.type-blank(i, text); } }
+                if blank.form == 2 : Choices { label: blank.name; text: blank.text; choices: blank.choices; edited(text) => { State.type-blank(i, text); } }
+            }
+            if State.form-kind == "SSH key" && !State.editing && State.blanks[0].name != "Private key" : Words { text: "Vault makes the key itself when you save."; color: Theme.soft; font-size: 15px; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Press { text: "Save in your vault"; look: Style.primary; size: 17px; side: 30px; height: 52px; clicked => { State.save-item(State.form-name); } }
+        Press { text: "Cancel"; look: Style.link; size: 16px; height: 52px; clicked => { State.leave-form(); } }
+        Status { text: State.note; tone: State.tone; vertical-alignment: center; horizontal-stretch: 1; min-width: 100px; }
+    }
+}

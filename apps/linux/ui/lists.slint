@@ -1,0 +1,417 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// A list, and beside it what is picked. The search is the same under a header.
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { At, Guide, Menu, Part, State } from "state.slint";
+import { Characters, Field, Heading, Look as Style, Press, Stars, Status, Words } from "parts.slint";
+import { Rule, Tile } from "rows.slint";
+import { Profile } from "dash.slint";
+
+component Entry-row inherits Rectangle {
+    in property <string> name;
+    in property <string> user;
+    in property <int> kind;
+    in property <string> letter;
+    in property <bool> on;
+    in property <bool> ring;
+    in property <int> index;
+    in property <int> count;
+    callback clicked();
+    height: 62px;
+    accessible-role: list-item;
+    accessible-label: root.user == "" ? root.name : root.name + ", " + root.user;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.on;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        x: 8px;
+        width: parent.width - 16px;
+        height: 60px;
+        border-radius: 14px;
+        background: root.on ? Theme.brand : over.has-hover ? Theme.tonal : transparent;
+        over := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 12px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Tile { kind: root.kind; letter: root.letter; on: root.on; } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.name; color: root.on ? Theme.on-brand : Theme.text; font-size: 16px; font-weight: 650; overflow: elide; min-width: 40px; accessible-role: none; }
+                Text { text: root.user; color: root.on ? Theme.on-brand : Theme.soft; font-size: 14px; overflow: elide; min-width: 40px; accessible-role: none; }
+            }
+        }
+        if root.ring : Rectangle {
+            width: parent.width - 8px;
+            height: parent.height - 8px;
+            border-radius: 10px;
+            border-width: 2px;
+            border-color: Theme.on-brand;
+        }
+    }
+}
+
+component Entries inherits Rectangle {
+    in property <bool> narrow;
+    width: root.narrow ? 320px : 360px;
+    background: Theme.canvas;
+    property <int> at: -1;
+    property <bool> searching: State.at == At.search;
+    function move(by: int) {
+        if (State.rows.length > 0) {
+            State.pick(State.rows[max(0, min(State.rows.length - 1, root.at + by))].id);
+        }
+    }
+    // Keep the picked row in sight.
+    changed at => {
+        if (root.at * 62px + list.content-y < 0px) {
+            list.content-y = -root.at * 62px;
+        } else if ((root.at + 1) * 62px + list.content-y > list.visible-height) {
+            list.content-y = list.visible-height - (root.at + 1) * 62px;
+        }
+    }
+    VerticalLayout {
+        if !root.searching : VerticalLayout {
+            padding: 16px;
+            padding-top: 18px;
+            padding-bottom: 10px;
+            spacing: 12px;
+            HorizontalLayout {
+                height: 34px;
+                padding-left: State.deep ? -8px : 0px;
+                spacing: 4px;
+                if State.deep : VerticalLayout { alignment: center; Press { spoken: "Back"; icon: @image-url("art/left.svg"); look: Style.link; side: 7px; height: 36px; clicked => { State.back(); } } }
+                Words { text: State.title; font-size: 22px; font-weight: 700; letter-spacing: -0.2px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; min-width: 40px; }
+                Text { text: State.found; color: Theme.soft; font-size: 15px; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    Field {
+                        label: "Search here";
+                        placeholder: "Search here";
+                        show-label: false;
+                        tall: 44px;
+                        size: 16px;
+                        indent: 44px;
+                        text <=> State.near-text;
+                        edited(text) => { State.near(text); }
+                    }
+                    Image { x: 13px; source: @image-url("art/search.svg"); width: 22px; height: 22px; colorize: Theme.soft; accessible-role: none; }
+                }
+                if State.adds != "" : Press { spoken: State.adds; icon: @image-url("art/add.svg"); look: Style.primary; side: 11px; clicked => { State.add-here(); } }
+            }
+        }
+        if root.searching : VerticalLayout {
+            padding-left: 20px;
+            padding-top: 14px;
+            padding-bottom: 6px;
+            Status { text: State.found; font-size: 14px; }
+        }
+        if State.rows.length == 0 : VerticalLayout {
+            padding: 20px;
+            Words { text: State.nothing; color: Theme.soft; font-size: 16px; }
+        }
+        keys := FocusScope {
+            vertical-stretch: 1;
+            key-pressed(event) => {
+                if (event.text == Key.DownArrow) { root.move(1); return accept; }
+                if (event.text == Key.UpArrow) { root.move(-1); return accept; }
+                reject
+            }
+            list := ListView {
+                accessible-role: AccessibleRole.list;
+                accessible-label: root.searching ? "What was found" : State.title;
+                for row[i] in State.rows : Entry-row {
+                    name: row.name;
+                    user: row.user;
+                    kind: row.kind;
+                    letter: row.letter;
+                    index: i;
+                    count: State.rows.length;
+                    on: row.id == State.picked-id;
+                    ring: keys.has-focus && self.on;
+                    clicked => { keys.focus(); State.pick(row.id); }
+                    changed on => { if (self.on) { root.at = i; } }
+                    init => { if (self.on) { root.at = i; } }
+                }
+            }
+        }
+        if root.searching : VerticalLayout {
+            Rule { }
+            VerticalLayout {
+                padding: 20px;
+                padding-top: 12px;
+                padding-bottom: 18px;
+                Words { text: "You can type it too: kind:card, folder:home or is:weak. Secrets and hidden items are never searched."; font-size: 14px; color: Theme.soft; }
+            }
+        }
+    }
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+}
+
+component Star inherits Rectangle {
+    in property <bool> on: State.picked.favorite;
+    function flip() { State.favorite(!root.on); }
+    accessible-role: checkbox;
+    accessible-label: "Favorite";
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flip(); }
+    forward-focus: keys;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: over.has-hover ? Theme.tonal : transparent;
+    over := TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.flip(); return accept; }
+            reject
+        }
+    }
+    Image { source: root.on ? @image-url("art/favorite-on.svg") : @image-url("art/favorites.svg"); width: 28px; height: 28px; colorize: Theme.brand; accessible-role: none; }
+    if keys.has-focus : Rectangle { border-radius: 14px; border-width: 3px; border-color: Theme.focus; }
+}
+
+component Fact inherits VerticalLayout {
+    vertical-stretch: 0;
+    in property <string> label;
+    in property <string> text;
+    in property <bool> mono;
+    in property <bool> soft;
+    in property <bool> first;
+    if !root.first : Rule { }
+    HorizontalLayout {
+        min-height: 56px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 12px;
+        Text { width: 130px; text: root.label; color: Theme.soft; font-size: 15px; font-weight: 600; wrap: word-wrap; vertical-alignment: center; }
+        Text { text: root.text; color: root.soft ? Theme.soft : Theme.text; font-size: 17px; font-family: root.mono ? Theme.mono : ""; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; min-width: 60px; }
+        @children
+    }
+}
+
+component Little inherits VerticalLayout {
+    in property <string> text;
+    in property <string> spoken;
+    callback clicked();
+    alignment: center;
+    Press { text: root.text; spoken: root.spoken; look: Style.link; side: 12px; clicked => { root.clicked(); } }
+}
+
+component Secret inherits VerticalLayout {
+    property <bool> login: State.picked.login;
+    vertical-stretch: 0;
+    Rectangle { height: 14px; }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: State.secret; color: Theme.soft; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
+        Press {
+            text: State.secret-shown ? "Hide" : "Show";
+            spoken: root.login ? (State.secret-shown ? "Hide the password" : "Show the password") : self.text + ": " + State.secret;
+            clicked => { State.show-password(!State.secret-shown); }
+        }
+        Press {
+            text: "Copy";
+            spoken: root.login ? "Copy the password" : "Copy: " + State.secret;
+            look: Style.primary;
+            clicked => { State.copy-password(); }
+            property <int> asked: Guide.asked;
+            changed asked => {
+                if (Guide.tip == 1 && root.login) {
+                    Guide.copies = -1;
+                    Guide.spot = { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height };
+                }
+            }
+        }
+    }
+    if !State.secret-shown : Stars { spoken: root.login ? "The password is hidden" : "It is hidden"; }
+    if State.secret-shown && State.long == "" : VerticalLayout {
+        padding-top: 14px;
+        padding-bottom: 10px;
+        Characters { cells: State.password; size: 24px; step: 25px; }
+    }
+    if State.secret-shown && State.long != "" : VerticalLayout {
+        padding-top: 10px;
+        padding-bottom: 14px;
+        Words { text: State.long; font-size: 15px; font-family: Theme.mono; wrap: char-wrap; }
+    }
+}
+
+component Details inherits VerticalLayout {
+    in property <bool> narrow;
+    padding: root.narrow ? 32px : 40px;
+    padding-top: root.narrow ? 24px : 32px;
+    padding-bottom: root.narrow ? 16px : 24px;
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout { alignment: start; Tile { width: 56px; height: 56px; kind: State.picked.kind; letter: State.picked.letter; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Words { text: State.picked.name; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; min-width: 60px; }
+            Words { text: State.picked.known ? "Changed " + State.picked.changed : State.picked.user; color: Theme.soft; font-size: 15px; min-width: 60px; }
+        }
+        if State.picked.known && !State.picked.hidden : VerticalLayout { alignment: start; Star { } }
+    }
+    Rectangle { height: 18px; }
+    Rule { thick: true; }
+    if State.secret != "" : Secret { }
+    if State.picked.login && State.secret == "" : Fact { first: true; label: "Password"; text: "This login has none."; soft: true; }
+    if State.picked.login : Fact { label: "User name"; text: State.picked.user == "" ? "None" : State.picked.user; soft: State.picked.user == ""; if State.picked.user != "" : Little { text: "Copy"; spoken: "Copy the user name"; clicked => { State.copy-user(); } } }
+    if State.picked.login : Fact { label: "Website"; text: State.picked.site == "" ? "None" : State.picked.site; soft: State.picked.site == ""; if State.picked.site != "" : Little { text: "Copy"; spoken: "Copy the website"; clicked => { State.copy-site(); } } }
+    if State.picked.passkeys != "" : Fact { label: "Passkeys"; text: State.picked.passkeys; }
+    if State.picked.note != "" : Fact { label: "Note"; text: State.picked.note; }
+    for part[i] in State.parts : Fact {
+        first: i == 0 && State.secret == "";
+        label: part.name;
+        text: part.text;
+        mono: part.secret && part.shown;
+        soft: part.secret && !part.shown;
+        if part.secret : Little { text: part.shown ? "Hide" : "Show"; spoken: self.text + ": " + part.name; clicked => { State.show-part(part.label, !part.shown); } }
+        Little { text: "Copy"; spoken: "Copy: " + part.name; clicked => { State.copy-part(part.label); } }
+    }
+    if State.picked.known : Fact {
+        label: "Folders";
+        text: State.picked.folders == "" ? "None" : State.picked.folders;
+        soft: State.picked.folders == "";
+        choose := Little {
+            text: "Choose";
+            spoken: "Choose the folders";
+            clicked => {
+                State.menu-x = choose.absolute-position.x + choose.width - 252px;
+                State.menu-y = choose.absolute-position.y + choose.height;
+                State.open-menu(Menu.sort);
+            }
+        }
+    }
+    Rule { }
+    Rectangle { height: 14px; }
+    Status { text: State.note; tone: State.tone; min-height: 22px; }
+    Rectangle { vertical-stretch: 1; }
+    Rectangle {
+        height: 44px;
+        HorizontalLayout {
+            x: -18px; // the words, not the buttons, are in line with the rest
+            alignment: start;
+            spacing: 4px;
+            if State.picked.known : Press { text: "Change"; spoken: "Change " + State.picked.name; look: Style.link; size: 16px; clicked => { State.edit(true); } }
+            if State.picked.known : Press { text: State.picked.hidden ? "Put it back on the lists" : "Hide"; spoken: State.picked.hidden ? self.text : "Hide " + State.picked.name; look: Style.link; size: 16px; clicked => { State.hide(!State.picked.hidden); } }
+            Press { text: "Remove"; spoken: "Remove " + State.picked.name; look: Style.danger; size: 16px; clicked => { State.remove(); } }
+        }
+    }
+}
+
+component Filter inherits Rectangle {
+    in property <Menu> menu;
+    in property <string> name;
+    in property <string> text;
+    property <bool> on: root.text != "";
+    function open() {
+        State.menu-x = root.absolute-position.x;
+        State.menu-y = root.absolute-position.y + root.height + 6px;
+        State.open-menu(root.menu);
+    }
+    accessible-role: button;
+    accessible-label: root.on ? root.name + ", " + root.text : root.name;
+    accessible-action-default => { root.open(); }
+    forward-focus: keys;
+    height: 40px;
+    border-radius: 13px;
+    background: root.on ? Theme.pale : over.has-hover ? #41558F : #33457A;
+    over := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return || event.text == Key.DownArrow) { root.open(); return accept; }
+            reject
+        }
+    }
+    HorizontalLayout {
+        padding-left: 15px;
+        padding-right: 10px;
+        spacing: 6px;
+        Text { text: root.on ? root.text : root.name; color: root.on ? Theme.door : Theme.pale; font-size: 15px; font-weight: 650; vertical-alignment: center; overflow: elide; max-width: 170px; accessible-role: none; }
+        VerticalLayout { alignment: center; Image { source: @image-url("art/down.svg"); width: 18px; height: 18px; colorize: root.on ? Theme.door : Theme.pale; accessible-role: none; } }
+    }
+    if keys.has-focus : Rectangle { x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px; border-radius: 17px; border-width: 3px; border-color: Theme.amber; }
+}
+
+component Search-head inherits Rectangle {
+    background: Theme.door;
+    VerticalLayout {
+        padding: 24px;
+        padding-top: 20px;
+        padding-bottom: 14px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 48px;
+                border-radius: 14px;
+                background: Theme.pale;
+                TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+                Image { x: 15px; source: @image-url("art/search.svg"); width: 22px; height: 22px; colorize: #4B556F; accessible-role: none; }
+                Rectangle {
+                    x: 48px;
+                    width: parent.width - 64px;
+                    clip: true;
+                    if input.text == "" : Text { x: 0; text: "Search your vault"; color: #4B556F; font-size: 16px; vertical-alignment: center; accessible-role: none; }
+                    input := TextInput {
+                        accessible-label: "Search your vault";
+                        text <=> State.search-text;
+                        font-size: 16px;
+                        color: #141B2E;
+                        selection-background-color: Theme.door;
+                        selection-foreground-color: Theme.pale;
+                        single-line: true;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                        edited => { State.search(self.text); }
+                        property <int> wanted: State.searches;
+                        changed wanted => { self.focus(); }
+                        init => { self.focus(); }
+                    }
+                }
+                if input.has-focus : Rectangle { x: -4px; y: -4px; width: parent.width + 8px; height: parent.height + 8px; border-radius: 18px; border-width: 3px; border-color: Theme.amber; }
+            }
+            Profile { }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Filter { menu: Menu.kind; name: "Any type"; text: State.narrowed[0]; }
+            if State.folders.length > 0 : Filter { menu: Menu.folder; name: "Any folder"; text: State.narrowed[1]; }
+            Filter { menu: Menu.only; name: "Only"; text: State.narrowed[2]; }
+            Filter { menu: Menu.since; name: "Changed"; text: State.narrowed[3]; }
+        }
+    }
+}
+
+export component Lists inherits VerticalLayout {
+    in property <bool> narrow;
+    if State.at == At.search : Search-head { }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        Entries { narrow: root.narrow; }
+        Rectangle {
+            horizontal-stretch: 1;
+            if State.rows.length > 0 && State.ready : ScrollView {
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, details.preferred-height);
+                details := Details { narrow: root.narrow; width: parent.visible-width; height: parent.content-height; }
+            }
+        }
+    }
+}

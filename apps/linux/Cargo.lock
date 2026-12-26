@@ -1923,6 +1923,7 @@ dependencies = [
  "fontique",
  "goreecloud-vault-app",
  "goreecloud-vault-passwords",
+ "goreecloud-vault-records",
  "rustix 1.1.7",
  "slint",
  "slint-build",

@@ -1,0 +1,370 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The places that are no list: kinds, folders, the shut door of what is hidden, and
+// the generator.
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { State } from "state.slint";
+import { Characters, Field, Heading, Look as Style, Press, Slider, Status, Switch, Words } from "parts.slint";
+import { Rule, Thing, Tile, Way } from "rows.slint";
+
+export component Types inherits VerticalLayout {
+    in property <bool> narrow;
+    padding: root.narrow ? 36px : 48px;
+    padding-top: 36px;
+    padding-bottom: 20px;
+    Heading { text: "Types"; }
+    Rectangle { height: 8px; }
+    Words { text: "Everything in your vault, by what it is."; color: Theme.soft; font-size: 16px; }
+    Rectangle { height: 20px; }
+    Rule { thick: true; }
+    view := ScrollView {
+        vertical-stretch: 1;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, ceil(State.kinds.length / 3) * 65px);
+        property <length> gap: 32px;
+        property <length> each: (self.visible-width - 2 * self.gap) / 3;
+        for kind[i] in State.kinds : VerticalLayout {
+            x: mod(i, 3) * (view.each + view.gap);
+            y: floor(i / 3) * 65px;
+            width: view.each;
+            height: 65px;
+            Way {
+                title: kind.name;
+                spoken: kind.name + ", " + kind.count;
+                count: kind.count;
+                clicked => { State.open-kind(i); }
+                Tile { kind: i; }
+            }
+            Rule { }
+        }
+    }
+}
+
+component Folder-row inherits Rectangle {
+    in property <string> name;
+    in property <string> about;
+    in property <bool> on;
+    in property <int> index;
+    callback clicked();
+    height: 62px;
+    accessible-role: list-item;
+    accessible-label: root.name + ", " + root.about;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.on;
+    accessible-item-index: root.index;
+    accessible-item-count: State.folders.length;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    Rectangle {
+        x: 8px;
+        width: parent.width - 16px;
+        height: 60px;
+        border-radius: 14px;
+        background: root.on ? Theme.brand : over.has-hover ? Theme.tonal : transparent;
+        over := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 12px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Tile { kind: 20; icon: @image-url("art/folders.svg"); on: root.on; } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.name; color: root.on ? Theme.on-brand : Theme.text; font-size: 16px; font-weight: 650; overflow: elide; min-width: 40px; accessible-role: none; }
+                Text { text: root.about; color: root.on ? Theme.on-brand : Theme.soft; font-size: 14px; overflow: elide; min-width: 40px; accessible-role: none; }
+            }
+        }
+        if keys.has-focus : Rectangle { width: parent.width - 6px; height: parent.height - 6px; border-radius: 11px; border-width: 3px; border-color: root.on ? Theme.on-brand : Theme.focus; }
+    }
+}
+
+export component Folders inherits HorizontalLayout {
+    in property <bool> narrow;
+    property <bool> making;
+    property <bool> renaming;
+    property <int> known: State.folders.length;
+    property <int> here: State.folder;
+    property <string> called: State.folder-name;
+    // Whatever was asked for is done.
+    changed known => { root.making = false; }
+    changed here => { root.renaming = false; }
+    changed called => { root.renaming = false; }
+    Rectangle {
+        width: root.narrow ? 320px : 360px;
+        background: Theme.canvas;
+        VerticalLayout {
+            HorizontalLayout {
+                padding: 16px;
+                padding-top: 18px;
+                padding-bottom: 10px;
+                Words { text: "Folders"; font-size: 22px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                Press { spoken: "New folder"; icon: @image-url("art/add.svg"); look: Style.primary; side: 11px; clicked => { root.making = !root.making; } }
+            }
+            if root.making || State.folders.length == 0 : VerticalLayout {
+                padding: 16px;
+                padding-top: 4px;
+                spacing: 10px;
+                new := Field { label: "Name of the new folder"; accepted => { State.new-folder(self.text); } init => { if (root.making) { self.take-focus(); } } }
+                Press { text: "Make the folder"; clicked => { State.new-folder(new.text); } }
+            }
+            ListView {
+                vertical-stretch: 1;
+                accessible-role: AccessibleRole.list;
+                accessible-label: "Folders";
+                for folder[i] in State.folders : Folder-row {
+                    name: folder.name;
+                    about: folder.about;
+                    index: i;
+                    on: folder.id == State.folder;
+                    clicked => { State.open-folder(folder.id); }
+                }
+            }
+            VerticalLayout {
+                padding: 20px;
+                padding-top: 12px;
+                Words { text: "Folders are only yours. Something can be in several of them."; font-size: 14px; color: Theme.soft; }
+            }
+        }
+        Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+    }
+    if State.folder < 0 : Rectangle {
+        horizontal-stretch: 1;
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout { alignment: center; Words { width: min(400px, root.width / 2); text: "There are no folders yet. Give the first one a name."; color: Theme.soft; horizontal-alignment: center; } }
+        }
+    }
+    if State.folder >= 0 : VerticalLayout {
+        horizontal-stretch: 1;
+        padding: root.narrow ? 36px : 48px;
+        padding-top: 36px;
+        padding-bottom: 20px;
+        if !root.renaming : Heading { text: State.folder-name; overflow: elide; wrap: no-wrap; min-width: 40px; }
+        if root.renaming : HorizontalLayout {
+            spacing: 10px;
+            name := Field { label: "Name of the folder"; show-label: false; horizontal-stretch: 1; text: State.folder-name; accepted => { State.rename-folder(self.text); } init => { self.take-focus(); } }
+            Press { text: "Save the name"; look: Style.primary; height: 48px; clicked => { State.rename-folder(name.text); } }
+        }
+        Rectangle { height: 8px; }
+        Words { text: State.folder-about; color: Theme.soft; font-size: 16px; }
+        Rectangle { height: 20px; }
+        Rule { thick: true; }
+        ListView {
+            vertical-stretch: 1;
+            for row in State.inside : Thing { row: row; }
+        }
+        if State.inside.length == 0 : Words { vertical-stretch: 10; text: "Nothing is in this folder. Open something, and choose its folders."; color: Theme.soft; font-size: 16px; }
+        Rectangle {
+            height: 44px;
+            HorizontalLayout {
+                x: -18px;
+                alignment: start;
+                spacing: 8px;
+                Press { text: "Rename"; spoken: "Rename the folder"; look: Style.link; size: 16px; clicked => { root.renaming = !root.renaming; } }
+                Press { text: "Remove, but nothing in it"; spoken: "Remove the folder, but nothing in it"; look: Style.danger; size: 16px; clicked => { State.remove-folder(); } }
+            }
+        }
+    }
+}
+
+export component Hidden-door inherits Rectangle {
+    VerticalLayout {
+        alignment: center;
+        padding-bottom: 32px;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: 400px;
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 116px;
+                        height: 116px;
+                        border-radius: 58px;
+                        background: Theme.tonal;
+                        Image { source: @image-url("art/hidden.svg"); width: 56px; height: 56px; colorize: Theme.brand; accessible-role: none; }
+                    }
+                }
+                Rectangle { height: 4px; }
+                Words { text: "Hidden Items"; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
+                Words { text: "What you hide is on no list and in no search. Vault does not say how many there are."; color: Theme.soft; font-size: 16px; horizontal-alignment: center; }
+                Rectangle { height: 4px; }
+                phrase := Field {
+                    label: "Your passphrase, once more";
+                    kind: InputType.password;
+                    tall: 52px;
+                    enabled: !State.busy;
+                    accepted => { State.reveal(self.text); self.text = ""; }
+                    init => { self.take-focus(); }
+                }
+                Press {
+                    text: State.busy ? "One moment" : "Show them";
+                    look: Style.primary;
+                    size: 17px;
+                    height: 52px;
+                    enabled: !State.busy;
+                    clicked => { State.reveal(phrase.text); phrase.text = ""; }
+                }
+                Status { text: State.note; tone: State.tone; min-height: 22px; horizontal-alignment: center; }
+            }
+        }
+    }
+}
+
+export component Pane inherits Rectangle {
+    in property <string> title;
+    in property <[string]> names;
+    in property <int> at;
+    in property <string> foot;
+    in property <bool> narrow;
+    callback go(int);
+    width: root.narrow ? 208px : 236px;
+    background: Theme.canvas;
+    VerticalLayout {
+        padding: 10px;
+        padding-top: 18px;
+        padding-bottom: 16px;
+        spacing: 2px;
+        accessible-role: list;
+        accessible-label: root.title;
+        HorizontalLayout { padding-left: 12px; padding-top: 4px; padding-bottom: 12px; Words { text: root.title; font-size: 22px; font-weight: 700; } }
+        for name[i] in root.names : row := Rectangle {
+            property <bool> on: i == root.at;
+            height: 46px;
+            border-radius: 13px;
+            background: row.on ? Theme.brand : over.has-hover ? Theme.tonal : transparent;
+            accessible-role: list-item;
+            accessible-label: name;
+            accessible-item-selectable: true;
+            accessible-item-selected: row.on;
+            accessible-item-index: i;
+            accessible-item-count: root.names.length;
+            accessible-action-default => { root.go(i); }
+            over := TouchArea { mouse-cursor: pointer; clicked => { root.go(i); } }
+            keys := FocusScope {
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == " " || event.text == Key.Return) { root.go(i); return accept; }
+                    reject
+                }
+            }
+            Text { x: 12px; width: parent.width - 20px; text: name; color: row.on ? Theme.on-brand : Theme.text; font-size: 16px; font-weight: row.on ? 700 : 500; vertical-alignment: center; overflow: elide; accessible-role: none; }
+            if keys.has-focus : Rectangle { width: parent.width - 6px; height: parent.height - 6px; border-radius: 10px; border-width: 3px; border-color: row.on ? Theme.on-brand : Theme.focus; }
+        }
+        Rectangle { vertical-stretch: 1; }
+        if root.foot != "" : HorizontalLayout { padding-left: 12px; padding-right: 12px; Words { text: root.foot; font-size: 14px; color: Theme.soft; } }
+    }
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+}
+
+export component Generator inherits HorizontalLayout {
+    in property <bool> narrow;
+    in property <bool> low;
+    /// In the order of `RECIPES` in `desk.rs`.
+    property <int> recipe;
+    property <[string]> names: ["Password", "Passphrase", "PIN", "User name", "Wi-Fi password", "SSH key", "Token"];
+    property <[int]> sizes: [20, 6, 6, 0, 0, 0, 0];
+    property <bool> letters: true;
+    property <bool> digits: true;
+    property <bool> symbols: true;
+    property <bool> capitals;
+    property <bool> number: true;
+    function make() { State.generate(root.recipe, root.sizes[root.recipe], root.letters, root.digits, root.symbols, root.capitals, root.number); }
+    init => { make(); }
+    Pane { title: "Generator"; names: root.names; at: root.recipe; narrow: root.narrow; go(to) => { root.recipe = to; make(); } }
+    ScrollView {
+        horizontal-stretch: 1;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, page.preferred-height);
+        page := VerticalLayout {
+            width: parent.visible-width;
+            height: parent.content-height;
+            padding: root.narrow ? 36px : 48px;
+            padding-top: root.low ? 28px : 36px;
+            padding-bottom: 20px;
+            Heading { text: root.names[root.recipe]; }
+            Rectangle { height: 20px; }
+            Rectangle {
+                background: Theme.canvas;
+                border-radius: 24px;
+                VerticalLayout {
+                    padding: 28px;
+                    padding-top: 20px;
+                    padding-bottom: 24px;
+                    spacing: 14px;
+                    Rectangle {
+                        min-height: root.low ? 96px : 132px;
+                        accessible-role: text;
+                        accessible-label: State.made-text;
+                        VerticalLayout {
+                            alignment: center;
+                            for line in State.made : HorizontalLayout {
+                                alignment: center;
+                                for cell in line : Text {
+                                    width: State.made-size * 0.62;
+                                    text: cell.ch;
+                                    horizontal-alignment: center;
+                                    font-family: Theme.mono;
+                                    font-size: State.made-size;
+                                    font-weight: 600;
+                                    color: cell.kind == 1 ? Theme.digit : cell.kind == 2 ? Theme.sign : Theme.text;
+                                    accessible-role: none;
+                                }
+                            }
+                        }
+                    }
+                    Status { text: State.note == "" ? State.made-note : State.note; tone: State.note == "" ? State.made-tone : State.tone; horizontal-alignment: center; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Press { text: "Another"; size: 16px; height: 52px; horizontal-stretch: 1; preferred-width: 0px; clicked => { make(); } }
+                        Press { text: root.recipe == 5 ? "Copy the public key" : "Copy"; spoken: root.recipe == 5 ? self.text : "Copy what was made"; look: Style.primary; size: 17px; height: 52px; horizontal-stretch: 2; preferred-width: 0px; clicked => { State.copy-made(); } }
+                    }
+                }
+            }
+            Rectangle { height: 14px; }
+            if root.recipe < 3 : HorizontalLayout {
+                height: 52px;
+                spacing: 16px;
+                Text { width: 80px; text: root.recipe == 0 ? "Length" : root.recipe == 1 ? "Words" : "Digits"; color: Theme.text; font-size: 16px; font-weight: 650; vertical-alignment: center; accessible-role: none; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    size := Slider {
+                        label: root.recipe == 0 ? "Length" : root.recipe == 1 ? "Words" : "Number of digits";
+                        minimum: root.recipe == 0 ? 12 : 4;
+                        maximum: root.recipe == 0 ? 40 : root.recipe == 1 ? 10 : 12;
+                        value: root.sizes[root.recipe];
+                        changed-to(to) => { root.sizes[root.recipe] = to; make(); }
+                        property <int> now: root.recipe;
+                        changed now => { self.value = root.sizes[root.recipe]; }
+                    }
+                }
+                Text { width: 28px; text: root.sizes[root.recipe]; color: Theme.soft; font-size: 16px; vertical-alignment: center; horizontal-alignment: right; }
+            }
+            if root.recipe == 0 : VerticalLayout {
+                Switch { text: "Letters"; on: root.letters; flipped => { if (!root.letters || root.digits || root.symbols) { root.letters = !root.letters; make(); } } }
+                Switch { text: "Digits"; on: root.digits; flipped => { if (!root.digits || root.letters || root.symbols) { root.digits = !root.digits; make(); } } }
+                Switch { text: "Symbols"; on: root.symbols; flipped => { if (!root.symbols || root.letters || root.digits) { root.symbols = !root.symbols; make(); } } }
+            }
+            if root.recipe == 1 : VerticalLayout {
+                Switch { text: "Begin each word with a capital"; on: root.capitals; flipped => { root.capitals = !root.capitals; make(); } }
+                Switch { text: "A digit at the end"; on: root.number; flipped => { root.number = !root.number; make(); } }
+            }
+            Rectangle { vertical-stretch: 1; }
+            if root.recipe != 3 : Rectangle {
+                height: 44px;
+                HorizontalLayout { x: -18px; alignment: start; Press { text: "Save it in the vault"; look: Style.link; size: 16px; clicked => { State.keep-made(); } } }
+            }
+        }
+    }
+}
