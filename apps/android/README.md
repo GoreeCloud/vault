@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.6 |
-| Last edited | 2026-12-25T13:26:57-06:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -24,7 +24,8 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Search | By name, user name and website, and narrowed down by kind, folder, what is wrong and when it was changed. `kind:card`, `folder:home`, `is:weak` and `is:favorite` can be typed too. Never in secrets |
 | Logins, Types, Folders, Favorites | Lists. The button at the end of a line copies without opening it |
 | One item | Add, change, remove, show and copy, for [every kind](../../docs/ITEM-KINDS.md). Only the command line adds records with fields of your own. Secret fields are covered until you tap Show |
-| Passkeys of a login | How many there are, what works on this phone, and a page for each: rename, move, put aside, remove. Two logins of one account can be joined. "Add" writes down a security key. [Vault makes and uses no passkey yet](../../docs/MANY-PASSKEYS.md) |
+| Passkeys of a login | How many there are, what works on this phone, and a page for each: rename, move, put aside, remove. Two logins of one account can be joined. "Add" writes down a security key |
+| Over a website | From Android 14 on: [saving a passkey and signing in](../../docs/ANDROID-PASSKEYS.md), after a person chose Vault for this in Android's settings. **Made-up websites only: no real browser is on Vault's list** |
 | Hidden Items | On no list and in no search. Vault shows them after the passphrase or a finger, and covers them again when you go somewhere else |
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
 | TOTP, Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
@@ -68,7 +69,8 @@ Under Settings, Support. The whole report is on the screen and can be changed, a
 
 - [`apps/shared`](../shared) decides everything, for this app and [the one for Linux](../linux/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
 - `bridge/` lets Android use it: one message goes in, everything to show comes back. `bridge/src/message.rs` lists the messages.
-- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. Only `Finger.kt` and `Marks.kt` keep keys, in the storage of the phone: one for the finger, and one whose name says which save is the newest. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
+- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. Only `Finger.kt`, `Marks.kt` and `Keys.kt` keep keys, in the storage of the phone: one for the finger, one whose name says which save is the newest, and one for each passkey that belongs to the phone. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
+- `Websites.kt` answers Android, `WebsiteActivity.kt` and `Sheet.kt` are what opens over a website. `browser/` is a made-up browser for the tests, and only a copy of Vault that is built for tests believes it.
 - The icon in `app/src/main/res` is the approved one, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
 
 Building needs Rust 1.99.1 with the targets `aarch64-linux-android` and `x86_64-linux-android`, NDK 28.2, the SDK for Android 37.1, Java 21 and Gradle 9.4.1.
@@ -85,9 +87,10 @@ gradle :app:assembleDebug
 cargo +1.99.1 test --locked --manifest-path ../shared/Cargo.toml
 cargo +1.99.1 test --locked --manifest-path bridge/Cargo.toml
 python3 -I -B tests/phone.py 36
+python3 -B tests/websites.py 36
 ```
 
-The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. Use it only on a throwaway computer.
+The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). Use it only on a throwaway computer.
 
 ## Limits
 

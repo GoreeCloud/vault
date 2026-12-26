@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-24T12:36:00-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -59,6 +59,7 @@ Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings 
 | py_webauthn 3.1.0 from Duo Labs, python-fido2 2.3.0 from Yubico | Judging the passkeys as a website does | One hosted test only |
 | `ssh-key` 0.7.0 | Making SSH keys and signing with them | `apps/cli` |
 | `rustix` 1.1.7 | Who is at the other end of a socket, and protecting the memory of the keeper | `apps/cli` |
+| `androidx.credentials` 1.6.0 | How Android passes on [what a website asks](ANDROID-PASSKEYS.md), without Google Play | `apps/android` |
 | `jni` 0.22.5, `serde` 1.0.230, `serde_json` 1.0.157 | Messages between Kotlin and Rust, between the programs of the command line, and from websites | `apps/android/bridge`, `apps/cli`, `core/passkeys` |
 | `swtpm` and the TSS 2 libraries | A simulated TPM | One hosted test only |
 

@@ -960,7 +960,7 @@ def moving_in(phone, passed):
     phone.key("KEYCODE_BACK")
 
 
-if __name__ == "__main__":
+def main(check):
     if os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("Only for a throwaway computer: it starts a phone, and removes and overwrites files on it.")
     phone = Phone(int(sys.argv[1]))
@@ -976,3 +976,7 @@ if __name__ == "__main__":
     finally:
         phone.close()
     print("The app works on this phone.")
+
+
+if __name__ == "__main__":
+    main(check)

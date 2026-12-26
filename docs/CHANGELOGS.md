@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.43 |
-| Last edited | 2026-12-25T13:26:57-06:00 |
+| Internal revision | rev.44 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-25
 
+- Answer websites that ask for a passkey, in the preview for Android from version 14 on. Android shows its list, and Vault opens the two approved sheets for saving a passkey and for signing in. The key belongs to the phone, in its protected storage, or is in the vault and in backups. A website gets an answer only through a browser whose certificate Vault knows, and **that list is empty**: only a made-up browser of the tests was used, on phones that do not exist. A made-up website and a foreign program that real websites use accept the answers. Adds the pinned dependency `androidx.credentials` 1.6.0, without Google Play. [How it works, and what it refuses](ANDROID-PASSKEYS.md).
 - Show the passkeys of a login in the preview for Android, as the owner approved the drawings. The list says how many each login has. One passkey can be renamed, moved, given to a device, put aside and removed, and two logins of one account can be joined after Vault said what will come out of it. A security key can be written down. Saving a passkey and signing in come with the connection to Android. [How it works](MANY-PASSKEYS.md).
 - Keep [the counter of a phone](PHONE-COUNTER.md) outside of the vault's folder, in the names of keys that Android keeps. Putting back everything in the folder is now noticed there. On Linux, other programs of the same person can no longer read the memory of the window. A vault of today, with something of everything in it, is kept in the tests, and every later version has to open it. The first step of the plan for real passwords, with made-up data and emulated phones only. No new dependency.
 - Let one login hold [any number of passkeys](MANY-PASSKEYS.md), as the owner asked. A passkey has a card with its name, device and dates, linked to its login, and the key stays apart from it. Each one can be named, moved, put aside and removed by itself, a new one never replaces an old one unless a person chose that, and two logins of one account can become one without losing anything. `core/passkeys` can sign with a key that belongs to a device. A login may have no password if an app asks for that on purpose. The drawn screens wait for the owner, and no app shows or uses any of this yet. No new dependency.

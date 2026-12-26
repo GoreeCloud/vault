@@ -13,6 +13,7 @@ mod records;
 mod rest;
 mod setup;
 mod sorting;
+mod websites;
 mod words;
 
 use crate::folder::{Counter, Folder};
@@ -31,9 +32,12 @@ use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
 pub use passkeys::{Home, NewPasskey, Offer, PasskeyAsk, PasskeyRow, This};
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
+pub(crate) use websites::key;
+pub use websites::{Account, Asking, DeviceKeys, New, Saving, Website, WebsiteAsk};
 pub use words::explain;
 use words::{bad, plain, uncertain};
 use zeroize::Zeroizing;
@@ -99,6 +103,8 @@ pub enum Ask {
     Save([String; 4]),
     Remove,
     Passkey(PasskeyAsk),
+    /// A browser asks for a website.
+    Website(WebsiteAsk),
     /// The picked one becomes a favorite, or no longer is one.
     Favorite(bool),
     /// Take the picked one off every list, or put it back.
@@ -439,6 +445,7 @@ pub enum Effect {
     /// Seal this so that only a finger gets it back, and ask
     /// [`Ask::FingerSealed`] with the result.
     Seal(DeviceSecret),
+    Website(Website),
 }
 
 /// What a person was asked to press once more for.
@@ -482,6 +489,11 @@ pub struct Vault {
     /// Something that cannot be undone was asked for once.
     sure: Option<Sure>,
     this: This,
+    /// The protected place of this device.
+    device_keys: Option<Arc<dyn DeviceKeys>>,
+    /// The numbers of all passkeys that work here: with a key of this device, or
+    /// with one that is in the vault.
+    usable: BTreeSet<Vec<u8>>,
     /// When somebody last did something.
     active: u64,
     view: View,
@@ -512,6 +524,8 @@ impl Vault {
             backed_up: false,
             sure: None,
             this: This::default(),
+            device_keys: None,
+            usable: BTreeSet::new(),
             view: View {
                 lock_after: device.lock_after(),
                 clear_after: 30,
@@ -551,6 +565,13 @@ impl Vault {
         }
         if matches!(ask, Ask::Tick) {
             return Effect::None;
+        }
+        // A website can ask this as often as it wants, with nobody there.
+        if matches!(ask, Ask::Website(WebsiteAsk::Accounts { .. })) {
+            return match (ask, self.view.place, self.view.step) {
+                (Ask::Website(ask), Place::Open, 0) => self.website(ask),
+                _ => Effect::None,
+            };
         }
         self.active = now;
         if matches!(ask, Ask::Touch) {
@@ -619,6 +640,7 @@ impl Vault {
             Ask::Save(parts) if self.view.page == Page::Edit => self.save(&parts),
             Ask::Remove => self.remove_picked(sure),
             Ask::Passkey(ask) => self.passkey(ask, sure),
+            Ask::Website(ask) => return self.website(ask),
             Ask::Favorite(on) => self.favorite(on),
             Ask::Hide(on) => self.hide(on),
             Ask::PutInto(folder, on) => self.put_into(folder, on),
@@ -710,6 +732,7 @@ impl Vault {
         self.view.place = Place::Open;
         self.view.page = Page::Passwords;
         self.list_backups();
+        self.look_at_keys();
         self.list();
         Ok(())
     }
@@ -732,6 +755,7 @@ impl Vault {
         self.numbers.clear();
         self.query.clear();
         self.places = Places::default();
+        self.usable.clear();
         self.revealed = false;
         self.moving = None;
         self.sure = None;

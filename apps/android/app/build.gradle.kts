@@ -26,6 +26,8 @@ android {
         warningsAsErrors = true
         // Versions are pinned, and changed only on purpose.
         disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
+        // It wants a part of Google Play for older phones. Vault answers websites without it.
+        disable += "CredentialDependency"
     }
 }
 
@@ -47,4 +49,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.compose.ui:ui:1.13.1")
     implementation("androidx.compose.foundation:foundation:1.13.1")
+    // The form in which Android passes on what a website asks, and nothing of Google Play.
+    implementation("androidx.credentials:credentials:1.6.0") {
+        // Android itself checks the finger here. This would only add old parts and a permission.
+        exclude(group = "androidx.biometric")
+    }
 }

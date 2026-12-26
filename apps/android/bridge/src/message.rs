@@ -2,8 +2,9 @@
 //! The messages, and the answer to each of them.
 
 use goreecloud_vault_app::vault::{
-    Ask, Blank, Capture, Effect, Finger, Line, LookAt, Page, PasskeyAsk, PasskeyRow, Place, Recipe,
-    Row, Secret, Setting, Tone, Vault, View,
+    Ask, Asking, Blank, Capture, Effect, Finger, Home, Line, LookAt, New as NewPasskey, Page,
+    PasskeyAsk, PasskeyRow, Place, Recipe, Row, Secret, Setting, Tone, Vault, View, Website,
+    WebsiteAsk,
 };
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
@@ -100,6 +101,36 @@ enum Message {
     Join {
         id: u32,
     },
+    /// Which accounts could sign in to a website?
+    WebsiteAccounts {
+        json: String,
+        origin: String,
+    },
+    WebsiteSave {
+        json: String,
+        origin: String,
+    },
+    /// A person agreed, and Android checked who it is.
+    WebsiteSaveNow {
+        json: String,
+        origin: String,
+        hash: [u8; 32],
+        id: [u8; 32],
+        home: Goes,
+        name: String,
+        on_device: bool,
+    },
+    WebsiteSignIn {
+        json: String,
+        origin: String,
+        user: Vec<u8>,
+    },
+    WebsiteSignNow {
+        json: String,
+        origin: String,
+        hash: [u8; 32],
+        id: u32,
+    },
     Favorite {
         on: bool,
     },
@@ -179,6 +210,25 @@ enum Message {
     },
     Touch {},
     Tick {},
+}
+
+/// Where a new passkey goes.
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Goes {
+    Login(u32),
+    InsteadOf(u32),
+    Separate,
+}
+
+impl From<Goes> for Home {
+    fn from(goes: Goes) -> Self {
+        match goes {
+            Goes::Login(id) => Self::Into(id),
+            Goes::InsteadOf(id) => Self::InsteadOf(id),
+            Goes::Separate => Self::Separate,
+        }
+    }
 }
 
 fn kind<'a, D: Deserializer<'a>>(from: D) -> Result<Kind, D::Error> {
@@ -334,6 +384,39 @@ impl From<Message> for Ask {
             Message::SecurityKey { name } => Self::Passkey(PasskeyAsk::SecurityKey(name)),
             Message::Belongs { id, on } => Self::Passkey(PasskeyAsk::Belongs(id, on)),
             Message::Join { id } => Self::Passkey(PasskeyAsk::Join(id)),
+            Message::WebsiteAccounts { json, origin } => {
+                Self::Website(WebsiteAsk::Accounts { json, origin })
+            }
+            Message::WebsiteSave { json, origin } => {
+                Self::Website(WebsiteAsk::Save { json, origin })
+            }
+            Message::WebsiteSaveNow {
+                json,
+                origin,
+                hash,
+                id,
+                home,
+                name,
+                on_device,
+            } => {
+                let new = NewPasskey {
+                    id,
+                    home: home.into(),
+                    name,
+                    on_device,
+                };
+                let asking = Asking { json, origin, hash };
+                Self::Website(WebsiteAsk::SaveNow(asking, Box::new(new)))
+            }
+            Message::WebsiteSignIn { json, origin, user } => {
+                Self::Website(WebsiteAsk::SignIn { json, origin, user })
+            }
+            Message::WebsiteSignNow {
+                json,
+                origin,
+                hash,
+                id,
+            } => Self::Website(WebsiteAsk::SignNow(Asking { json, origin, hash }, id)),
             Message::Favorite { on } => Self::Favorite(on),
             Message::Hide { on } => Self::Hide(on),
             Message::PutInto { folder, on } => Self::PutInto(folder, on),
@@ -431,6 +514,7 @@ struct Passkey<'a> {
     used: &'a str,
     ready: bool,
     aside: bool,
+    number: &'a str,
 }
 
 impl<'a> Passkey<'a> {
@@ -448,6 +532,88 @@ impl<'a> Passkey<'a> {
             used: &row.used,
             ready: row.ready,
             aside: row.aside,
+            number: &row.number,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Account<'a> {
+    user: &'a [u8],
+    name: &'a str,
+}
+
+/// What a person decides about before a passkey is saved.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Saving<'a> {
+    id: [u8; 32],
+    address: &'a str,
+    account: &'a str,
+    login: Option<Folder<'a>>,
+    fits: bool,
+    passkeys: Vec<Passkey<'a>>,
+    name_there: &'a str,
+    name_alone: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Offer<'a> {
+    ready: Vec<Passkey<'a>>,
+    security_keys: Vec<Passkey<'a>>,
+    away: Vec<Passkey<'a>>,
+}
+
+/// The answer to what a browser asked. Exactly one of them is there.
+#[derive(Default, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum Told<'a> {
+    #[default]
+    Nothing,
+    Accounts(Vec<Account<'a>>),
+    Saving(Saving<'a>),
+    Offer(Offer<'a>),
+    /// For the website, as it is.
+    Answer(&'a str),
+    /// The name of an error that WebAuthn defines.
+    Refused(&'static str),
+    /// It could not be stored, and `note` says why.
+    Failed,
+}
+
+impl<'a> Told<'a> {
+    fn new(website: &'a Website) -> Self {
+        let rows = |rows: &'a [PasskeyRow]| rows.iter().map(Passkey::new).collect();
+        match website {
+            Website::Accounts(accounts) => {
+                let account = accounts.iter().map(|account| Account {
+                    user: &account.user,
+                    name: &account.name,
+                });
+                Self::Accounts(account.collect())
+            }
+            Website::Saving(saving) => Self::Saving(Saving {
+                id: saving.id,
+                address: &saving.address,
+                account: &saving.account,
+                login: saving
+                    .login
+                    .as_ref()
+                    .map(|(id, name)| Folder { id: *id, name }),
+                fits: saving.fits,
+                passkeys: rows(&saving.passkeys),
+                name_there: &saving.names.0,
+                name_alone: &saving.names.1,
+            }),
+            Website::Offer(offer) => Self::Offer(Offer {
+                ready: rows(&offer.ready),
+                security_keys: rows(&offer.security_keys),
+                away: rows(&offer.away),
+            }),
+            Website::Answer(json) => Self::Answer(json),
+            Website::Refused(why) => Self::Refused(why.website_name()),
+            Website::Failed => Self::Failed,
         }
     }
 }
@@ -627,6 +793,7 @@ struct Answer<'a> {
     /// Logins that look like one account.
     same: &'a [Vec<u32>],
     joining: Option<Joining<'a>>,
+    website: Told<'a>,
 }
 
 impl<'a> Answer<'a> {
@@ -712,7 +879,7 @@ impl<'a> Answer<'a> {
                     text,
                     seconds: *seconds,
                 }),
-                Effect::None | Effect::Seal(_) => None,
+                Effect::None | Effect::Seal(_) | Effect::Website(_) => None,
             },
             finger: match view.finger {
                 Finger::Off => "off",
@@ -725,7 +892,7 @@ impl<'a> Answer<'a> {
             },
             seal: match effect {
                 Effect::Seal(secret) => Some(secret.as_bytes()),
-                Effect::None | Effect::Copy(..) => None,
+                Effect::None | Effect::Copy(..) | Effect::Website(_) => None,
             },
             folders: view
                 .folders
@@ -790,6 +957,10 @@ impl<'a> Answer<'a> {
                 other: joining.other,
                 lines: words(&joining.lines),
             }),
+            website: match effect {
+                Effect::Website(website) => Told::new(website),
+                Effect::None | Effect::Copy(..) | Effect::Seal(_) => Told::Nothing,
+            },
         }
     }
 }

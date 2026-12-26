@@ -34,6 +34,30 @@ MISTAKES = [
         "{ copied }",
     ),
     (
+        "a new key of the chip is not tried",
+        "answer.rs",
+        "let (public, _) = device_signs(key, b\"GoreeCloud Vault tries a new key\")?;",
+        "let public = VerifyingKey::from_sec1_bytes(&key.public()).map_err(|_| Refusal::Device)?;",
+    ),
+    (
+        "a page without encryption",
+        "request.rs",
+        "origin.strip_prefix(\"https://\")?",
+        "origin.strip_prefix(\"https://\").or(origin.strip_prefix(\"http://\"))?",
+    ),
+    (
+        "any port",
+        "request.rs",
+        "port.is_none_or(number)",
+        "true",
+    ),
+    (
+        "any origin",
+        "request.rs",
+        "(is_address(address) && ",
+        "(",
+    ),
+    (
         "one device, but can be copied",
         "answer.rs",
         "if bound { 0 } else",
@@ -42,20 +66,20 @@ MISTAKES = [
     (
         "the chip signed something else",
         "answer.rs",
-        "    public\n        .verify(&message, &right)\n        .map_err(|_| Refusal::Device)?;\n",
-        "",
+        "let good = public.verify(message, &right);",
+        "let good = public.verify(message, &right).or(Ok::<_, Refusal>(()));",
     ),
     (
         "known passkey of another website counts",
         "answer.rs",
-        "address == asked.address && named(id)",
+        "address == self.address && named(id)",
         "named(id)",
     ),
     (
         "second passkey",
         "answer.rs",
-        "named(id)) {\n        true => Err(Refusal::Exists),",
-        "named(id)) {\n        true => Ok(()),",
+        "named(id)) {\n            true => Err(Refusal::Exists),",
+        "named(id)) {\n            true => Ok(()),",
     ),
     (
         "other website not named as such",

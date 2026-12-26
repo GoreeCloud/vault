@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.38 |
-| Last edited | 2026-12-25T13:26:57-06:00 |
+| Internal revision | rev.39 |
+| Last edited | 2026-12-25T18:51:49-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -19,7 +19,8 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | What a note, an SSH key, a token and a record of your own hold | [`core/records`](RECORDS.md) | Tested component, made-up data |
 | [Cards, bank accounts, personal details, Wi-Fi and 12 more kinds](ITEM-KINDS.md), with a check for typing mistakes | `core/records`, `apps/cli` | Command line only, made-up data |
 | [Moving in](MOVING-IN.md) from 1Password, Bitwarden, Vaultwarden, Proton Pass, browsers and others | `core/moving`, `apps/android`, `apps/cli` | Part of both previews. Made-up exports only, never a real one |
-| Making a passkey, and signing in with it | [`core/passkeys`](PASSKEYS.md) | Tested component, made-up data. No app uses it yet |
+| Making a passkey, and signing in with it | [`core/passkeys`](PASSKEYS.md) | Tested component, made-up data |
+| Saving a passkey for a website, and signing in with it | [`apps/shared`, `apps/android`](ANDROID-PASSKEYS.md) | Part of the preview for Android, from Android 14 on. Made-up browser and websites only |
 | Several passkeys in one login, choosing one, and joining two logins | [`core/records`, `apps/shared`, `apps/android`](MANY-PASSKEYS.md) | Part of the preview for Android, made-up data. No real passkey is made or used |
 | A command line, secrets for programs, and a server for AI assistants | [`apps/cli`](../apps/cli/README.md) | Preview for Linux, made-up data |
 | A first app for Android | [`apps/android`](../apps/android/README.md) | Preview, as for Linux. Can also store a backup elsewhere and bring it back |

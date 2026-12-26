@@ -3,6 +3,7 @@
 //! favorites or hidden, and which passkeys and other items belong to a login.
 //! Two devices can make the same place while apart. Both then count.
 
+use crate::vault::key;
 use goreecloud_vault_chamber::contents::{Contents, ItemId, Value};
 use goreecloud_vault_records::Record;
 use goreecloud_vault_records::passkeys::{Card, Found};
@@ -17,6 +18,8 @@ pub struct Places {
     of: BTreeMap<ItemId, BTreeSet<ItemId>>,
     /// The card of every passkey.
     cards: BTreeMap<ItemId, Found>,
+    /// The website and the number of every passkey whose key is in the vault.
+    keys: BTreeMap<ItemId, (String, Vec<u8>)>,
     /// Usual items and cards that are linked with each other, both ways.
     with: BTreeMap<ItemId, BTreeSet<ItemId>>,
 }
@@ -48,6 +51,14 @@ impl Places {
             .filter_map(|item| Some((item, card(contents, item)?)))
             .collect();
         let items = contents.items().filter(|item| !cards.contains_key(item));
+        // No device ever changes a key, so there are never two values.
+        let keys: BTreeMap<_, _> = items
+            .filter_map(|item| {
+                let mut values = contents.values(item);
+                Some((item, values.find_map(|v| key(v.kind, &v.payload))?))
+            })
+            .collect();
+        let items = contents.items().filter(|item| !cards.contains_key(item));
         let all: BTreeMap<_, _> = items
             .filter_map(|item| Some((item, place(contents, item)?)))
             .collect();
@@ -73,14 +84,21 @@ impl Places {
             all,
             of,
             cards,
+            keys,
             with,
         }
     }
 
-    /// Whether this is a place or the card of a passkey, and not something that
-    /// a person keeps by itself.
+    /// Whether this is a place or a part of a passkey, and not something that a
+    /// person keeps by itself.
     pub fn is_place(&self, item: ItemId) -> bool {
-        self.all.contains_key(&item) || self.cards.contains_key(&item)
+        self.all.contains_key(&item)
+            || self.cards.contains_key(&item)
+            || self.keys.contains_key(&item)
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = (ItemId, &(String, Vec<u8>))> {
+        self.keys.iter().map(|(&item, key)| (item, key))
     }
 
     pub fn cards(&self) -> impl Iterator<Item = (ItemId, &Found)> {

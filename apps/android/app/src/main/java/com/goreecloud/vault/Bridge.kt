@@ -12,9 +12,10 @@ internal object Bridge {
 
     /**
      * `starts`: how many times this phone was started, or -1 if it does not say.
-     * `marks` is asked which save is the newest, during these calls only.
+     * `marks` is asked which save is the newest, and `keys` for the passkeys of this
+     * phone, during these calls only. `name` is what a person calls the phone.
      */
-    external fun open(folder: ByteArray, starts: Long, marks: Marks)
+    external fun open(folder: ByteArray, starts: Long, marks: Marks, keys: Keys, name: ByteArray)
 
     /** `up`: seconds since it was started last, also while it slept. */
     external fun ask(message: ByteArray, up: Long): ByteArray

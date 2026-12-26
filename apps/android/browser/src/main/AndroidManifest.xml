@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Lets it name a website, as browsers do. Any app can ask for this, so Vault looks at the certificate. -->
+    <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
+
+    <application android:label="Made-up browser" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity
+            android:name=".Browser"
+            android:exported="true"
+            android:launchMode="singleTop" />
+    </application>
+</manifest>

@@ -1,0 +1,2 @@
+<!-- Apps can offer passkeys from Android 14 on. -->
+<resources><bool name="websites">false</bool></resources>

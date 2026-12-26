@@ -14,9 +14,11 @@ mod request;
 #[cfg(test)]
 mod tests;
 
-pub use answer::{DeviceKey, OnDevice, Page, Truth, make, make_on_device, sign, sign_on_device};
+pub use answer::{
+    DeviceKey, OnDevice, Page, Truth, make, make_on_device, new_number, sign, sign_on_device,
+};
 pub use entry::{Passkey, Unreadable, is_address};
-pub use request::{Making, SigningIn};
+pub use request::{Making, SigningIn, address_of};
 
 /// Why a website gets no answer. Nothing that the website sent is repeated here.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

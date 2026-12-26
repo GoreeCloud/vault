@@ -70,6 +70,9 @@ pub struct PasskeyRow {
     /// It works on this device now.
     pub ready: bool,
     pub aside: bool,
+    /// Its number at the website, in small hexadecimal digits. A device finds its
+    /// key by it.
+    pub number: String,
     /// `false` for one that is damaged or from a later version.
     pub readable: bool,
 }
@@ -129,7 +132,7 @@ fn linked(done: Result<(), EditError>) -> Result<(), EditError> {
 }
 
 /// `Phone`, or `Phone 2` if there is one with that name.
-fn unused(name: &str, taken: &BTreeSet<String>) -> String {
+pub(super) fn unused(name: &str, taken: &BTreeSet<String>) -> String {
     let name = match name.trim() {
         "" => "Passkey",
         name => name,
@@ -154,10 +157,10 @@ impl Vault {
         }
     }
 
-    fn here(&self) -> Here<'_> {
+    pub(super) fn here(&self) -> Here<'_> {
         Here {
             name: &self.this.name,
-            keys: &self.this.keys,
+            keys: &self.usable,
         }
     }
 
@@ -229,9 +232,10 @@ impl Vault {
             made: when::day(card.made, now),
             used: card
                 .used
-                .map_or_else(|| "Never".into(), |at| when::day(at, now)),
+                .map_or_else(|| "Never".into(), |at| when::recently(at, now)),
             ready: reach == Reach::Here,
             aside: card.aside.is_some(),
+            number: card.id.iter().map(|byte| format!("{byte:02x}")).collect(),
             readable: true,
         }
     }
@@ -307,6 +311,11 @@ impl Vault {
         let picked = self.view.picked.iter().flat_map(|(_, p)| &p.passkeys);
         let mut shown = picked.chain(&self.view.loose);
         shown.find(|row| row.id == id)?;
+        self.any_card(id)
+    }
+
+    /// One that a person was asked about, on the screen of a website.
+    fn any_card(&self, id: u32) -> Option<(ItemId, Card)> {
         let item = *self.numbers.get(id as usize)?;
         match self.places.card(item)? {
             Found::Card(card) => Some((item, (**card).clone())),
@@ -412,7 +421,21 @@ impl Vault {
             self.sure = Some(Sure::RemovePasskey(id));
             return;
         }
-        let saved = self.saved(|draft| draft.retire_record(item));
+        let keys = match card.keeper {
+            Keeper::Vault => self.keys_of(&card.address, &card.id),
+            Keeper::Device | Keeper::SecurityKey => Vec::new(),
+        };
+        let saved = self.saved(|draft| {
+            for key in keys {
+                draft.retire_record(key)?;
+            }
+            draft.retire_record(item)
+        });
+        // Only now: if the card had stayed, its key would still be needed.
+        if saved.is_some() && card.keeper == Keeper::Device {
+            self.forget_key(&card.id);
+            self.list();
+        }
         self.done(saved.is_some(), "Removed.");
     }
 
@@ -456,7 +479,7 @@ impl Vault {
         self.done(saved.is_some(), "Moved.");
     }
 
-    fn names(&self, login: ItemId) -> BTreeSet<String> {
+    pub(super) fn names(&self, login: ItemId) -> BTreeSet<String> {
         let cards = self.cards(login).into_iter();
         cards.map(|card| card.name.to_lowercase()).collect()
     }
@@ -689,16 +712,31 @@ impl Vault {
     /// Store the card of a new passkey, whose key is stored already. Says the
     /// number of its login.
     pub fn keep_passkey(&mut self, new: &NewPasskey, home: Home) -> Option<u32> {
+        self.store_passkey(new, home, "", None)
+    }
+
+    /// The same with the name that a person gave, and with the key if the vault
+    /// keeps it. Card and key are one change, so there is never only one.
+    pub(super) fn store_passkey(
+        &mut self,
+        new: &NewPasskey,
+        home: Home,
+        name: &str,
+        key: Option<Bytes>,
+    ) -> Option<u32> {
         if !new.id.is_empty() && self.known(&new.address, &new.id).is_some() {
             self.view.note = bad("Vault has this passkey already.");
             return None;
         }
         let mut card = self.new_card(new);
+        if !name.trim().is_empty() {
+            name.trim().clone_into(&mut card.name);
+        }
         let mut aside = None;
         let login = match home {
             Home::Into(login) => vec![self.login_item(login)?.0],
             Home::InsteadOf(old) => {
-                let (item, mut old) = self.card_item(old)?;
+                let (item, mut old) = self.any_card(old)?;
                 let now = (self.clock)();
                 old.aside = old.aside.or(Some(now));
                 old.changed = after(old.changed, now);
@@ -715,6 +753,9 @@ impl Vault {
             false => None,
         };
         let login = self.saved(|draft| {
+            if let Some(key) = key {
+                draft.add_record(RecordKind::Passkey, key)?;
+            }
             let card = draft.add_record(RecordKind::CustomRecord, bytes)?;
             let mut to = login;
             if let Some(own) = own {

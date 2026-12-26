@@ -13,6 +13,7 @@ description = "What every GoreeCloud Vault app does, without a window. Made-up d
 goreecloud-vault-catalog = { path = "../../core/catalog" }
 goreecloud-vault-chamber = { path = "../../core/chamber" }
 goreecloud-vault-moving = { path = "../../core/moving" }
+goreecloud-vault-passkeys = { path = "../../core/passkeys" }
 goreecloud-vault-passwords = { path = "../../core/passwords" }
 goreecloud-vault-records = { path = "../../core/records" }
 # Only for its counter in an ordinary file, which protects nothing.
@@ -22,6 +23,12 @@ jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-sy
 getrandom = "=0.4.4"
 ssh-key = { version = "=0.7.0", default-features = false, features = ["ed25519", "std"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+
+# The tests play a website and the protected place of a phone.
+[dev-dependencies]
+base64ct = { version = "=1.8.3", default-features = false, features = ["alloc"] }
+p256 = { version = "=0.14.0", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
+serde_json = "=1.0.157"
 
 # Checking a passphrase is slow on purpose. Unoptimized, tests would take minutes.
 [profile.dev.package.argon2]

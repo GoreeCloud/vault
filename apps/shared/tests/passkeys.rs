@@ -403,15 +403,17 @@ fn a_use_is_noted_once_a_day() {
     };
     phone.later(3 * DAY);
     assert_eq!(phone.pick(login)[0].used, "Never");
-    assert_eq!(used(&mut phone), "Dec 26");
+    assert_eq!(used(&mut phone), "Today");
     let before = file(&phone);
     phone.later(60);
-    assert_eq!(used(&mut phone), "Dec 26");
+    assert_eq!(used(&mut phone), "Today");
     assert_eq!(before, file(&phone));
     phone.later(DAY);
-    assert_eq!(used(&mut phone), "Dec 27");
+    assert_eq!(used(&mut phone), "Today");
     phone.vault().was_used("example.org", &[1; 32]);
     phone.vault().was_used(SITE, &[2; 32]);
+    assert_eq!(phone.pick(login)[0].used, "Today");
+    phone.later(DAY);
     assert_eq!(phone.pick(login)[0].used, "Dec 27");
 }
 

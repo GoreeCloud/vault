@@ -123,6 +123,8 @@ impl Vault {
         let now = (self.clock)();
         let contents = self.live.as_ref().map(|live| live.contents());
         self.places = contents.map(Places::read).unwrap_or_default();
+        let keys = self.places.keys().map(|(_, (_, id))| id.clone());
+        self.usable = keys.chain(self.this.keys.iter().cloned()).collect();
         let folders: Vec<_> = self.places.all(Place::Folder);
         let folders: Vec<_> = folders
             .iter()
