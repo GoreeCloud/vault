@@ -251,6 +251,23 @@ class Phone:
 
     # Things done more than once.
 
+    def begin(self):
+        self.see("A vault of your own")
+        self.tap("Begin")
+        self.see("Choose your passphrase")
+
+    def through(self):
+        """Past the choices and the tips that come once, when a new vault is open."""
+        self.see("Make it yours, 1 of", 60)
+        for _ in range(8):
+            nodes = self.nodes()
+            button = next((name for name in ("Not now", "Start with an empty vault", "Go to my vault", "No more tips") if self.look(name, nodes=nodes)), None)
+            if button is None and self.look("Your profile", nodes=nodes):
+                return
+            if button:
+                self.tap(button)
+        raise AssertionError(f"there is no end to the setup. There is: {self.said()}")
+
     def paper(self, phrase):
         self.type("Passphrase", phrase)
         self.tap("Slide the first bolt")
@@ -318,8 +335,9 @@ def check(phone):
     passed("Android does not copy its files", "ALLOW_BACKUP" not in facts)
 
     phone.start()
-    phone.see("Choose your passphrase")
+    phone.see("A vault of your own")
     passed("a new one cannot be photographed", phone.light() < 0.01)
+    phone.begin()
     phone.type("Passphrase", "too short")
     phone.tap("Slide the first bolt")
     phone.see("Use at least 15 characters.")
@@ -337,7 +355,8 @@ def check(phone):
     phone.stop()
     phone.start()
     phone.open()
-    phone.see("Your vault is empty", 60)
+    phone.through()
+    phone.see("Your vault is empty")
     passed("setting up and opening work")
 
     for name, user in [("Home router", "admin"), ("School portal", "parent@mail.example"), ("Town library", "card 000")]:
@@ -355,9 +374,6 @@ def check(phone):
     copied = phone.pasted()
     assert copied == secret, f"pasted {copied!r} instead of {secret!r} after {time.time() - start:.0f} seconds"
     passed("the button of a row copies its password")
-    phone.logins()
-    phone.tap("Got it")
-    passed("a tip goes away", not phone.look("Tip: the button"))
 
     phone.place("Settings")
     phone.tap("Clear the clipboard")
@@ -506,7 +522,7 @@ def check(phone):
     phone.stop()
     phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt')
     phone.start()
-    phone.see("Choose your passphrase")
+    phone.begin()
     phone.picture("setup-1")
     phone.tap("Passphrase")
     phone.shell("input", "text", "made-up%swords")

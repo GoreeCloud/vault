@@ -280,8 +280,8 @@ private fun Frame(keeper: Keeper, shown: Shown, content: @Composable (Boolean) -
     // What is behind an open sidebar or profile cannot be used, so nobody hears of it.
     val aside = keeper.sidebar && !wide || keeper.profile
     val buttons = LocalButtons.current
-    // On a wide screen the sidebar is always there and needs no tip.
-    val tip = keeper.tip?.let { if (it == Tip.SIDEBAR && wide) Tip.COPY else it }.takeUnless { aside }
+    // On a wide screen the sidebar is always there and needs no tip. What Vault just said comes first.
+    val tip = keeper.tip?.let { if (it == Tip.SIDEBAR && wide) Tip.COPY else it }.takeUnless { aside || shown.note.isNotEmpty() }
     val lowest = with(LocalDensity.current) { (maxHeight - 110.dp).toPx() }
     val button = tip?.let { buttons.at[it] }?.takeIf { it.bottom < lowest && it.height > 0 }
     SideEffect { buttons.shown = button != null }
