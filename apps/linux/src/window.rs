@@ -43,7 +43,7 @@ const CAPTURES: [Capture; 3] = [Capture::Block, Capture::UntilLocked, Capture::A
 
 /// Long enough to see how something went before a tip comes over it.
 const READ: Duration = Duration::from_secs(4);
-/// Until the page is drawn and its buttons said where they are.
+/// Until the page is there and drawn, and then until its button said where it is.
 const DRAWN: Duration = Duration::from_millis(80);
 const TIPS: i32 = 3;
 
@@ -66,21 +66,29 @@ fn offer_tip(app: &App) {
     guide.set_shown(false);
     guide.set_veil(slint::Image::default());
     guide.set_spot(Spot::default());
-    let ticket = guide.get_asked().wrapping_add(1);
-    guide.set_asked(ticket);
+    let turn = guide.get_turn().wrapping_add(1);
+    guide.set_turn(turn);
     if !is_free(app) {
         return;
     }
     let said = !State::get(app).get_note().is_empty();
-    let app = app.as_weak();
     let wait = if said { READ } else { DRAWN };
+    later(app, turn, wait, move |app| {
+        let guide = Guide::get(app);
+        guide.set_asked(guide.get_asked().wrapping_add(1));
+        later(app, turn, DRAWN, show_tip);
+    });
+}
+
+/// Unless something else happened meanwhile, which has a turn of its own.
+fn later(app: &App, turn: i32, wait: Duration, then: impl FnOnce(&App) + 'static) {
+    let app = app.as_weak();
     slint::Timer::single_shot(wait, move || {
-        // If something else happened meanwhile, it asked once more.
         if let Some(app) = app.upgrade()
-            && Guide::get(&app).get_asked() == ticket
+            && Guide::get(&app).get_turn() == turn
             && is_free(&app)
         {
-            show_tip(&app);
+            then(&app);
         }
     });
 }
