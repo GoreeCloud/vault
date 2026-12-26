@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Theme } from "theme.slint";
 
-export enum Look { primary, tonal, link, danger, amber }
+export enum Look { primary, tonal, link, danger, amber, pale }
 
 export struct Cell { ch: string, number: string, kind: int }
 
@@ -31,6 +31,7 @@ export component Status inherits Text {
 
 component Ring inherits Rectangle {
     in property <length> around;
+    in property <color> ink: Theme.focus;
     Rectangle {
         x: -4px;
         y: -4px;
@@ -38,7 +39,7 @@ component Ring inherits Rectangle {
         height: root.height + 8px;
         border-radius: root.around + 4px;
         border-width: 3px;
-        border-color: Theme.focus;
+        border-color: root.ink;
     }
 }
 
@@ -50,11 +51,12 @@ export component Press inherits Rectangle {
     in property <bool> enabled: true;
     in property <length> size: 15px;
     in property <length> side: 18px;
+    out property <bool> focused: keys.has-focus;
     callback clicked();
     property <color> ink: look == Look.primary ? Theme.on-brand : look == Look.amber ? Theme.night
-        : look == Look.link ? Theme.link : look == Look.danger ? Theme.negative : Theme.text;
+        : look == Look.pale ? #C9D6FF : look == Look.link ? Theme.link : look == Look.danger ? Theme.negative : Theme.text;
     property <color> fill: look == Look.primary ? Theme.brand : look == Look.amber ? Theme.amber
-        : look == Look.tonal ? Theme.tonal : ta.has-hover ? Theme.tonal : transparent;
+        : look == Look.tonal ? Theme.tonal : look == Look.pale ? (ta.has-hover ? #FFFFFF1C : transparent) : ta.has-hover ? Theme.tonal : transparent;
 
     accessible-role: button;
     accessible-label: root.spoken;
@@ -107,7 +109,8 @@ export component Press inherits Rectangle {
             accessible-role: none;
         }
     }
-    if keys.has-focus : Ring { around: root.border-radius; }
+    // These two are always on something dark.
+    if keys.has-focus : Ring { around: root.border-radius; ink: root.look == Look.amber || root.look == Look.pale ? Theme.pale : Theme.focus; }
 }
 
 export component Field inherits VerticalLayout {

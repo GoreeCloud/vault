@@ -178,6 +178,15 @@ class Phone:
         self.shell("am", "start", "-W", "-n", f"{APP}/com.goreecloud.vault.MainActivity")
         time.sleep(1.5)
 
+    def wait_until_stopped(self, seconds=20):
+        """Android tells a page that it is out of sight only when it has time for that."""
+        end = time.time() + seconds
+        while time.time() < end:
+            pages = self.shell("dumpsys", "activity", "activities").split("* Hist")
+            if any(f"{APP}/" in page and re.search("state=STOPPED", page, re.I) for page in pages):
+                return
+            time.sleep(0.5)
+
     def stop(self):
         self.shell("am", "force-stop", APP)
 

@@ -6,6 +6,7 @@
 #![deny(unsafe_code)]
 
 mod clipboard;
+mod guide;
 mod window;
 
 use goreecloud_vault_app::folder::Folder;
@@ -50,7 +51,7 @@ fn start() -> Result<(), String> {
             .map_or(0, |t| t.as_secs())
     };
     let vault = Vault::new(Folder::open(&folder)?, Arc::new(clock), Device::Computer);
-    window::run(vault)
+    window::run(vault, guide::Memory(folder.join("guide.txt")))
 }
 
 fn main() -> ExitCode {

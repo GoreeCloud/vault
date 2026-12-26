@@ -76,6 +76,8 @@ impl Vault {
         let view = &mut self.view;
         match setting {
             Setting::LockAfter => view.lock_after = next(LOCK_AFTER, view.lock_after),
+            Setting::Lock(minutes) if LOCK_AFTER.contains(&minutes) => view.lock_after = minutes,
+            Setting::Lock(_) => {} // nobody offers another one
             Setting::ClearAfter => view.clear_after = next(CLEAR_AFTER, view.clear_after),
             Setting::Appearance => view.dark = !view.dark,
             Setting::Screenshots(capture) => view.screenshots = capture,
