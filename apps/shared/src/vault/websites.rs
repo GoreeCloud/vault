@@ -138,10 +138,10 @@ impl Vault {
     /// Let the keys of this device answer websites.
     pub fn with_keys(mut self, keys: Arc<dyn DeviceKeys>) -> Self {
         self.device_keys = Some(keys);
-        self.look_at_keys();
         self
     }
 
+    /// Each time the vault is opened, because Android can lose a key.
     pub(super) fn look_at_keys(&mut self) {
         if let Some(keys) = self.device_keys.as_ref().and_then(|keys| keys.all()) {
             self.this.keys = keys.into_iter().collect();

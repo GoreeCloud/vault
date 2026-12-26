@@ -551,7 +551,7 @@ fn a_website_never_hears_of_a_key_that_does_not_work() {
     assert_eq!(phone.offered(&json, "ada")[0].used, "Never");
     // Android can lose a key, for example when the screen lock is taken off.
     phone.chip.keys.lock().unwrap().clear();
-    phone.start();
+    phone.ask(Ask::Lock);
     phone.open();
     assert!(phone.accounts(&json, PAGE).unwrap().is_empty());
     assert_eq!(phone.view().rows[0].passkeys, 1);
