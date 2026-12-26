@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-25T09:50:22-06:00 |
+| Internal revision | rev.8 |
+| Last edited | 2026-12-26T04:33:07-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -27,13 +27,14 @@ It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folde
 
 | Screen | What works |
 | --- | --- |
-| Setting up | A passphrase, a recovery key to write down, and a check that it was written down correctly |
+| Setting up | [A welcome](../../docs/SETUP-AND-TIPS.md#on-linux), a passphrase, a recovery key to write down, and a check that it was written down correctly. Then three choices that can be skipped: when it locks, who may look at it, and what goes in first |
+| Tips | Three, each once and at the real button. Support shows them again |
 | Locked | Opening with the passphrase, or with the recovery key and then a new passphrase |
 | Passwords | Search, add, change, remove, show with numbered characters, copy |
 | New password | 12 to 40 characters from letters, digits and symbols |
 | Backups | A sealed copy in the same folder |
 | An old file | Noticed when somebody puts back an old vault file. The copies are compared, and a person picks one |
-| Settings | Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase |
+| Settings | Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase, and a page for support |
 
 It locks itself when nobody uses it, and the time that the computer sleeps counts.
 
@@ -63,7 +64,7 @@ What desktops offer, as of December 23, 2026:
 
 - [`apps/shared`](../shared) decides everything, without a window, for this app and [the one for Android](../android/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
 - `ui/` describes the window in [Slint](https://slint.dev), one of the three approved frameworks for Linux. The colors come from Vault's icon, and the corner sizes and status colors from GoreeCloud UI.
-- `src/window.rs` carries clicks one way and the view the other. The vault works on a thread of its own, so the window does not freeze while a passphrase is checked.
+- `src/window.rs` carries clicks one way and the view the other. `src/guide.rs` remembers how far somebody is with the setup and the tips. The vault works on a thread of its own, so the window does not freeze while a passphrase is checked.
 - `ui/art/app-icon.svg` is the approved icon, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
 
 ## Tests

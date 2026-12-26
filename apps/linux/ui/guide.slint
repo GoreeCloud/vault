@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// What a new person meets around the three bolts.
+import { Theme } from "theme.slint";
+import { Guide, State } from "state.slint";
+import { Heading, Look, Pick-row, Press, Words } from "parts.slint";
+
+component Promise inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> text;
+    HorizontalLayout {
+        min-height: 59px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 18px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; width: 26px; height: 26px; colorize: Theme.amber; accessible-role: none; }
+        }
+        space := Rectangle {
+            horizontal-stretch: 1;
+            min-height: words.preferred-height;
+            property <length> middle: self.absolute-position.y + (self.height - words.preferred-height) / 2;
+            // Between two pixels, the letters would lose a line.
+            words := Words {
+                y: round(space.middle / 1px) * 1px - space.absolute-position.y;
+                width: 100%;
+                height: self.preferred-height;
+                text: root.text;
+                color: Theme.pale;
+            }
+        }
+    }
+    Rectangle { height: 1px; background: #3A4C80; }
+}
+
+/// The first page of a new vault, and once more when somebody asks for it.
+export component Welcome inherits Rectangle {
+    in property <bool> again;
+    property <float> scale: min(1.3, min(root.height / 800px, root.width / 1280px));
+    background: Theme.door;
+    Image {
+        x: 0;
+        width: 690px * root.scale;
+        height: 600px * root.scale;
+        source: @image-url("art/whole-door.svg");
+        accessible-role: image;
+        accessible-label: "The vault door is shut";
+    }
+    VerticalLayout {
+        x: 716px * root.scale;
+        width: min(500px * max(1, root.scale), root.width - self.x - 40px);
+        height: self.preferred-height;
+        y: round((root.height - self.height) / 2px) * 1px;
+        Heading { text: "A vault of your own"; color: Theme.pale; font-size: 46px; }
+        Rectangle { height: 14px; }
+        Words { text: "For passwords and what belongs to them. Only you can open it."; color: Theme.pale-soft; font-size: 19px; }
+        Rectangle { height: 26px; }
+        Rectangle { height: 2px; background: #3A4C80; }
+        if !root.again : Promise { icon: @image-url("art/pen.svg"); text: "Have a pen and a sheet of paper ready"; }
+        if !root.again : Promise { icon: @image-url("art/three-bolts.svg"); text: "Three bolts lock it. Then come three choices that you can skip"; }
+        if !root.again : Promise { icon: @image-url("art/computer.svg"); text: "Vault does not use the network. Everything stays on this computer"; }
+        if root.again : Promise { icon: @image-url("art/three-bolts.svg"); text: "Your vault and your passphrase stay as they are"; }
+        if root.again : Promise { icon: @image-url("art/again.svg"); text: "You can skip everything that comes now"; }
+        Rectangle { height: 30px; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+            Press {
+                text: "Begin";
+                look: Look.amber;
+                size: 18px;
+                side: 44px;
+                height: 56px;
+                init => { self.focus(); }
+                clicked => {
+                    if (root.again) {
+                        Guide.next();
+                    } else {
+                        Guide.begun = true;
+                        Guide.keep();
+                    }
+                }
+            }
+            if root.again : Press { text: "Not now"; look: Look.pale; size: 16px; height: 56px; clicked => { Guide.go(0); } }
+        }
+    }
+}
+
+component Buttons inherits HorizontalLayout {
+    in property <string> yes: "Go on";
+    in property <string> no: "Not now";
+    callback go-on();
+    callback skip();
+    padding-top: 26px;
+    spacing: 12px;
+    alignment: start;
+    Press { text: root.yes; look: Look.primary; size: 17px; side: 28px; height: 52px; init => { self.focus(); } clicked => { root.go-on(); } }
+    Press { text: root.no; look: Look.link; size: 16px; height: 52px; clicked => { root.skip(); } }
+}
+
+component Choices inherits VerticalLayout {
+    in property <[{title: string, text: string}]> rows;
+    in-out property <int> picked;
+    padding-top: 22px;
+    accessible-role: list;
+    Rectangle { height: 2px; background: Theme.line; }
+    for row[i] in root.rows : Pick-row {
+        title: row.title;
+        text: row.text;
+        index: i;
+        count: root.rows.length;
+        on: i == root.picked;
+        clicked => { root.picked = i; }
+    }
+}
+
+component When inherits VerticalLayout {
+    choices := Choices {
+        accessible-label: "When should it lock?";
+        picked: State.lock-after == 1 ? 0 : State.lock-after == 15 ? 2 : 1;
+        rows: [
+            { title: "After 1 minute", text: "For a room where others come by." },
+            { title: "After 5 minutes", text: "Fits most desks." },
+            { title: "After 15 minutes", text: "Only where nobody else can reach the computer." },
+        ];
+    }
+    Buttons {
+        go-on => {
+            State.set-lock-after(choices.picked == 0 ? 1 : choices.picked == 2 ? 15 : 5);
+            Guide.next();
+        }
+        skip => { Guide.next(); }
+    }
+}
+
+component Who inherits VerticalLayout {
+    // Another choice, among the settings, is about passwords alone, and starts as strict as this.
+    property <string> but: State.secret-screenshots == 0 ? " A password stays covered." : "";
+    choices := Choices {
+        accessible-label: "Who may look at it?";
+        picked: State.screenshots;
+        rows: [
+            { title: "Cover it when I use another window", text: "A picture then shows only the closed door." },
+            { title: "Show it until it locks", text: "Afterwards it is covered again." + root.but },
+            { title: "Always show it", text: "For showing Vault to somebody, for example." + root.but },
+        ];
+    }
+    Rectangle { height: 16px; }
+    Words { text: "While you use Vault itself, a picture can show everything. Linux has no way to stop that."; color: Theme.warning; font-size: 15px; font-weight: 600; }
+    Buttons {
+        go-on => {
+            State.allow-screenshots(choices.picked);
+            Guide.next();
+        }
+        skip => { Guide.next(); }
+    }
+}
+
+component Way inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.title + ". " + root.text;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    background: over.has-hover ? Theme.tonal : transparent;
+    over := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    VerticalLayout {
+        HorizontalLayout {
+            min-height: 73px;
+            padding: 12px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 14px;
+                    background: Theme.tonal;
+                    Image { source: root.icon; width: 24px; height: 24px; colorize: Theme.brand; accessible-role: none; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 650; accessible-role: none; }
+                Text { text: root.text; color: Theme.soft; font-size: 15px; wrap: word-wrap; accessible-role: none; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Image { source: @image-url("art/right.svg"); width: 22px; height: 22px; colorize: Theme.edge; accessible-role: none; }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+    }
+    if keys.has-focus : Rectangle { border-radius: 12px; border-width: 3px; border-color: Theme.focus; }
+}
+
+component First inherits VerticalLayout {
+    padding-top: 22px;
+    Rectangle { height: 2px; background: Theme.line; }
+    Way {
+        icon: @image-url("art/add.svg");
+        title: "Add one password";
+        text: "A name, a user name and a password that Vault makes";
+        init => { self.focus(); }
+        // The guide goes on when the form is there.
+        clicked => { State.edit(false); }
+    }
+    Way {
+        icon: @image-url("art/passwords.svg");
+        title: "Start with an empty vault";
+        text: "Look around first";
+        clicked => { Guide.next(); }
+    }
+    Rectangle { height: 18px; }
+    Words { text: "Put in made-up things only. This is a preview."; color: Theme.warning; font-size: 15px; font-weight: 600; }
+}
+
+component Sum inherits VerticalLayout {
+    in property <string> name;
+    in property <string> now;
+    in property <bool> good;
+    HorizontalLayout {
+        height: 59px;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 12px;
+        Text { text: root.name; color: Theme.text; font-size: 17px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: root.now; color: root.good ? Theme.positive : Theme.soft; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+}
+
+component End inherits VerticalLayout {
+    padding-top: 22px;
+    Rectangle { height: 2px; background: Theme.line; }
+    Sum { name: "Passphrase and paper key"; now: "Checked"; good: true; }
+    Sum { name: "Locks by itself"; now: State.lock-after == 1 ? "After 1 minute" : "After " + State.lock-after + " minutes"; }
+    Sum {
+        name: "When you use another window";
+        now: State.screenshots == 0 ? "Covered" : State.screenshots == 1 ? "Shown until it locks" : "Shown";
+        good: State.screenshots == 0;
+    }
+    Sum { name: "Backup"; now: State.backups.length == 0 ? "None yet" : "Made"; good: State.backups.length > 0; }
+    Buttons {
+        yes: "Go to my vault";
+        no: "Look at the setup again";
+        go-on => {
+            Guide.go(0);
+            Guide.offer();
+        }
+        skip => { Guide.go(1); }
+    }
+}
+
+/// Behind the open door.
+export component Inside inherits Rectangle {
+    in property <length> door-width;
+    background: Theme.canvas;
+    Rectangle {
+        x: 0;
+        width: root.door-width;
+        background: Theme.door;
+        Image {
+            width: root.door-width;
+            height: self.width * 216 / 302;
+            source: Guide.step == 2 ? @image-url("art/open-lock.svg") : Guide.step == 3 ? @image-url("art/open-cover.svg")
+                : Guide.step == 4 ? @image-url("art/open-first.svg") : @image-url("art/open-done.svg");
+            accessible-role: image;
+            accessible-label: "The vault door is open";
+        }
+    }
+    VerticalLayout {
+        x: root.door-width + (root.width > 1150px ? 100px : 76px);
+        width: min(520px, root.width - self.x - 32px);
+        height: self.preferred-height;
+        y: round((root.height - self.height) / 2px) * 1px;
+        if Guide.step < 5 : HorizontalLayout {
+            padding-bottom: 14px;
+            spacing: 14px;
+            alignment: start;
+            Words { text: "Make it yours, " + (Guide.step - 1) + " of " + Guide.choices; color: Theme.soft; font-size: 15px; font-weight: 600; wrap: no-wrap; }
+            HorizontalLayout {
+                spacing: 6px;
+                for peg in Guide.choices : VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 26px; height: 7px; border-radius: 3.5px; background: peg < Guide.step - 1 ? Theme.amber : Theme.line; }
+                }
+            }
+        }
+        Heading {
+            text: Guide.step == 2 ? "When should it lock?" : Guide.step == 3 ? "Who may look at it?" : Guide.step == 4 ? "What goes in first?" : "It is yours now";
+        }
+        Rectangle { height: 12px; }
+        Words {
+            color: Theme.soft;
+            text: Guide.step == 2 ? "Vault locks when nobody uses it. The time that the computer sleeps counts too."
+                : Guide.step == 3 ? "Screenshots, recordings and shared screens can show what is in your vault."
+                : Guide.step == 4 ? "You can do the other at any time." : "All of this can be changed in the settings.";
+        }
+        if Guide.step == 2 : When { }
+        if Guide.step == 3 : Who { }
+        if Guide.step == 4 : First { }
+        if Guide.step == 5 : End { }
+    }
+}

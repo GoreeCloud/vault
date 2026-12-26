@@ -157,7 +157,10 @@ pub enum Ask {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Setting {
+    /// The next choice in the round.
     LockAfter,
+    /// One of the same choices, in minutes.
+    Lock(u64),
     ClearAfter,
     Appearance,
     Screenshots(Capture),
