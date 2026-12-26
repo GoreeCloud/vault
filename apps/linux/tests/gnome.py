@@ -107,10 +107,13 @@ class Session:
         self.ask("global.vaultKeys = imports.gi.Clutter.get_default_backend().get_default_seat()"
                  ".create_virtual_device(imports.gi.Clutter.InputDeviceType.KEYBOARD_DEVICE); 1")
 
+    def key(self, code):
+        for how in ("PRESSED", "RELEASED"):
+            self.ask(f"global.vaultKeys.notify_keyval(imports.gi.GLib.get_monotonic_time(), {code}, imports.gi.Clutter.KeyState.{how}); 1")
+
     def type(self, text):
         for c in text:
-            for how in ("PRESSED", "RELEASED"):
-                self.ask(f"global.vaultKeys.notify_keyval(imports.gi.GLib.get_monotonic_time(), {ord(c)}, imports.gi.Clutter.KeyState.{how}); 1")
+            self.key(ord(c))
         time.sleep(0.5)
 
     def picture(self, name):
@@ -154,6 +157,10 @@ def main():
         gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
         gnome.use(VAULT)
         x, y, width, height = gnome.ask(f"{WINDOWS}.filter(w => w.title == '{VAULT}').map(w => w.get_frame_rect()).map(r => [r.x, r.y, r.width, r.height])[0]")
+        welcome = gnome.picture("gnome-0-welcome")
+        gnome.key(0xFF0D)  # Begin
+        gnome.wait(lambda: gnome.picture("gnome-1-in-front").tobytes() != welcome.tobytes(), "it does not begin", 15)
+        time.sleep(2)
         # Inside the window, without its frame and what the other one hides.
         box = (x + 20, y + 80, min(x + width - 20, 1270), min(y + height - 20, 810))
         before = gnome.picture("gnome-1-in-front")
