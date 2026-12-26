@@ -285,7 +285,9 @@ impl Desk {
     fn fill(&mut self, app: &App) {
         let state = State::get(app);
         let list = self.list();
-        let ready = self.picked.is_some_and(|id| list.iter().any(|r| r.id == id));
+        let ready = self
+            .picked
+            .is_some_and(|id| list.iter().any(|r| r.id == id));
         let first = list.first().map(|row| row.id);
         state.set_at(self.at);
         // The door of what is hidden is no list until somebody opened it.
@@ -405,9 +407,7 @@ impl Desk {
         let known = |id: u32| self.folders.iter().any(|f| f.0 == id);
         let mut new = folders.iter().filter(|f| !known(f.0));
         let made = new.next().filter(|_| !self.folders.is_empty());
-        let still = self
-            .folder
-            .filter(|id| folders.iter().any(|f| f.0 == *id));
+        let still = self.folder.filter(|id| folders.iter().any(|f| f.0 == *id));
         let first = folders.first().map(|f| f.0);
         self.folder = made.map(|f| f.0).or(still).or(first);
     }
@@ -453,7 +453,11 @@ fn picked(app: &App, desk: &mut Desk, view: &View) {
         None => SharedString::default(),
     });
     let shown = view.part.as_ref();
-    let open = |label: &str| shown.filter(|(shown, _)| shown == label).map(|(_, text)| text);
+    let open = |label: &str| {
+        shown
+            .filter(|(shown, _)| shown == label)
+            .map(|(_, text)| text)
+    };
     let secret = match main {
         Some(part) => open(&part.label),
         None => view.password.as_ref(),
@@ -465,7 +469,10 @@ fn picked(app: &App, desk: &mut Desk, view: &View) {
     let short = secret.filter(|_| long.is_none());
     state.set_password(model(cells(short.map_or("", |text| text.as_str()))));
     let label = main.map(|part| part.label.clone());
-    let parts = picked.parts.iter().filter(|part| Some(&part.label) != label.as_ref());
+    let parts = picked
+        .parts
+        .iter()
+        .filter(|part| Some(&part.label) != label.as_ref());
     state.set_parts(model(parts.map(|part| {
         let read = open(&part.label);
         Part {
@@ -602,7 +609,9 @@ pub fn show(app: &App, view: &View) {
             // Vault forgot the search, so that what was saved is on its list.
             desk.query.clear();
             state.set_search_text(SharedString::default());
-            let there = desk.picked.filter(|id| !desk.list().iter().any(|r| r.id == *id));
+            let there = desk
+                .picked
+                .filter(|id| !desk.list().iter().any(|r| r.id == *id));
             if let Some(id) = there {
                 desk.go_home(app, id);
             }
@@ -684,7 +693,8 @@ pub fn connect(app: &App, asks: &Sender<Ask>) {
         }
         desk.ask(Ask::Pick(id));
     });
-    on!(on_copy_from, |_app, desk, id| desk.ask(Ask::CopyFrom(id as u32)));
+    on!(on_copy_from, |_app, desk, id| desk
+        .ask(Ask::CopyFrom(id as u32)));
     on!(on_search, |_app, desk, text| {
         desk.query = text.into();
         desk.ask(Ask::Search(desk.query.clone()));
@@ -749,7 +759,15 @@ pub fn connect(app: &App, asks: &Sender<Ask>) {
         state.set_part(1);
         state.set_aside(aside);
     });
-    on!(on_generate, |_app, desk, at, size, letters, digits, symbols, capitals, number| {
+    on!(on_generate, |_app,
+                      desk,
+                      at,
+                      size,
+                      letters,
+                      digits,
+                      symbols,
+                      capitals,
+                      number| {
         let kinds = Kinds {
             letters,
             digits,
