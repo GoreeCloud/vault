@@ -73,6 +73,8 @@ export component Open-menu inherits FocusScope {
         x: root.shade ? root.width - self.width - 96px : max(16px, min(State.menu-x, root.width - self.width - 16px));
         y: root.shade ? 80px : max(16px, min(State.menu-y, root.height - self.height - 16px));
         border-radius: 20px;
+        border-width: 1px;
+        border-color: Theme.dark ? Theme.line : transparent;
         background: Theme.surface;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 14px;
@@ -101,6 +103,8 @@ export component Open-menu inherits FocusScope {
         x: root.width - self.width - 36px;
         y: 80px;
         border-radius: 20px;
+        border-width: 1px;
+        border-color: Theme.dark ? Theme.line : transparent;
         background: Theme.surface;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 14px;

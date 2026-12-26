@@ -151,7 +151,7 @@ export component Folders inherits HorizontalLayout {
         if !root.renaming : Heading { text: State.folder-name; overflow: elide; wrap: no-wrap; min-width: 40px; }
         if root.renaming : HorizontalLayout {
             spacing: 10px;
-            name := Field { label: "Name of the folder"; show-label: false; horizontal-stretch: 1; text: State.folder-name; accepted => { State.rename-folder(self.text); } init => { self.take-focus(); } }
+            name := Field { label: "Name of the folder"; show-label: false; horizontal-stretch: 1; text: State.folder-name; accepted => { State.rename-folder(self.text); } init => { self.take-over(); } }
             Press { text: "Save the name"; look: Style.primary; height: 48px; clicked => { State.rename-folder(name.text); } }
         }
         Rectangle { height: 8px; }
@@ -160,6 +160,8 @@ export component Folders inherits HorizontalLayout {
         Rule { thick: true; }
         ListView {
             vertical-stretch: 1;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "In this folder";
             for row in State.inside : Thing { thing: row; }
         }
         if State.inside.length == 0 : Words { vertical-stretch: 10; text: "Nothing is in this folder. Open something, and choose its folders."; color: Theme.soft; font-size: 16px; }

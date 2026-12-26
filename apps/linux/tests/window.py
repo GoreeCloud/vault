@@ -381,7 +381,7 @@ def places(desk, phrase):
     desk.press("Back")
     desk.press("Rename the folder")
     desk.wait(lambda: focused(desk) == "Name of the folder", "the name cannot be typed at once")
-    desk.type(" and garden")
+    desk.type("Home and garden")
     desk.key("Return")
     desk.sees("Home and garden, 1 thing")
     desk.press("Money, Empty", "list-item")

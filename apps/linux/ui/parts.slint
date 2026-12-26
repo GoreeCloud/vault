@@ -127,6 +127,8 @@ export component Field inherits VerticalLayout {
     callback accepted();
     callback edited(string);
     public function take-focus() { input.focus(); }
+    /// The same, so that typing takes the place of what is there.
+    public function take-over() { input.focus(); input.select-all(); }
     forward-focus: input;
     spacing: 8px;
 
