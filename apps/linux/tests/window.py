@@ -123,6 +123,12 @@ def take(desk, row):
     time.sleep(0.2)
 
 
+def step_back(desk):
+    """The buttons of both pages have the same names, so wait until the others are gone."""
+    desk.key("Escape")
+    time.sleep(0.7)
+
+
 def no_tip(desk, seconds=1.0):
     time.sleep(seconds)
     assert not desk.find("any", "Got it"), "there is a tip"
@@ -139,7 +145,7 @@ def choices(desk, phrase):
     desk.sees("Make it yours, 2 of 3")
     desk.sees("Always show it. For showing Vault to somebody, for example. A password stays covered.")
     desk.picture("22-cover")
-    desk.key("Escape")
+    step_back(desk)
     desk.sees("When should it lock?")
     assert [on for _, on in rows(desk)] == [False, True, False], "what was not taken is chosen"
     take(desk, "After 15 minutes. Only where nobody else can reach the computer.")
@@ -235,7 +241,7 @@ def tips(desk, phrase):
     desk.sees("Appearance, Dark")
     desk.press("Passwords")
     desk.sees("Look for anything")
-    desk.key("Escape")
+    step_back(desk)
     desk.sees("Copy without looking")
     desk.picture("30-tip-copy-dark")
     # Another size: the tip finds its button again.
