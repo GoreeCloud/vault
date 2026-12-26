@@ -2,13 +2,17 @@
 package com.goreecloud.vault
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,35 +90,45 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
 
 /** Android decides who answers websites. This says what it decided, and leads there. */
 @Composable
-internal fun ForSites(keeper: Keeper, shown: Shown, window: MainActivity) = Page(sides = false) {
+internal fun ForSites(keeper: Keeper, shown: Shown, window: MainActivity) {
     val colors = LocalColors.current
     val on = keeper.websites == true
-    Column(Modifier.padding(horizontal = SIDE)) {
-        Back("Settings") { keeper.help = null }
-        Title("Passkeys for websites", Modifier.padding(top = 4.dp, bottom = 8.dp))
-        Say(if (on) "Android asks Vault when a website wants a passkey." else "Android does not ask Vault yet.", size = 17, color = colors.soft)
+    Beneath("Passkeys for websites", { keeper.help = null }, {
+        Press(if (on) "Turn it off in Android" else "Open Android's page", Modifier.fillMaxWidth(), loud = !on, onClick = window::openPasskeySettings)
+    }) {
+        Row(Modifier.fillMaxWidth().background(colors.canvas).padding(SIDE), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(64.dp).background(colors.tonal, RoundedCornerShape(20.dp)), Alignment.Center) { Icon(KEY, colors.wheel, 34.dp, 1.8f) }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
+                Title(if (on) "On" else "Off", size = 26)
+                Say(if (on) "Android asks Vault when a website wants a passkey." else "Android does not ask Vault yet.", color = colors.soft)
+            }
+        }
+        if (on) {
+            val (here, everywhere) = shown.worksHere to shown.worksEverywhere
+            Part("What you have")
+            Fact("$here ${if (here == 1) "belongs" else "belong"} to this phone", if (here == 1) "If it is lost, it is gone." else "If it is lost, they are gone.", PHONE, true)
+            Fact("$everywhere ${if (everywhere == 1) "is" else "are"} in your vault", "In your backups too.", SAFE)
+        } else {
+            Part("How to turn it on")
+            Numbered(listOf("Open Android's page for passkeys", "Choose Vault in the list", "Come back here"), SIDE)
+        }
+        Part("Browsers that Vault believes")
+        Fact("None yet", "Vault checks who made a browser before it answers. This preview knows no real one.", null, true)
     }
-    if (on) {
-        val (here, everywhere) = shown.worksHere to shown.worksEverywhere
-        Part("What you have", 24.dp)
-        Fact("$here ${if (here == 1) "belongs" else "belong"} to this phone", if (here == 1) "If it is lost, it is gone." else "If it is lost, they are gone.", true)
-        Fact("$everywhere ${if (everywhere == 1) "is" else "are"} in your vault", "In your backups too.")
-    } else {
-        Part("How to turn it on", 24.dp)
-        Numbered(listOf("Open Android's page for passkeys", "Choose Vault in the list", "Come back here"), SIDE)
-    }
-    Part("Browsers that Vault believes", 24.dp)
-    Fact("None yet", "Vault checks who made a browser before it answers. This preview knows no real one.", true)
-    Press(if (on) "Turn it off in Android" else "Open Android's page", Modifier.padding(SIDE, 20.dp).fillMaxWidth(), loud = !on, onClick = window::openPasskeySettings)
 }
 
 @Composable
-private fun Fact(title: String, text: String, first: Boolean = false) = Column(
+private fun Fact(title: String, text: String, icon: String?, first: Boolean = false) = Row(
     Modifier.fillMaxWidth().ruled(top = first).heightIn(min = 68.dp).padding(SIDE, 10.dp),
-    Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    Arrangement.spacedBy(14.dp),
+    Alignment.CenterVertically,
 ) {
-    Say(title, size = 17, weight = 650)
-    Say(text, size = 15, color = LocalColors.current.soft)
+    val colors = LocalColors.current
+    if (icon != null) Box(Modifier.size(40.dp).background(colors.tonal, ROUND), Alignment.Center) { Icon(icon, colors.wheel, 22.dp, 1.9f) }
+    Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+        Say(title, size = 17, weight = 650)
+        Say(text, size = 15, color = colors.soft)
+    }
 }
 
 /** Whoever picks up an open vault must not be able to add their own finger to it. */
@@ -165,12 +179,8 @@ private fun Capture(what: String, now: String, texts: List<String>, onPick: (Str
 }
 
 @Composable
-internal fun Support(keeper: Keeper, shown: Shown, window: MainActivity) = Page(sides = false) {
-    Column(Modifier.padding(horizontal = SIDE)) {
-        Back("Settings") { keeper.help = null }
-        Title("Support", Modifier.padding(top = 4.dp, bottom = 12.dp), 32)
-    }
-    Action("Go through the setup again", "Your vault and your passphrase stay as they are.", first = true, onClick = keeper::setUpAgain)
+internal fun Support(keeper: Keeper, shown: Shown, window: MainActivity) = Beneath("Support", { keeper.help = null }) {
+    Action("Go through the setup again", "Your vault and your passphrase stay as they are.", onClick = keeper::setUpAgain)
     Action("Show the tips again", "They appear once more where they belong.") { keeper.seen(null) }
     Action("Report a problem", "You see the whole report before it is sent, and can change it.") { keeper.help = "report" }
     Action(

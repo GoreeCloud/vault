@@ -27,8 +27,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private const val KEY = "M8 12.5A4.5 4.5 0 1 0 8 3.5A4.5 4.5 0 0 0 8 12.5ZM11.2 11.2L20 20M16.7 16.7L19.2 14.2M13.6 13.6L15.6 11.6"
-private const val SAFE =
+internal const val KEY = "M8 12.5A4.5 4.5 0 1 0 8 3.5A4.5 4.5 0 0 0 8 12.5ZM11.2 11.2L20 20M16.7 16.7L19.2 14.2M13.6 13.6L15.6 11.6"
+internal const val SAFE =
     "M4 4.5H20V18.5H4ZM12 15A3.5 3.5 0 1 0 12 8A3.5 3.5 0 0 0 12 15ZM12 10V13M10.7 10.75L13.3 12.25M13.3 10.75L10.7 12.25M6.5 18.5V20.5M17.5 18.5V20.5"
 internal const val STICK =
     "M8.5 3.5H15.5V8H8.5ZM7 8H17V18A2.5 2.5 0 0 1 14.5 20.5H9.5A2.5 2.5 0 0 1 7 18ZM12 14.6A1.5 1.5 0 1 0 12 11.6A1.5 1.5 0 0 0 12 14.6Z"

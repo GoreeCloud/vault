@@ -102,7 +102,8 @@ internal fun VaultScreen(keeper: Keeper, window: MainActivity) {
         val atTheDoor = shown == null || keeper.covered || !shown.open || shown.step > 0 || guided
         val pointing = remember { Buttons() }
         val dark = hello || guided && keeper.guide == Step.HELLO || pointing.shown
-        val framed = shown?.page != "edit" && shown?.page != "screenshots" && keeper.help == null && !keeper.reading
+        val framed = shown?.page != "edit" && shown?.page != "screenshots" && keeper.help == null && !keeper.reading ||
+            keeper.help == "sites" || keeper.help == "support"
         SideEffect {
             WindowCompat.getInsetsController(window.window, window.window.decorView).run {
                 isAppearanceLightStatusBars = !(atTheDoor || framed || shown.dark)
@@ -257,6 +258,23 @@ internal fun Page(sides: Boolean = true, content: @Composable ColumnScope.() -> 
     }
 }
 
+/** The same under a header with a way back. What is in `foot` stays in reach. */
+@Composable
+internal fun Beneath(
+    title: String,
+    back: () -> Unit,
+    foot: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(Modifier.fillMaxSize().background(LocalColors.current.surface), horizontalAlignment = Alignment.CenterHorizontally) {
+    Bar {
+        Tool(LEFT, "Back", RING, back)
+        Title(title, Modifier.weight(1f), 26, RING)
+    }
+    val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).widthIn(max = 640.dp).fillMaxWidth()
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).then(sides).padding(bottom = if (foot == null) underNothing() else 16.dp), content = content)
+    if (foot != null) Column(sides.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(SIDE, 12.dp), content = foot)
+}
+
 /** The same inside of the frame. */
 @Composable
 internal fun Inner(sides: Boolean = true, over: Dp = 14.dp, under: Dp = underBar(), content: @Composable ColumnScope.() -> Unit) {
@@ -383,7 +401,7 @@ internal fun Tool(icon: String, says: String, color: Color, onClick: () -> Unit)
 ) { Icon(icon, color, 24.dp) }
 
 @Composable
-private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Row(
+private fun Bar(content: @Composable RowScope.() -> Unit) = Row(
     Modifier
         .fillMaxWidth()
         .background(NAVY)
@@ -391,7 +409,11 @@ private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Ro
         .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
     Arrangement.spacedBy(6.dp),
     Alignment.CenterVertically,
-) {
+    content,
+)
+
+@Composable
+private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Bar {
     val deep = spot.up.let { it != null && it != Spot.Dashboard } || spot == Spot.Adding || spot == Spot.Backups || spot.isStep
     when {
         deep -> Tool(LEFT, "Back", RING) { keeper.go(spot.up ?: Spot.Dashboard) }
