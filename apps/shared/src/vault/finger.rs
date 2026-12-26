@@ -94,7 +94,7 @@ impl Vault {
             }
             Err(error) => Err(error),
         };
-        self.to_seal(made)
+        self.hand_out(made)
     }
 
     /// Whoever picks up an open vault must not be able to add a finger of their
@@ -111,7 +111,7 @@ impl Vault {
         match self.live.as_ref().filter(|_| self.just_made()) {
             Some(live) => {
                 let made = QuickLock::new(live.key());
-                self.to_seal(made)
+                self.hand_out(made)
             }
             None => {
                 self.view.note = bad("Vault needs your passphrase for this.");
@@ -120,7 +120,7 @@ impl Vault {
         }
     }
 
-    fn to_seal(&mut self, made: Result<(QuickLock, DeviceSecret), UnlockError>) -> Effect {
+    fn hand_out(&mut self, made: Result<(QuickLock, DeviceSecret), UnlockError>) -> Effect {
         match made {
             Ok((lock, secret)) => {
                 self.unsealed = Some(lock);
