@@ -278,7 +278,8 @@ def check(phone):
     phone.key("KEYCODE_HOME")
     shortcut("SEARCH")
     passed("nobody loses what they are writing", phone.look("Half written"))
-    back()
+    phone.put_keyboard_away()
+    phone.tap("Cancel")
 
     # In the dark.
     phone.see("Your profile")
