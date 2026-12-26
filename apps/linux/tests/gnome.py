@@ -157,9 +157,12 @@ def main():
         gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
         gnome.use(VAULT)
         x, y, width, height = gnome.ask(f"{WINDOWS}.filter(w => w.title == '{VAULT}').map(w => w.get_frame_rect()).map(r => [r.x, r.y, r.width, r.height])[0]")
-        welcome = gnome.picture("gnome-0-welcome")
+        # The empty part beside the door is dark on the welcome, and light on the page after it.
+        beside = (x + 700, y + 90, x + 1180, y + 180)
+        gnome.wait(lambda: cover(gnome.picture("gnome-0-welcome"), beside) > 0.9, "it does not greet anybody", 30)
+        time.sleep(1)
         gnome.key(0xFF0D)  # Begin
-        gnome.wait(lambda: gnome.picture("gnome-1-in-front").tobytes() != welcome.tobytes(), "it does not begin", 15)
+        gnome.wait(lambda: cover(gnome.picture("gnome-1-in-front"), beside) < 0.1, "it does not begin", 15)
         time.sleep(2)
         # Inside the window, without its frame and what the other one hides.
         box = (x + 20, y + 80, min(x + width - 20, 1270), min(y + height - 20, 810))
