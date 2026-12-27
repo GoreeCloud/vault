@@ -441,7 +441,7 @@ mod tests {
         }
         assert_eq!(index(None), None);
         let folders = ["Home", "Money", "Work", "Old"].map(String::from);
-        let told = [0, 1, 2, 4].map(|n| some(&folders[..n]));
+        let told = [0, 1, 2, 4].map(|n| super::some(&folders[..n]));
         assert_eq!(
             told,
             ["", "Home", "Home and Money", "Home, Money and 2 more"]
