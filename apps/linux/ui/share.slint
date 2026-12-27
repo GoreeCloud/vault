@@ -28,7 +28,9 @@ component Told inherits HorizontalLayout {
 export component Share inherits VerticalLayout {
     in property <bool> narrow;
     in property <bool> low;
-    property <length> size: root.low ? 330px : 400px;
+    property <length> size: root.low ? 330px : 410px;
+    // Whole points for each square, and an empty edge of four squares.
+    property <int> step: max(1, floor(root.size / 1px / (State.share-side + 8)));
     padding: root.narrow ? 36px : 48px;
     padding-top: root.low ? 20px : 28px;
     padding-bottom: 20px;
@@ -53,7 +55,7 @@ export component Share inherits VerticalLayout {
                 background: #FFFFFF;
                 accessible-role: image;
                 accessible-label: "A code that another phone can scan to join";
-                Image { source: State.share-code; width: 90%; height: 90%; image-fit: fill; image-rendering: pixelated; accessible-role: none; }
+                Image { source: State.share-code; width: root.step * State.share-side * 1px; height: self.width; image-fit: fill; image-rendering: pixelated; accessible-role: none; }
             }
         }
         VerticalLayout {

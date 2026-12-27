@@ -591,6 +591,7 @@ fn shared(app: &App, view: &View) {
     let code = shared.and_then(|shared| shared.code.as_ref());
     state.set_share_coded(code.is_some());
     state.set_share_code(code.map(picture).unwrap_or_default());
+    state.set_share_side(code.map_or(1, |code| code.side as i32));
 }
 
 /// One point for each square. The window makes them larger, with sharp edges.
