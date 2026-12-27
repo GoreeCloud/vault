@@ -59,6 +59,7 @@ internal sealed class Spot(val name: String, val icon: String = "", val page: St
     data object Adding : Spot("Add something")
     data object Icons : Spot("Website icons", page = "settings")
     data object Assistant : Spot("AI", page = "settings")
+    data object Labs : Spot("GoreeCloud Labs", page = "settings")
     data object MoveIn : Spot("Move in", page = "settings")
     data object Found : Spot("What was found", page = "settings")
     data object Moved : Spot("Done", page = "settings")
@@ -71,7 +72,7 @@ internal sealed class Spot(val name: String, val icon: String = "", val page: St
             Dashboard -> null
             is OfKind -> Types
             is InFolder -> Folders
-            Icons, Assistant, MoveIn -> Settings
+            Icons, Assistant, Labs, MoveIn -> Settings
             Found -> MoveIn
             else -> Dashboard
         }

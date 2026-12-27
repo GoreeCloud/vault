@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.43 |
-| Last edited | 2026-12-27T01:01:50-06:00 |
+| Internal revision | rev.44 |
+| Last edited | 2026-12-27T15:50:19-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -26,6 +26,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | A command line, secrets for programs, and a server for AI assistants | [`apps/cli`](../apps/cli/README.md) | Preview for Linux, made-up data |
 | A first app for Android | [`apps/android`](../apps/android/README.md) | Preview, as for Linux. Can also store a backup elsewhere and bring it back |
 | Opening with a fingerprint, on Android | [`core/chamber`, `apps/shared`, `apps/android`](FINGERPRINT.md) | Part of the preview. Tested on an emulator only |
+| The place for GoreeCloud Labs in the settings, without anything to try | `apps/shared`, `apps/android` | Part of the preview for Android |
 | Setting up with choices, tips at the real buttons, and shortcuts at the icon, on Android | [`apps/shared`, `apps/android`](SETUP-AND-TIPS.md) | Part of the preview. Tested on an emulator only |
 | Setting up with choices, and tips at the real buttons, on Linux | [`apps/linux`](SETUP-AND-TIPS.md#on-linux) | Part of the preview |
 | Adding a device | [`core/chamber`](ADDING-DEVICES.md) | Tested proposal |

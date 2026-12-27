@@ -173,6 +173,8 @@ pub enum Setting {
     SecretScreenshots(Capture),
     /// Only on a phone, which shows a picture of every app that was used.
     Recents,
+    /// Whether the settings say that Labs has something new.
+    LabsDot,
 }
 
 /// What a picture of the screen may show while another window is in front. Linux
@@ -398,6 +400,8 @@ pub struct View {
     pub secret_screenshots: Capture,
     /// Hide the picture among the recent apps although screenshots are allowed.
     pub hidden_in_recents: bool,
+    /// Let a dot in the settings say when GoreeCloud Labs has something new to try.
+    pub labs_dot: bool,
     pub finger: Finger,
     /// This vault was made a moment ago, by whoever is still there: the passphrase
     /// was chosen and used just now.
@@ -559,6 +563,7 @@ impl Vault {
                 lock_after: device.lock_after(),
                 clear_after: 30,
                 hidden_in_recents: true,
+                labs_dot: true,
                 ..View::default()
             },
         };
@@ -783,6 +788,7 @@ impl Vault {
             screenshots,
             secret_screenshots,
             hidden_in_recents,
+            labs_dot,
             ..
         } = self.view;
         self.live = None;
@@ -807,6 +813,7 @@ impl Vault {
             screenshots: screenshots.lasting(),
             secret_screenshots: secret_screenshots.lasting(),
             hidden_in_recents,
+            labs_dot,
             ..View::default()
         };
     }
