@@ -4,7 +4,7 @@
 use crate::clipboard::Copier;
 use crate::desk;
 use crate::guide::{Hole, Memory, Progress, veil};
-use goreecloud_vault_app::vault::{self, Ask, Capture, Effect, Setting, Vault, View};
+use goreecloud_vault_app::vault::{self, Ask, Capture, Effect, Give, Setting, Vault, View};
 use goreecloud_vault_passwords::Kinds;
 use slint::winit_030::winit::event::{ElementState, WindowEvent};
 use slint::winit_030::winit::keyboard::Key;
@@ -141,8 +141,9 @@ fn show(app: &App, view: &View, form: u32) {
         vault::Page::Edit => Page::Edit,
         vault::Page::Backups => Page::Backups,
         vault::Page::Settings => Page::Settings,
-        // Moving in has no screens here yet, and nothing in this window asks for it.
-        vault::Page::Found | vault::Page::Moved => Page::Settings,
+        vault::Page::Found => Page::Found,
+        vault::Page::Moved => Page::Moved,
+        vault::Page::Share => Page::Share,
         vault::Page::Screenshots => Page::Screenshots,
     });
     state.set_step(view.step.into());
@@ -250,6 +251,10 @@ fn connect(app: &App, asks: &Sender<Ask>) {
         Page::Backups => vault::Page::Backups,
         Page::Settings => vault::Page::Settings,
         Page::Screenshots => vault::Page::Screenshots,
+        // Vault opens these itself, and nobody goes there.
+        Page::Found => vault::Page::Found,
+        Page::Moved => vault::Page::Moved,
+        Page::Share => vault::Page::Share,
     }));
     on!(on_pick, send, |id| Ask::Pick(id as u32));
     on!(on_edit, send, |existing| Ask::Edit(existing));
@@ -265,6 +270,13 @@ fn connect(app: &App, asks: &Sender<Ask>) {
         Ask::Save([name, user, site, note].map(String::from))
     });
     on!(on_remove, send, Ask::Remove);
+    on!(on_share, send, Ask::Share);
+    on!(on_copy_shared, send, |at| Ask::CopyShared(match at {
+        0 => Give::Network,
+        1 => Give::Password,
+        _ => Give::Both,
+    }));
+    on!(on_bring_in, slow, |folders| Ask::BringIn(folders));
     on!(on_back_up, send, Ask::BackUp);
     on!(on_pick_copy, send, |index| Ask::PickCopy(index as usize));
     on!(on_leave_closed, send, Ask::LeaveClosed);
@@ -406,11 +418,13 @@ pub fn run(mut vault: Vault, memory: Memory) -> Result<(), String> {
             };
             let quiet = matches!(ask, Ask::Tick | Ask::Touch);
             let was = vault.view().place;
+            let sharing = vault.view().shared.is_some();
             if let Effect::Copy(text, seconds) = vault.handle(ask) {
                 copier.copy(text, seconds);
             }
             let view = vault.view().clone();
-            if quiet && view.place == was {
+            // Sharing a Wi-Fi ends by itself, while nobody does anything.
+            if quiet && view.place == was && view.shared.is_some() == sharing {
                 continue;
             }
             let shown = std::mem::replace(&mut form, view.form);

@@ -2,7 +2,7 @@
 import { Cell } from "parts.slint";
 
 export enum Place { setting-up, locked, open, old-file }
-export enum Page { passwords, edit, backups, settings, screenshots }
+export enum Page { passwords, edit, backups, settings, screenshots, found, moved, share }
 /// The places that the sidebar leads to, and the search.
 export enum At { dashboard, logins, send, generator, totp, favorites, types, folders, collections, hidden, settings, search }
 /// What is open in front of a place.
@@ -23,6 +23,8 @@ export struct Blank { name: string, text: string, form: int, secret: bool, choic
 /// `what` is 0 for a password that is used twice, 1 weak, 2 runs out soon, 3 the backup.
 export struct Glance { title: string, text: string, what: int }
 export struct Sort { name: string, count: int }
+/// The same with the number of its drawing in `Icons.kinds`.
+export struct Amount { name: string, count: int, kind: int }
 export struct Folder { id: int, name: string, about: string }
 export struct Offer { text: string, on: bool, icon: int }
 export struct Line { title: string, text: string }
@@ -112,6 +114,26 @@ export global State {
     /// Whether this is the window that somebody uses.
     in property <bool> in-front: true;
 
+    /// What is picked is a Wi-Fi.
+    in property <bool> can-share;
+    in property <string> share-network;
+    in property <[Cell]> share-password;
+    in property <bool> share-open;
+    in property <bool> share-coded;
+    in property <image> share-code;
+
+    /// The desktop shows its own window for choosing a file.
+    in property <bool> choosing;
+    in property <string> found-from;
+    in property <string> found-title;
+    in property <int> found-new;
+    in property <[Amount]> found-kinds;
+    in property <[Line]> found-notes;
+    in property <string> found-folders;
+    in property <string> moved-title;
+    /// The file that is still there. Empty without one.
+    in property <string> export-name;
+
     in-out property <string> form-name;
     in-out property <string> form-user;
     in-out property <string> form-site;
@@ -163,6 +185,12 @@ export global State {
     callback make-another(int, bool, bool, bool);
     callback save(string, string, string, string);
     callback remove();
+    callback share();
+    /// 0 is the name, 1 the password and 2 both.
+    callback copy-shared(int);
+    callback choose-file();
+    callback bring-in(bool);
+    callback delete-export();
     callback back-up();
     callback pick-copy(int);
     callback restore();

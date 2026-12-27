@@ -339,6 +339,34 @@ fn an_export_is_looked_into_and_brought_in() {
 }
 
 #[test]
+fn a_wifi_is_shown_to_somebody() {
+    let mut phone = Phone::ready("sharing");
+    phone.ask(json!({"ask": "new", "kind": "wifi"}));
+    let parts = json!([["network", "Example home"], ["password", "maple7-river3"]]);
+    let saved = phone.ask(json!({"ask": "save-item", "name": "Home", "parts": parts}));
+    assert_eq!(saved["shared"], Value::Null);
+    let shown = phone.ask(json!({"ask": "share"}));
+    assert_eq!((&shown["page"], &shown["private"]), (&json!("share"), &json!(true)));
+    let shared = &shown["shared"];
+    assert_eq!(shared["network"], "Example home");
+    assert_eq!(shared["password"], "maple7-river3");
+    assert_eq!(shared["message"], "Wi-Fi: Example home\nPassword: maple7-river3");
+    let code = shared["code"].as_array().unwrap();
+    for row in code {
+        let row = row.as_str().unwrap();
+        assert_eq!(row.len(), code.len());
+        assert!(row.chars().all(|c| matches!(c, '0' | '1')));
+    }
+    // The corners by which a camera finds it.
+    assert!(code[0].as_str().unwrap().starts_with("11111110"));
+    assert!(code[0].as_str().unwrap().ends_with("01111111"));
+    let copied = phone.ask(json!({"ask": "copy-shared", "what": "both"}));
+    assert_eq!(copied["copy"]["text"], shared["message"]);
+    let shown = phone.ask(json!({"ask": "go", "page": "passwords"}));
+    assert_eq!(shown["shared"], Value::Null);
+}
+
+#[test]
 fn passkeys_of_a_login() {
     let mut phone = Phone::ready("passkeys");
     let (_, saved) = phone.add("Router");

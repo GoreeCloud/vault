@@ -75,7 +75,13 @@ internal fun Item(keeper: Keeper, shown: Shown, item: Entry) {
         if (!shown.asks) Said(shown, Modifier.padding(bottom = 8.dp))
         when {
             item.readable -> Login(keeper, shown, item)
-            item.parts.isNotEmpty() -> Parts(keeper, shown, item)
+            item.kind == "wifi" -> {
+                val password = item.parts.find { it.label == "password" }
+                if (password != null) WifiPassword(keeper, shown, password)
+                Press("Share this Wi-Fi", Modifier.fillMaxWidth().padding(bottom = 20.dp), icon = SHARE) { keeper.ask("share") }
+                Parts(keeper, shown, item.parts - setOfNotNull(password))
+            }
+            item.parts.isNotEmpty() -> Parts(keeper, shown, item.parts)
             else -> Say(item.user, color = colors.soft)
         }
         if (item.kind.isNotEmpty()) {
@@ -137,11 +143,26 @@ private fun Login(keeper: Keeper, shown: Shown, item: Entry) {
     Fact("Note", item.note, Modifier.fillMaxWidth().ruled(top = true).padding(vertical = 12.dp))
 }
 
+/** What most people open a Wi-Fi for. */
+@Composable
+private fun WifiPassword(keeper: Keeper, shown: Shown, password: Part) {
+    val open = shown.part?.takeIf { it.title == password.label }?.text
+    Box(Modifier.fillMaxWidth().ruled(top = true, bottom = false).heightIn(min = 76.dp), Alignment.CenterStart) {
+        if (open == null) Hidden() else Characters(open, numbered = false)
+    }
+    Row(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
+        Press(if (open == null) "Show" else "Hide", Modifier.weight(1f), loud = false) {
+            if (open == null) keeper.ask("show-part", "label" to password.label) else keeper.ask("hide-part")
+        }
+        Press("Copy password", Modifier.weight(1f), loud = false) { keeper.ask("copy-part", "label" to password.label) }
+    }
+}
+
 /** The fields of anything that is no password. A secret is covered until somebody taps Show. */
 @Composable
-private fun Parts(keeper: Keeper, shown: Shown, item: Entry) {
+private fun Parts(keeper: Keeper, shown: Shown, parts: List<Part>) {
     val colors = LocalColors.current
-    item.parts.forEachIndexed { at, part ->
+    parts.forEachIndexed { at, part ->
         val open = shown.part?.takeIf { it.title == part.label }?.text
         Row(Modifier.fillMaxWidth().ruled(top = at == 0).heightIn(min = 66.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {

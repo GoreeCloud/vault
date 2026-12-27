@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private const val SOURCE = "https://github.com/GoreeCloud/vault"
+private const val PRIVATE = "https://github.com/GoreeCloud/support/security/advisories/new"
 
 @Composable
 internal fun Backups(keeper: Keeper, shown: Shown, window: MainActivity) {
@@ -185,8 +186,8 @@ internal fun Support(keeper: Keeper, shown: Shown, window: MainActivity) = Benea
     Action("Report a problem", "You see the whole report before it is sent, and can change it.") { keeper.help = "report" }
     Action(
         "Report a security problem",
-        "There is no private place for this yet. Write only that you found one, and no details.",
-    ) { keeper.help = "report" }
+        "Opens the private form of GoreeCloud Support. It needs a GitHub account. Say that it is about Vault for Android ${BuildConfig.VERSION_NAME}.",
+    ) { window.visit(PRIVATE) }
     Action("Source and licenses", "Opens github.com/GoreeCloud/vault in your browser.") { window.visit(SOURCE) }
     Said(shown, Modifier.padding(SIDE, 14.dp))
     Say(

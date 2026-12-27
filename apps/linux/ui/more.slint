@@ -123,12 +123,11 @@ export component Not-yet inherits VerticalLayout {
     Later {
         vertical-stretch: 1;
         icon: root.what == Aside.icons ? @image-url("art/kind-password.svg") : root.what == Aside.assistant ? @image-url("art/assistant.svg")
-            : root.what == Aside.move-in ? @image-url("art/kind-other.svg") : root.what == Aside.devices ? @image-url("art/devices.svg") : @image-url("art/kind-password.svg");
+            : root.what == Aside.devices ? @image-url("art/devices.svg") : @image-url("art/kind-password.svg");
         title: root.what == Aside.icons ? "Website icons are off" : root.what == Aside.assistant ? "AI is off"
-            : root.what == Aside.move-in ? "Moving in comes later here" : root.what == Aside.devices ? "Only this computer" : "Filling in comes later";
+            : root.what == Aside.devices ? "Only this computer" : "Filling in comes later";
         text: root.what == Aside.icons ? "Vault shows the first letter of each login and asks no website for anything. Turning icons on comes later, when Vault can use the internet."
             : root.what == Aside.assistant ? "Nothing is connected, and Vault asks nobody. Connecting an AI server or OpenRouter comes later, when Vault can use the internet."
-            : root.what == Aside.move-in ? "The command line of Vault can already read exports of other apps. The pages for it come to this window later."
             : root.what == Aside.devices ? "Your vault is on this computer and nowhere else. Using it on several devices comes later."
             : "Vault cannot talk to a browser yet. Copy a password with one click until then.";
     }
@@ -139,9 +138,14 @@ export component Support inherits VerticalLayout {
     padding: 64px;
     padding-top: 28px;
     alignment: start;
-    function copy() {
-        address.select-all();
-        address.copy();
+    function copy(security: bool) {
+        if (security) {
+            private.select-all();
+            private.copy();
+        } else {
+            address.select-all();
+            address.copy();
+        }
         root.said = "Address copied.";
     }
     Back { clicked => { State.aside = Aside.none; } }
@@ -167,14 +171,15 @@ export component Support inherits VerticalLayout {
             root.said = "The tips are back.";
         }
     }
-    Setting { title: "Report a problem"; about: "At github.com/GoreeCloud/vault/issues. Never write a password, a user name or a website in a report."; value: "Copy the address"; act => { root.copy(); } }
-    Setting { title: "Report a security problem"; about: "There is no private place for this yet. Write only that you found one, and no details."; value: "Copy the address"; act => { root.copy(); } }
+    Setting { title: "Report a problem"; about: "At github.com/GoreeCloud/vault/issues. Never write a password, a user name or a website in a report."; value: "Copy the address"; act => { root.copy(false); } }
+    Setting { title: "Report a security problem"; about: "In the private form of GoreeCloud Support on GitHub. It needs an account there. Say that it is about Vault for Linux " + State.version + "."; value: "Copy the address"; act => { root.copy(true); } }
     Rectangle { height: 18px; }
     Status { text: root.said; tone: 1; min-height: 22px; }
     // Only to have something that can be copied.
     Rectangle {
         height: 0px;
         clip: true;
+        private := TextInput { text: "https://github.com/GoreeCloud/support/security/advisories/new"; read-only: true; enabled: false; opacity: 0; accessible-role: none; }
         address := TextInput { text: "https://github.com/GoreeCloud/vault/issues"; read-only: true; enabled: false; opacity: 0; accessible-role: none; }
     }
 }

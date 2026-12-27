@@ -7,6 +7,7 @@
 
 mod clipboard;
 mod desk;
+mod export;
 mod guide;
 mod places;
 mod window;

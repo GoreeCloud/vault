@@ -146,6 +146,16 @@ impl Place {
     }
 }
 
+/// `Home, Money and 3 more`.
+pub fn some(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, two] => format!("{one} and {two}"),
+        [one, two, rest @ ..] => format!("{one}, {two} and {} more", rest.len()),
+    }
+}
+
 /// What a form says at its top, such as "New bank account" and "New SSH key".
 pub fn new(one: &str) -> String {
     let mut signs = one.chars();
@@ -430,6 +440,9 @@ mod tests {
             assert_eq!(index(Some(*kind)), Some(at));
         }
         assert_eq!(index(None), None);
+        let folders = ["Home", "Money", "Work", "Old"].map(String::from);
+        let told = [0, 1, 2, 4].map(|n| some(&folders[..n]));
+        assert_eq!(told, ["", "Home", "Home and Money", "Home, Money and 2 more"]);
         let titles = [
             "",
             "Bank account",

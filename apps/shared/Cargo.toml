@@ -21,6 +21,9 @@ goreecloud-vault-trial = { path = "../../qualification/trial" }
 # Android keeps its time zones in one file, which needs "tzdb-concatenated".
 jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-concatenated"] }
 getrandom = "=0.4.4"
+# Draws the code that a camera reads. It has no memory of its own, so everything it
+# used can be cleared.
+qrcodegen-no-heap = "=1.8.1"
 ssh-key = { version = "=0.7.0", default-features = false, features = ["ed25519", "std"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
@@ -28,6 +31,8 @@ zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 [dev-dependencies]
 base64ct = { version = "=1.8.3", default-features = false, features = ["alloc"] }
 p256 = { version = "=0.14.0", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
+# Reads such a code again, as a camera would.
+rqrr = { version = "=0.11.0", default-features = false }
 serde_json = "=1.0.157"
 
 # Checking a passphrase is slow on purpose. Unoptimized, tests would take minutes.

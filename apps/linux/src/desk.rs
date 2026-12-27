@@ -2,16 +2,18 @@
 //! Where somebody is in an open vault: the places of the sidebar, the search and
 //! what is open in front of them. Vault is asked for everything that it decides.
 
+use crate::export::{self, Export};
 use crate::places::{self, KINDS, Narrow, ONLY, Place as Listed, SINCE};
 use crate::window::{
-    App, Aside, At, Blank, Cell, Folder, Glance, Guide, Menu, Offer, Page, Part, Picked, Row, Sort,
+    Amount, App, Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort,
     State, cells, model,
 };
 use goreecloud_vault_app::vault::{self, Ask, LookAt, Note, Recipe, Secret, Tone, View};
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
-use slint::{ComponentHandle, Global, SharedString};
+use slint::{ComponentHandle, Global, Image, Rgb8Pixel, SharedPixelBuffer, SharedString};
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -46,6 +48,8 @@ struct Desk {
     asked: Option<u32>,
     /// What Vault said before that.
     said: Note,
+    /// The file that somebody moves in from, until they go elsewhere.
+    export: Option<Export>,
 }
 
 thread_local! {
@@ -149,6 +153,7 @@ impl Desk {
         self.narrow = Narrow::default();
         self.asked = None;
         self.said = Note::default();
+        self.export = None;
         let state = State::get(app);
         state.set_near_text(SharedString::default());
         state.set_search_text(SharedString::default());
@@ -463,7 +468,7 @@ fn picked(app: &App, desk: &mut Desk, view: &View) {
         None => view.password.as_ref(),
     };
     state.set_secret_shown(secret.is_some());
-    state.set_password_shown(secret.is_some() || shown.is_some());
+    state.set_password_shown(secret.is_some() || shown.is_some() || view.shared.is_some());
     let long = secret.filter(|s| s.chars().count() > LARGE || s.contains('\n'));
     state.set_long(long.map_or_else(SharedString::default, |text| text.as_str().into()));
     let short = secret.filter(|_| long.is_none());
@@ -488,6 +493,7 @@ fn picked(app: &App, desk: &mut Desk, view: &View) {
             shown: read.is_some(),
         }
     })));
+    state.set_can_share(picked.kind == Some(Kind::Wifi));
     desk.main = label;
     desk.picked = id;
 }
@@ -573,6 +579,66 @@ fn made(app: &App, view: &View) {
     state.set_made_tone(tone(made.note.tone));
 }
 
+/// A Wi-Fi for somebody else's camera.
+fn shared(app: &App, view: &View) {
+    let state = State::get(app);
+    let shared = view.shared.as_ref();
+    let network = shared.map_or("", |shared| &shared.network);
+    state.set_share_network(network.into());
+    let password = shared.and_then(|shared| shared.password.as_ref());
+    state.set_share_open(password.is_none());
+    state.set_share_password(model(cells(password.map_or("", |text| text.as_str()))));
+    let code = shared.and_then(|shared| shared.code.as_ref());
+    state.set_share_coded(code.is_some());
+    state.set_share_code(code.map(picture).unwrap_or_default());
+}
+
+/// One point for each square. The window makes them larger, with sharp edges.
+fn picture(code: &vault::Code) -> Image {
+    let side = u32::try_from(code.side).unwrap_or_default();
+    let ink = Rgb8Pixel::new(0x0D, 0x15, 0x30);
+    let light = Rgb8Pixel::new(0xFF, 0xFF, 0xFF);
+    let points = code
+        .squares
+        .iter()
+        .map(|&dark| if dark == 1 { ink } else { light });
+    let mut buffer = SharedPixelBuffer::new(side, side);
+    for (point, color) in buffer.make_mut_slice().iter_mut().zip(points) {
+        *point = color;
+    }
+    Image::from_rgb8(buffer)
+}
+
+/// What is in the export of another password manager, and what became of it.
+fn moving(app: &App, desk: &Desk, view: &View) {
+    let state = State::get(app);
+    if let Some(found) = &view.found {
+        state.set_found_from((&found.from).into());
+        state.set_found_title(slint::format!("{} found", places::things(found.all)));
+        state.set_found_new(found.new as i32);
+        state.set_found_kinds(model(found.kinds.iter().filter_map(|&(kind, count)| {
+            let at = places::index(Some(kind))?;
+            let (_, one, many) = KINDS[at];
+            Some(Amount {
+                name: if count == 1 { one } else { many }.into(),
+                count: count as i32,
+                kind: at as i32,
+            })
+        })));
+        state.set_found_notes(model(found.notes.iter().map(|note| Line {
+            title: (&note.title).into(),
+            text: (&note.text).into(),
+        })));
+        state.set_found_folders(places::some(&found.folders).into());
+    }
+    state.set_moved_title(match view.moved {
+        Some(1) => "1 thing is in your vault".into(),
+        count => slint::format!("{} things are in your vault", count.unwrap_or_default()),
+    });
+    let export = desk.export.as_ref().map(Export::name);
+    state.set_export_name(export.unwrap_or_default().into());
+}
+
 /// Something new came from the vault.
 pub fn show(app: &App, view: &View) {
     let state = State::get(app);
@@ -606,6 +672,8 @@ pub fn show(app: &App, view: &View) {
         picked(app, desk, view);
         form(app, desk, view);
         made(app, view);
+        shared(app, view);
+        moving(app, desk, view);
         if edited && !desk.editing && view.note.tone == Tone::Good {
             // Vault forgot the search, so that what was saved is on its list.
             desk.query.clear();
@@ -625,6 +693,35 @@ pub fn show(app: &App, view: &View) {
             desk.asked = None;
         }
     });
+}
+
+/// Somebody chose a file, or did not. Meanwhile they can have gone elsewhere, or
+/// Vault locked itself.
+fn chosen(app: &App, path: Result<Option<PathBuf>, &'static str>) {
+    let state = State::get(app);
+    state.set_choosing(false);
+    let there = state.get_place() == Place::Open
+        && state.get_page() == Page::Settings
+        && state.get_aside() == Aside::MoveIn;
+    if !there {
+        return;
+    }
+    let file = match path {
+        Ok(None) => return,
+        Ok(Some(path)) => Export::open(&path),
+        Err(why) => Err(why),
+    };
+    match file {
+        Ok((export, file)) => with(|desk| {
+            state.set_busy(true);
+            desk.export = Some(export);
+            desk.ask(Ask::LookInto(Box::new(file)));
+        }),
+        Err(why) => {
+            state.set_note(why.into());
+            state.set_tone(tone(Tone::Bad));
+        }
+    }
 }
 
 /// The window is closed. The vault ends when nobody can ask it any more.
@@ -750,6 +847,40 @@ pub fn connect(app: &App, asks: &Sender<Ask>) {
     });
     on!(on_save_item, |_app, desk, name| {
         desk.ask(Ask::SaveItem(name.into(), desk.form.clone()));
+    });
+    let weak = app.as_weak();
+    state.on_choose_file(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        let state = State::get(&app);
+        if state.get_choosing() || state.get_busy() {
+            return;
+        }
+        state.set_choosing(true);
+        state.set_note(SharedString::default());
+        let weak = weak.clone();
+        // It takes as long as somebody looks for the file.
+        std::thread::spawn(move || {
+            let path = export::choose();
+            let _ = weak.upgrade_in_event_loop(move |app| chosen(&app, path));
+        });
+    });
+    on!(on_delete_export, |app, desk| {
+        let state = State::get(app);
+        let deleted = desk.export.as_ref().map(Export::delete);
+        let (tone, note) = match deleted {
+            Some(Ok(())) => {
+                desk.export = None;
+                state.set_export_name(SharedString::default());
+                (Tone::Good, "The file is deleted.")
+            }
+            Some(Err(why)) => (Tone::Bad, why),
+            None => (Tone::Plain, ""),
+        };
+        state.set_note(note.into());
+        state.set_tone(self::tone(tone));
+        desk.ask(Ask::Touch);
     });
     on!(on_leave_form, |_app, desk| {
         desk.ask(Ask::Go(vault::Page::Passwords));

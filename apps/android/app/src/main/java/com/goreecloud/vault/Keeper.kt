@@ -188,7 +188,8 @@ internal class Keeper(private val app: Application) {
             answer.fill(0)
             main.post {
                 if (slow) busy = false
-                if (!quiet || new.place != shown?.place) accept(new)
+                val closed = shown?.shared != null && new.shared == null
+                if (!quiet || closed || new.place != shown?.place) accept(new)
                 then(new)
             }
         }

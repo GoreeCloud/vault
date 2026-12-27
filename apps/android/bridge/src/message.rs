@@ -2,7 +2,7 @@
 //! The messages, and the answer to each of them.
 
 use goreecloud_vault_app::vault::{
-    Ask, Asking, Blank, Capture, Effect, Finger, Home, Line, LookAt, New as NewPasskey, Page,
+    Ask, Asking, Blank, Capture, Code, Effect, Finger, Give, Home, Line, LookAt, New as NewPasskey, Page,
     PasskeyAsk, PasskeyRow, Place, Recipe, Row, Secret, Setting, Tone, Vault, View, Website,
     WebsiteAsk,
 };
@@ -180,6 +180,10 @@ enum Message {
     BringIn {
         folders: bool,
     },
+    Share {},
+    CopyShared {
+        what: Given,
+    },
     BackUp {},
     PickCopy {
         index: usize,
@@ -302,6 +306,14 @@ enum Tab {
     Backups,
     Settings,
     Screenshots,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Given {
+    Network,
+    Password,
+    Both,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -435,6 +447,12 @@ impl From<Message> for Ask {
             Message::CopyMade {} => Self::CopyMade,
             Message::KeepMade {} => Self::KeepMade,
             Message::BringIn { folders } => Self::BringIn(folders),
+            Message::Share {} => Self::Share,
+            Message::CopyShared { what } => Self::CopyShared(match what {
+                Given::Network => Give::Network,
+                Given::Password => Give::Password,
+                Given::Both => Give::Both,
+            }),
             Message::BackUp {} => Self::BackUp,
             Message::PickCopy { index } => Self::PickCopy(index),
             Message::Restore {} => Self::Restore,
@@ -736,6 +754,24 @@ struct Found<'a> {
     folders: &'a [String],
 }
 
+/// A Wi-Fi, for somebody else's camera. Each row of the code is a text of 0 and 1.
+#[derive(Serialize)]
+struct Shared<'a> {
+    network: &'a str,
+    password: Option<&'a str>,
+    code: Vec<Secret>,
+    message: &'a str,
+}
+
+fn rows(code: &Code) -> Vec<Secret> {
+    let row = |squares: &[u8]| {
+        let mut text = String::with_capacity(squares.len());
+        text.extend(squares.iter().map(|&dark| if dark == 1 { '1' } else { '0' }));
+        Secret::new(text)
+    };
+    code.squares.chunks(code.side).map(row).collect()
+}
+
 #[derive(Serialize)]
 struct Copied<'a> {
     text: &'a str,
@@ -790,6 +826,7 @@ struct Answer<'a> {
     blanks: Vec<Empty<'a>>,
     found: Option<Found<'a>>,
     moved: Option<usize>,
+    shared: Option<Shared<'a>>,
     /// Passkeys whose login is gone.
     loose: Vec<Passkey<'a>>,
     works_here: usize,
@@ -855,6 +892,7 @@ impl<'a> Answer<'a> {
                 Page::Screenshots => "screenshots",
                 Page::Found => "found",
                 Page::Moved => "moved",
+                Page::Share => "share",
             },
             tone: tone(view.note.tone),
             note: &view.note.text,
@@ -956,6 +994,12 @@ impl<'a> Answer<'a> {
                 folders: &found.folders,
             }),
             moved: view.moved,
+            shared: view.shared.as_ref().map(|shared| Shared {
+                network: &shared.network,
+                password: shared.password.as_deref().map(String::as_str),
+                code: shared.code.as_ref().map(rows).unwrap_or_default(),
+                message: &shared.message,
+            }),
             loose: view.loose.iter().map(Passkey::new).collect(),
             works_here: view.works.0,
             works_everywhere: view.works.1,

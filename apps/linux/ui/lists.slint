@@ -214,6 +214,7 @@ component Secret inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         Text { text: State.secret; color: Theme.soft; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
+        if State.can-share : Press { text: "Share"; spoken: "Share this Wi-Fi"; icon: @image-url("art/share.svg"); clicked => { State.share(); } }
         Press {
             text: State.secret-shown ? "Hide" : "Show";
             spoken: root.login ? (State.secret-shown ? "Hide the password" : "Show the password") : self.text + ": " + State.secret;
@@ -266,13 +267,14 @@ component Details inherits VerticalLayout {
     Rectangle { height: 18px; }
     Rule { thick: true; }
     if State.secret != "" : Secret { }
+    if State.can-share && State.secret == "" : Fact { first: true; label: "Password"; text: "None"; soft: true; VerticalLayout { alignment: center; Press { text: "Share"; spoken: "Share this Wi-Fi"; icon: @image-url("art/share.svg"); clicked => { State.share(); } } } }
     if State.picked.login && State.secret == "" : Fact { first: true; label: "Password"; text: "This login has none."; soft: true; }
     if State.picked.login : Fact { label: "User name"; text: State.picked.user == "" ? "None" : State.picked.user; soft: State.picked.user == ""; if State.picked.user != "" : Little { text: "Copy"; spoken: "Copy the user name"; clicked => { State.copy-user(); } } }
     if State.picked.login : Fact { label: "Website"; text: State.picked.site == "" ? "None" : State.picked.site; soft: State.picked.site == ""; if State.picked.site != "" : Little { text: "Copy"; spoken: "Copy the website"; clicked => { State.copy-site(); } } }
     if State.picked.passkeys != "" : Fact { label: "Passkeys"; text: State.picked.passkeys; }
     if State.picked.note != "" : Fact { label: "Note"; text: State.picked.note; }
     for part[i] in State.parts : Fact {
-        first: i == 0 && State.secret == "";
+        first: i == 0 && State.secret == "" && !State.can-share;
         label: part.name;
         text: part.text;
         mono: part.secret && part.shown;

@@ -65,7 +65,7 @@ Vault asks Android to wake it when it is time to lock, because Android stops app
 
 ## Report a problem
 
-Under Settings, Support. The whole report is on the screen and can be changed, and it holds the version of Vault, the version of Android and the model of the phone, and what you write. You choose the app that sends it. There is no private place for security reports yet.
+Under Settings, Support. The whole report is on the screen and can be changed, and it holds the version of Vault, the version of Android and the model of the phone, and what you write. You choose the app that sends it. A security problem goes to the private form of [GoreeCloud Support](https://github.com/GoreeCloud/support/security/advisories/new), which needs a GitHub account.
 
 ## How it is built
 
