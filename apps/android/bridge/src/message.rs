@@ -763,7 +763,7 @@ struct Shared<'a> {
     message: &'a str,
 }
 
-fn rows(code: &Code) -> Vec<Secret> {
+fn squares(code: &Code) -> Vec<Secret> {
     let row = |squares: &[u8]| {
         let mut text = String::with_capacity(squares.len());
         text.extend(
@@ -1001,7 +1001,7 @@ impl<'a> Answer<'a> {
             shared: view.shared.as_ref().map(|shared| Shared {
                 network: &shared.network,
                 password: shared.password.as_deref().map(String::as_str),
-                code: shared.code.as_ref().map(rows).unwrap_or_default(),
+                code: shared.code.as_ref().map(squares).unwrap_or_default(),
                 message: &shared.message,
             }),
             loose: view.loose.iter().map(Passkey::new).collect(),
