@@ -115,7 +115,7 @@ def move_in(desk, phrase):
     assert not desk.find("any", "Delete the file")
     desk.picture("74-deleted")
     desk.press("Look at the vault")
-    desk.sees("7 things in your vault.")
+    desk.sees("The other 6 in your vault are fine.")
     desk.press("Folders")
     desk.sees("Home")
 
@@ -130,7 +130,7 @@ def move_in(desk, phrase):
     desk.press("Lock now")
     desk.sees("Your vault is locked")
     unlock(desk, phrase)
-    desk.sees("7 things in your vault.")
+    desk.sees("The other 6 in your vault are fine.")
 
 
 def give(desk):
@@ -192,7 +192,7 @@ def give(desk):
     desk.picture("78-share-dark")
     # Going elsewhere ends it too.
     desk.press("Dashboard")
-    desk.sees("8 things in your vault.")
+    desk.sees("The other 7 in your vault are fine.")
     desk.press("Types")
     desk.press("Wi-Fi, 1", begins=True)
     desk.sees("Share this Wi-Fi")
