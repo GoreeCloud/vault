@@ -107,6 +107,7 @@ export global State {
     in property <int> picked-copy;
     in property <int> lock-after: 5;
     in property <int> clear-after: 30;
+    in property <bool> labs-dot: true;
     /// 0 blocks as far as possible, 1 allows until the vault locks, 2 always.
     in property <int> screenshots;
     in property <int> secret-screenshots;
@@ -199,6 +200,7 @@ export global State {
     callback leave-closed();
     callback change-lock-after();
     callback change-clear-after();
+    callback change-labs-dot();
     callback change-appearance();
     callback allow-screenshots(int);
     callback allow-secret-screenshots(int);

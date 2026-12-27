@@ -146,7 +146,7 @@ internal fun Switch(name: String, on: Boolean, text: String? = null, onClick: ()
         Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Say(name, size = 17)
+            Say(name, size = 17, weight = if (text == null) 400 else 650)
             if (text != null) Say(text, size = 15, color = colors.soft)
         }
         Box(

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2026-12-27T01:01:50-06:00 |
+| Internal revision | rev.11 |
+| Last edited | 2026-12-27T17:39:09-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -42,7 +42,7 @@ It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folde
 | Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
 | Backups | A sealed copy in the same folder. It is a page of the settings |
 | An old file | Noticed when somebody puts back an old vault file. The copies are compared, and a person picks one |
-| Settings | Four parts: security, your vault, AI and this app. Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase, and a page for support. Website icons and AI are off, and this app has no way to the internet |
+| Settings | Five parts: security, your vault, AI, this app and GoreeCloud Labs, which has nothing to try yet. Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase, and a page for support. Website icons and AI are off, and this app has no way to the internet |
 
 It locks itself when nobody uses it, and the time that the computer sleeps counts.
 

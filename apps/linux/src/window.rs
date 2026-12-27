@@ -160,6 +160,7 @@ fn show(app: &App, view: &View, form: u32) {
     state.set_picked_copy(view.picked_copy as i32);
     state.set_lock_after(view.lock_after as i32);
     state.set_clear_after(view.clear_after as i32);
+    state.set_labs_dot(view.labs_dot);
     let number = |capture| CAPTURES.iter().position(|&c| c == capture).unwrap_or(0) as i32;
     state.set_screenshots(number(view.screenshots));
     state.set_secret_screenshots(number(view.secret_screenshots));
@@ -289,6 +290,7 @@ fn connect(app: &App, asks: &Sender<Ask>) {
         send,
         Ask::Setting(Setting::ClearAfter)
     );
+    on!(on_change_labs_dot, send, Ask::Setting(Setting::LabsDot));
     on!(
         on_change_appearance,
         send,

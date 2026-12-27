@@ -67,7 +67,7 @@ internal fun Labs(keeper: Keeper, shown: Shown) {
             Column(Modifier.padding(top = 20.dp, bottom = 18.dp).ruled(top = true, bottom = false)) {
                 Switch("Tell me about new ones", shown.labsDot, "A dot in the settings, no message.") { keeper.ask("labs-dot") }
             }
-            Said(shown)
+            if (shown.note.isNotEmpty()) Said(shown, Modifier.padding(bottom = 12.dp))
             Say("An update never turns one on, and none of them weakens the protection of your vault.", size = 15, color = colors.soft)
         }
     }

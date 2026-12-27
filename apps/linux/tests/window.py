@@ -135,6 +135,20 @@ def settings(desk, part):
     desk.wait(lambda: desk.has(desk.find("list-item", part), "SELECTED"), f"{part} does not open")
 
 
+DOT = "Tell me about new ones. A dot in the settings, no message."
+
+
+def labs(desk):
+    """There is nothing to try. Only the dot can be turned off, and that stays."""
+    settings(desk, "GoreeCloud Labs")
+    desk.sees("Nothing to try right now")
+    assert [box.get_name() for box in desk.all("check box")] == [DOT], "there is something to turn on"
+    assert desk.has(desk.find("check-box", DOT), "CHECKED"), "it is off at first"
+    desk.picture("80-labs")
+    desk.press(DOT, "check-box")
+    desk.wait(lambda: not desk.has(desk.find("check-box", DOT), "CHECKED"), "it cannot be turned off")
+
+
 def no_tip(desk, seconds=1.0):
     time.sleep(seconds)
     assert not desk.find("any", "Got it"), "there is a tip"
@@ -701,10 +715,13 @@ def main():
         desk.press("Clear the clipboard after, 30 seconds")
         desk.press("Clear the clipboard after, 60 seconds")
         desk.sees("Clear the clipboard after, 15 seconds")
+        labs(desk)
         desk.press("This app", "list-item")
         desk.press("Appearance, Light")
         desk.sees("Appearance, Dark")
         desk.picture("9-settings-dark")
+        settings(desk, "GoreeCloud Labs")
+        desk.picture("81-labs-dark")
         desk.press("Logins")
         desk.press("Copy the password")
         desk.sees("Password copied. Vault clears the clipboard after 15 seconds.")
@@ -761,6 +778,12 @@ def main():
         desk.picture("14-small-new-password")
         settings(desk, "Security")
         desk.picture("15-small-settings")
+        settings(desk, "GoreeCloud Labs")
+        desk.sees("Nothing to try right now")
+        new = desk.find("check-box", DOT)
+        assert new and not desk.has(new, "CHECKED"), "it was not remembered"
+        desk.picture("82-small-labs")
+        settings(desk, "Security")
         desk.press("Screenshots, Choose")
         desk.sees("Everything in Vault")
         desk.picture("19-small-screenshots")

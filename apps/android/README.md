@@ -3,7 +3,7 @@
 | Document control | Value |
 | --- | --- |
 | Internal revision | rev.10 |
-| Last edited | 2026-12-27T15:50:19-06:00 |
+| Last edited | 2026-12-27T17:39:09-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
