@@ -20,10 +20,13 @@ fontique = "=0.12.0"
 goreecloud-vault-app = { path = "../shared" }
 goreecloud-vault-passwords = { path = "../../core/passwords" }
 goreecloud-vault-records = { path = "../../core/records" }
+percent-encoding = "=2.3.2"
 rustix = { version = "=1.1.7", features = ["process"] }
 # "unstable-winit-030" says when another window comes to the front. Slint may change
 # it in any version, so look at `window.rs` again before taking a newer one.
 slint = { version = "=1.19.0", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "accessibility", "unstable-winit-030"] }
+# Asks the desktop for a file. Slint uses the same one for screen readers.
+zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
 [build-dependencies]

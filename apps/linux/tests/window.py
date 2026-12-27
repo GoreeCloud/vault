@@ -248,9 +248,10 @@ def tips(desk, phrase):
     desk.press("Support, Open")
     desk.sees("Go through the setup again, Begin")
     desk.picture("29-support")
-    desk.press("Report a problem, Copy the address")
-    desk.sees("Address copied.")
-    assert clipboard() == "https://github.com/GoreeCloud/vault/issues", clipboard()
+    for name, address in (("Report a problem", "vault/issues"), ("Report a security problem", "support/security/advisories/new")):
+        desk.press(name + ", Copy the address")
+        desk.sees("Address copied.")
+        desk.wait(lambda: clipboard() == "https://github.com/GoreeCloud/" + address, "that is not the address")
     desk.press("Show the tips again, Show")
     desk.sees("The tips are back.")
     desk.press("Back to the settings")
@@ -498,7 +499,7 @@ def places(desk, phrase):
     desk.press("Devices, Only this computer")
     desk.sees("Your vault is on this computer and nowhere else.", begins=True)
     desk.press("Back to the settings")
-    for row, says in (("Website icons, Off", "Website icons are off"), ("Browsers, Off", "Filling in comes later"), ("Move in from another app, Open", "Moving in comes later here")):
+    for row, says in (("Website icons, Off", "Website icons are off"), ("Browsers, Off", "Filling in comes later")):
         desk.press(row)
         desk.sees(says)
         desk.press("Back to the settings")

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-25T23:38:06-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -30,6 +30,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Over a website | From Android 14 on: [saving a passkey and signing in](../../docs/ANDROID-PASSKEYS.md), after a person chose Vault for this in Android's settings. **Made-up websites only: no real browser is on Vault's list** |
 | Hidden Items | On no list and in no search. Vault shows them after the passphrase or a finger, and covers them again when you go somewhere else |
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
+| Sharing a Wi-Fi | [A code that another phone scans](../../docs/ITEM-KINDS.md#what-they-do), the name and the password to read out, and sending both with another app. The page closes by itself |
 | TOTP, Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
@@ -65,7 +66,7 @@ Vault asks Android to wake it when it is time to lock, because Android stops app
 
 ## Report a problem
 
-Under Settings, Support. The whole report is on the screen and can be changed, and it holds the version of Vault, the version of Android and the model of the phone, and what you write. You choose the app that sends it. There is no private place for security reports yet.
+Under Settings, Support. The whole report is on the screen and can be changed, and it holds the version of Vault, the version of Android and the model of the phone, and what you write. You choose the app that sends it. A security problem goes to the private form of [GoreeCloud Support](https://github.com/GoreeCloud/support/security/advisories/new), which needs a GitHub account.
 
 ## How it is built
 

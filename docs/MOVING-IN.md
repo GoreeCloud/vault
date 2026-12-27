@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-25T03:23:43-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
-Status: December 25, 2026. The preview for Android has the screens for it, which the owner approved, and the command line has `gc-vault import`. The part that reads the files is in [`core/moving`](../core/moving/src/lib.rs). All of it was tested with made-up exports in each form, and no real export was tried. **Do not bring a real vault into a preview of Vault.** The app for Linux has no screens for it yet. The [drawings](https://claude.ai/artifact/7HVSNP7DjDyerqJNyxSDqb) are private to the owner.
+Status: December 27, 2026. The previews for Android and Linux have the screens for it, which the owner approved, and the command line has `gc-vault import`. The part that reads the files is in [`core/moving`](../core/moving/src/lib.rs). All of it was tested with made-up exports in each form, and no real export was tried. **Do not bring a real vault into a preview of Vault.** The drawings for [Android](https://claude.ai/artifact/7HVSNP7DjDyerqJNyxSDqb) and [Linux](https://claude.ai/artifact/Stpx5ZcQhkhX3MmkF5tAhr) are private to the owner.
 
 ## What can be read
 
@@ -36,14 +36,15 @@ Not yet: exports that are protected with a password, KeePass databases (`.kdbx`)
 
 ## The file itself
 
-An export shows every password to whoever opens it. Vault cannot protect it. It says so before a person chooses the file. Afterwards the app offers to delete it, and the command line says where it is. Vault makes no copy of the file. On Android, Vault reads it itself, so its text is never in the part of the app that draws the screens. A copy can still be in the trash, in a cloud or in the mail. While it is read, its text is in memory, and not all of that can be cleared.
+An export shows every password to whoever opens it. Vault cannot protect it. It says so before a person chooses the file. Afterwards the app offers to delete it, and the command line says where it is. Vault makes no copy of the file. On Android, Vault reads it itself, so its text is never in the part of the app that draws the screens. On Linux the desktop shows its own window for choosing, and Vault gets only the file that was chosen. It deletes that file only if it is still the one that it read. A copy can still be in the trash, in a cloud or in the mail. While it is read, its text is in memory, and not all of that can be cleared.
 
 ## Order
 
 1. The reading part, with made-up files. Done.
 2. The owner agrees to the drawings: choosing the file, what was found, and deleting it. Done.
 3. The screens for Android, and `gc-vault import` on the command line. Done.
-4. Tried with real exports of test accounts that hold made-up data, one for each product.
-5. Exports with a password, and KeePass databases.
+4. The screens for Linux. Done.
+5. Tried with real exports of test accounts that hold made-up data, one for each product.
+6. Exports with a password, and KeePass databases.
 
 Sources, read on December 24, 2026: [1Password about its format](https://support.1password.com/1pux-format/), which names only the first of its categories, so the others need a test account; [Bitwarden about its files](https://bitwarden.com/help/condition-bitwarden-import/) and [the source that writes them](https://sdk-api-docs.bitwarden.com/src/bitwarden_exporters/json.rs.html); [Proton about exporting](https://proton.me/support/pass-export); [the exchange format of the FIDO Alliance](https://fidoalliance.org/specs/cx/cxf-v1.0-ps-20250814.html).

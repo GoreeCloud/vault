@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// A Wi-Fi for somebody who is there.
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { Characters, Heading, Look, Press, Status, Words } from "parts.slint";
+import { Rule } from "rows.slint";
+
+component Told inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> spoken;
+    in property <bool> copies: true;
+    callback copy();
+    vertical-stretch: 0;
+    min-height: 76px;
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 4px;
+        Text { text: root.label; color: Theme.soft; font-size: 15px; font-weight: 600; }
+        @children
+    }
+    if root.copies : VerticalLayout { alignment: center; Press { text: "Copy"; spoken: root.spoken; look: Look.link; side: 12px; clicked => { root.copy(); } } }
+}
+
+export component Share inherits VerticalLayout {
+    in property <bool> narrow;
+    in property <bool> low;
+    property <length> size: root.low ? 330px : 410px;
+    // Whole points for each square, and an empty edge of four squares.
+    property <int> step: max(1, floor(root.size / 1px / (State.share-side + 8)));
+    padding: root.narrow ? 36px : 48px;
+    padding-top: root.low ? 20px : 28px;
+    padding-bottom: 20px;
+    HorizontalLayout {
+        alignment: start;
+        padding-left: -10px;
+        Press { text: State.picked.name; spoken: "Back to " + State.picked.name; icon: @image-url("art/left.svg"); look: Look.link; size: 16px; side: 8px; clicked => { State.leave-form(); } }
+    }
+    Heading { text: "Share this Wi-Fi"; }
+    Rectangle { height: root.low ? 18px : 26px; }
+    HorizontalLayout {
+        spacing: root.narrow ? 36px : 56px;
+        VerticalLayout {
+            alignment: start;
+            // Cameras want an empty edge and a light ground, also when Vault is dark.
+            if State.share-coded : Rectangle {
+                width: root.size;
+                height: root.size;
+                border-radius: 24px;
+                border-width: 1px;
+                border-color: Theme.line;
+                background: #FFFFFF;
+                accessible-role: image;
+                accessible-label: "A code that another phone can scan to join";
+                Image { source: State.share-code; width: root.step * State.share-side * 1px; height: self.width; image-fit: fill; image-rendering: pixelated; accessible-role: none; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            Words { text: State.share-coded ? "Point the camera of a phone or tablet at this code. It then offers to join." : "This is too long for a code."; font-size: 18px; }
+            Rectangle { height: root.low ? 16px : 24px; }
+            Words { text: "Or type it in"; font-size: 20px; font-weight: 700; }
+            Rectangle { height: 8px; }
+            Rule { thick: true; }
+            Told {
+                label: "Network (SSID)";
+                spoken: "Copy the name of the network";
+                copy => { State.copy-shared(0); }
+                Words { text: State.share-network; font-size: 20px; font-weight: 650; min-width: 60px; }
+            }
+            Rule { }
+            Told {
+                label: "Password";
+                spoken: "Copy the password";
+                copies: !State.share-open;
+                copy => { State.copy-shared(1); }
+                if State.share-open : Words { text: "None. Anybody can join."; font-size: 20px; }
+                if !State.share-open : Characters { cells: State.share-password; size: root.narrow ? 20px : 23px; step: root.narrow ? 13px : 15px; numbered: false; }
+            }
+            Rule { }
+            Rectangle { height: 16px; }
+            HorizontalLayout { alignment: start; Press { text: "Copy both as a message"; look: Look.primary; size: 16px; side: 26px; height: 52px; clicked => { State.copy-shared(2); } } }
+            Rectangle { height: 12px; }
+            Status { text: State.note; tone: State.tone; min-height: 22px; }
+        }
+    }
+    Rectangle { height: root.low ? 14px : 24px; }
+    HorizontalLayout {
+        Words { max-width: 760px; font-size: 15px; color: Theme.soft; text: (State.share-open ? "" : "Whoever joins this way knows the password from then on. To take it back, change it on your router. ") + (State.lock-after > 1 ? "This page closes by itself after 2 minutes." : "Vault locks itself after 1 minute when nobody uses it."); }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    Rectangle { vertical-stretch: 1; }
+}

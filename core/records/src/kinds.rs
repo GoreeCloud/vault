@@ -241,7 +241,7 @@ static WIFI: Facts = facts(
     "wifi",
     "Wi-Fi",
     &[
-        part("network", "Name of the network", Line),
+        part("network", "Network (SSID)", Line),
         part("password", "Password", Line).secret(),
         part(
             "protection",

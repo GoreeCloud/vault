@@ -12,6 +12,7 @@ mod passkeys;
 mod records;
 mod rest;
 mod setup;
+mod sharing;
 mod sorting;
 mod websites;
 mod words;
@@ -32,6 +33,7 @@ use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
 pub use passkeys::{Home, NewPasskey, Offer, PasskeyAsk, PasskeyRow, This};
+pub use sharing::{Code, Give, SHARED_FOR, Shared};
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::PathBuf;
@@ -135,6 +137,9 @@ pub enum Ask {
     LookInto(Box<dyn Read + Send>),
     /// Store what was found, and with `true` its folders too.
     BringIn(bool),
+    /// Show the picked Wi-Fi to somebody who is there.
+    Share,
+    CopyShared(Give),
     BackUp,
     PickCopy(usize),
     Restore,
@@ -212,6 +217,8 @@ pub enum Page {
     Found,
     /// It is stored.
     Moved,
+    /// A Wi-Fi, for somebody else's camera.
+    Share,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -410,6 +417,8 @@ pub struct View {
     pub found: Option<Found>,
     /// How many things were stored just now.
     pub moved: Option<usize>,
+    /// Only on the page for it, and not longer than [`SHARED_FOR`].
+    pub shared: Option<Shared>,
     /// Passkeys whose login is gone. They are never removed with it.
     pub loose: Vec<PasskeyRow>,
     /// How many passkeys work here, because their key belongs to this device or
@@ -443,6 +452,7 @@ impl View {
             || self.password.is_some()
             || self.part.is_some()
             || self.made.is_some()
+            || self.shared.is_some()
             || self.page == Page::Edit
     }
 }
@@ -499,6 +509,8 @@ pub struct Vault {
     revealed: bool,
     /// Read from an export, and not stored yet.
     moving: Option<Moving>,
+    /// Since when a Wi-Fi is shown to somebody.
+    shared_at: u64,
     /// The latest backup has everything that is in the vault.
     backed_up: bool,
     /// Something that cannot be undone was asked for once.
@@ -537,6 +549,7 @@ impl Vault {
             places: Places::default(),
             revealed: false,
             moving: None,
+            shared_at: 0,
             backed_up: false,
             sure: None,
             this: This::default(),
@@ -580,6 +593,7 @@ impl Vault {
             self.view.note = plain("Vault locked itself because nobody used it.");
             return Effect::None;
         }
+        self.end_sharing(now);
         if matches!(ask, Ask::Tick) {
             return Effect::None;
         }
@@ -631,7 +645,9 @@ impl Vault {
                 self.view.step = 1;
                 self.view.replacing = true;
             }
-            Ask::Go(page) if !matches!(page, Page::Edit | Page::Found | Page::Moved) => {
+            Ask::Go(page)
+                if !matches!(page, Page::Edit | Page::Found | Page::Moved | Page::Share) =>
+            {
                 self.leave_page();
                 self.cover();
                 self.view.page = page;
@@ -678,6 +694,8 @@ impl Vault {
             Ask::KeepMade => self.keep_made(),
             Ask::LookInto(file) => self.look_into(file),
             Ask::BringIn(folders) if self.view.page == Page::Found => self.bring_in(folders),
+            Ask::Share => self.share(),
+            Ask::CopyShared(what) => return self.copy_shared(what),
             Ask::BackUp => self.back_up(),
             Ask::Setting(setting) => self.set(setting),
             Ask::FingerOn(phrase) => return self.finger_on(&phrase),

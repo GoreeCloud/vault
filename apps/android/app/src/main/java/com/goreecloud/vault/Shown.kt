@@ -96,6 +96,9 @@ internal data class Found(
     val folders: List<String>,
 )
 
+/** A Wi-Fi for somebody else's camera. Each row of the code is a text of 0 and 1. */
+internal data class Shared(val network: String, val password: String?, val code: List<String>, val message: String)
+
 internal data class Entry(
     val id: Int,
     val name: String,
@@ -158,6 +161,7 @@ internal data class Shown(
     val blanks: List<Blank>,
     val found: Found?,
     val moved: Int?,
+    val shared: Shared?,
     val loose: List<Passkey>,
     val same: List<List<Int>>,
     val joining: Joining?,
@@ -282,6 +286,9 @@ internal data class Shown(
                     )
                 },
                 moved = if (isNull("moved")) null else getInt("moved"),
+                shared = optJSONObject("shared")?.run {
+                    Shared(getString("network"), text("password"), getJSONArray("code").each { getString(it) }, getString("message"))
+                },
                 loose = passkeys("loose"),
                 same = getJSONArray("same").each { getJSONArray(it).each { at -> getInt(at) } },
                 joining = optJSONObject("joining")?.run { Joining(getInt("other"), lines("lines")) },

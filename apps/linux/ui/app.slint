@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Aside, At, Blank, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State } from "state.slint";
+import { Amount, Aside, At, Blank, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State } from "state.slint";
 import { Cell } from "parts.slint";
 import { Door } from "door.slint";
 import { Check, Locked, Old-file, Paper, Phrase } from "outside.slint";
@@ -13,11 +13,13 @@ import { Item-form } from "form.slint";
 import { Open-menu } from "menu.slint";
 import { Later, Said } from "rows.slint";
 import { Edit } from "edit.slint";
+import { Found, Move-in, Moved } from "moving.slint";
+import { Share } from "share.slint";
 import { Backups, Not-yet, Screenshots, Settings, Support } from "more.slint";
 import { Inside, Welcome } from "guide.slint";
 import { Tip } from "tips.slint";
 
-export { Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State, Theme }
+export { Amount, Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State, Theme }
 
 export component App inherits Window {
     title: "Vault (preview)";
@@ -116,7 +118,11 @@ export component App inherits Window {
             if State.page == Page.backups : Backups { }
             if State.page == Page.settings && State.aside == Aside.none : Settings { narrow: root.narrow; }
             if State.page == Page.settings && State.aside == Aside.support : Support { }
-            if State.page == Page.settings && State.aside != Aside.none && State.aside != Aside.support : Not-yet { }
+            if State.page == Page.settings && State.aside == Aside.move-in : Move-in { narrow: root.narrow; }
+            if State.page == Page.settings && State.aside != Aside.none && State.aside != Aside.support && State.aside != Aside.move-in : Not-yet { }
+            if State.page == Page.found : Found { narrow: root.narrow; }
+            if State.page == Page.moved : Moved { horizontal-stretch: 1; }
+            if State.page == Page.share : Share { narrow: root.narrow; low: root.low; }
             if State.page == Page.screenshots : Screenshots { }
         }
         if State.menu != Menu.none && !root.at-the-door && !root.guided : Open-menu { }

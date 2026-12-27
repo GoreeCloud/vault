@@ -103,7 +103,7 @@ internal fun VaultScreen(keeper: Keeper, window: MainActivity) {
         val pointing = remember { Buttons() }
         val dark = hello || guided && keeper.guide == Step.HELLO || pointing.shown
         val framed = shown?.page != "edit" && shown?.page != "screenshots" && keeper.help == null && !keeper.reading ||
-            keeper.help == "sites" || keeper.help == "support"
+            keeper.help == "sites" || keeper.help == "support" || shown?.shared != null
         SideEffect {
             WindowCompat.getInsetsController(window.window, window.window.decorView).run {
                 isAppearanceLightStatusBars = !(atTheDoor || framed || shown.dark)
@@ -160,7 +160,7 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         keeper.help == "report" -> ({ keeper.help = "support" })
         keeper.help == "join" -> keeper::leaveBoth
         keeper.help != null -> ({ keeper.help = null })
-        shown.page == "edit" -> keeper::leaveForm
+        shown.page == "edit" || shown.shared != null -> keeper::leaveForm
         shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
         keeper.reading -> keeper::closeItem
         up != null -> ({ keeper.go(up) })
@@ -192,6 +192,7 @@ private fun Now(keeper: Keeper, shown: Shown, window: MainActivity) {
         keeper.help != null -> Support(keeper, shown, window)
         shown.page == "edit" -> key(shown.form) { if (shown.formName == null) Edit(keeper, shown) else ItemForm(keeper, shown) }
         shown.page == "screenshots" -> Screenshots(keeper, shown)
+        shown.shared != null -> ShareWifi(keeper, shown, shown.shared, window)
         keeper.reading && shown.picked != null -> Item(keeper, shown, shown.picked)
         else -> Frame(keeper, shown) { Spots(keeper, shown, window, it) }
     }

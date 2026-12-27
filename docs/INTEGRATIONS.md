@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.6 |
-| Last edited | 2026-12-25T18:51:49-06:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -40,7 +40,7 @@ It is not copied. Both are Apache-2.0 and pinned to one revision in [the import 
 
 ## Third-party libraries
 
-Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings in several hundred packages, nearly all through Slint. On December 23, 2026 osv.dev listed no vulnerability in any of them. It listed as no longer maintained: `bincode`, `chrono`, `pin-utils`, `ttf-parser`, `zbus_names`, `zvariant` and `zvariant_derive`. All of these come with other packages, and Vault does not call them itself.
+Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings in several hundred packages, nearly all through Slint. On December 23, 2026 osv.dev listed no vulnerability in any of them. It listed as no longer maintained: `bincode`, `chrono`, `pin-utils`, `ttf-parser`, `zbus_names`, `zvariant` and `zvariant_derive`. All of these come with other packages. `zbus_names` and `zvariant` became parts of `zbus` 6 and have no known fault. Since December 27 the app for Linux calls `zbus` 5 itself, in the version that Slint brings, and moves to 6 together with it.
 
 | Library | Used for | Used by |
 | --- | --- | --- |
@@ -52,6 +52,9 @@ Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings 
 | `rpassword` 7.5.5 | Typing a passphrase without showing it | `apps/cli` and the trial program |
 | Slint 1.19.0, used under GPL-3.0-only | The window, and describing it to screen readers | `apps/linux` |
 | `fontique` 0.12.0 | Finding the fixed-width typeface of the computer. Slint uses it too | `apps/linux` |
+| `qrcodegen-no-heap` 1.8.1 | Drawing the code for a Wi-Fi. No memory of its own, no unsafe code, MIT | `apps/shared` |
+| `zbus` 5.19.0 | Asking the desktop for a file. Slint uses it too | `apps/linux` |
+| `percent-encoding` 2.3.2 | Reading the address of that file. Slint uses it too | `apps/linux` |
 | `arboard` 3.6.1 | The clipboard | `apps/linux` |
 | `jiff` 1.1.1 | Dates in the time zone of the device | `apps/shared` |
 | Jetpack Compose 1.13.1 and AndroidX Activity 1.13.1, under Apache-2.0 | The screens on Android, and describing them to screen readers | `apps/android` |

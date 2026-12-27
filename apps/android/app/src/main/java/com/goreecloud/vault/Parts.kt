@@ -219,18 +219,21 @@ internal fun Asked(shown: Shown) {
 
 /** `loud` for the one thing that a screen is for, otherwise calm. */
 @Composable
-internal fun Press(text: String, modifier: Modifier = Modifier, loud: Boolean = true, onClick: () -> Unit) {
+internal fun Press(text: String, modifier: Modifier = Modifier, loud: Boolean = true, icon: String? = null, onClick: () -> Unit) {
     val colors = LocalColors.current
-    Box(
+    val ink = if (loud) colors.onBrand else colors.text
+    Row(
         modifier
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(if (loud) colors.brand else colors.tonal)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+        Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
     ) {
-        Say(text, size = 18, weight = 650, color = if (loud) colors.onBrand else colors.text, align = TextAlign.Center)
+        if (icon != null) Icon(icon, ink, 22.dp, 2.1f)
+        Say(text, size = 18, weight = 650, color = ink, align = TextAlign.Center)
     }
 }
 

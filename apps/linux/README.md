@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.9 |
-| Last edited | 2026-12-26T18:09:24-06:00 |
+| Internal revision | rev.10 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -38,6 +38,8 @@ It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folde
 | Folders | Making, renaming and removing them. Something can be in several |
 | Hidden Items | On no list and in no search. They want the passphrase again each time |
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
+| Sharing a Wi-Fi | [A code that another phone scans](../../docs/ITEM-KINDS.md#what-they-do), and the name and the password to type in or to copy. The page closes by itself |
+| Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
 | Backups | A sealed copy in the same folder. It is a page of the settings |
 | An old file | Noticed when somebody puts back an old vault file. The copies are compared, and a person picks one |
 | Settings | Four parts: security, your vault, AI and this app. Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase, and a page for support. Website icons and AI are off, and this app has no way to the internet |
@@ -97,6 +99,8 @@ This opens the window in a GNOME session on Wayland, without a monitor, types so
 - No person has used it on a real computer yet, or with a real screen reader. The checks ran on X11 without a window manager, and in a GNOME 46 session on Wayland without a monitor. No other desktop and no second screen was tried.
 - The note of a login has one line. Backups stay in the folder of the vault. Entries that came from another device in two versions are not handled, because this preview has only one device.
 - Restoring a copy also ends the vault from before, so that its last file does not open again. Vault cannot do that for a vault of which it sees no copy. See [ending the old vault](../../docs/ENDING-OLD-VAULTS.md).
-- Passkeys of a login are only named, and moving in from another app has no pages here. [The command line](../cli/README.md) reads exports. Vault cannot be open in both at the same time.
+- Passkeys of a login are only named.
+- Choosing a file is up to the desktop, through its portal. Without one, Vault says so, and [the command line](../cli/README.md) reads the same files. Vault cannot be open in both at the same time.
+- A desktop can remember which file was chosen, in its list of recent files.
 - A screen reader can still go to the page behind an open menu, because the window toolkit has no way to leave a part out.
 - There is no package, and nothing is installed or released.

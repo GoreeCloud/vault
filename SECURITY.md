@@ -2,15 +2,19 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.25 |
-| Last edited | 2026-12-25T09:50:52-06:00 |
+| Internal revision | rev.26 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 Development import candidate. Never store real credentials in fixtures or use this tree as a password manager. No production security assurance or operational qualification is claimed.
 
 Do not publish secrets, MFA seeds, private keys, recovery codes, personal data or internal deployment configuration. Never log secret-containing values or expose them through diagnostic formatting. All credential operations require a separately reviewed authorization and data protection boundary.
 
-Before release: exact dependency and source review, threat model, isolation, negative authorization, cryptographic and recovery verification, reproducible builds, and independent vulnerability assessment. No vulnerability-report destination is claimed until an authorized private intake is verified.
+Before release: exact dependency and source review, threat model, isolation, negative authorization, cryptographic and recovery verification, reproducible builds, and independent vulnerability assessment. Security problems go to [the private form](#report-a-security-problem) of GoreeCloud Support.
+
+## Report a security problem
+
+Use the [private form of GoreeCloud Support](https://github.com/GoreeCloud/support/security/advisories/new) on GitHub. It needs a GitHub account. Say that it is about Vault, and which app and version. Never put a real password, key or recovery phrase into a report. A report stays private and does not become public by itself.
 
 ## Threat model and pre-secret admission gates (design, not implemented)
 

@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Moving in from another password manager: choosing the file, what was found, and
+// afterwards deleting the file.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Aside, At, Page, State } from "state.slint";
+import { Heading, Look, Press, Status, Words } from "parts.slint";
+import { Icons } from "icons.slint";
+import { Rule } from "rows.slint";
+
+component Two-lines inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    vertical-stretch: 0;
+    VerticalLayout {
+        min-height: 60px;
+        alignment: center;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        spacing: 2px;
+        Words { text: root.title; font-weight: 650; }
+        Words { text: root.text; font-size: 15px; color: Theme.soft; }
+    }
+    Rule { }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    alignment: start;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    Words { text: root.title; font-size: 20px; font-weight: 700; }
+    Rectangle { height: 10px; }
+    Rule { thick: true; }
+    @children
+}
+
+component Way-back inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> spoken;
+    callback clicked();
+    alignment: start;
+    padding-left: -10px;
+    Press { text: root.text; spoken: root.spoken; icon: @image-url("art/left.svg"); look: Look.link; size: 16px; side: 8px; clicked => { root.clicked(); } }
+}
+
+export component Move-in inherits VerticalLayout {
+    in property <bool> narrow;
+    padding: root.narrow ? 36px : 48px;
+    padding-top: root.narrow ? 20px : 28px;
+    padding-bottom: 20px;
+    Way-back { text: "Settings"; spoken: "Back to the settings"; clicked => { State.aside = Aside.none; } }
+    Heading { text: "Move in from another app"; }
+    Rectangle { height: 20px; }
+    HorizontalLayout {
+        spacing: root.narrow ? 40px : 56px;
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            spacing: 18px;
+            Words { text: "Export your passwords in the other app, then choose that file here. Vault shows what is in it before it keeps anything."; color: Theme.soft; }
+            Press {
+                text: State.busy ? "Looking into it" : State.choosing ? "Choose it in the other window" : "Choose the file";
+                enabled: !State.busy && !State.choosing;
+                look: Look.primary;
+                size: 17px;
+                height: 56px;
+                clicked => { State.choose-file(); }
+            }
+            Status { text: State.note; tone: State.tone; font-size: 16px; }
+            Words { text: "An export is not protected. Everyone who gets the file can read all of your passwords."; font-size: 15px; font-weight: 600; color: Theme.warning; }
+            Words { text: "This is a preview. Use an export with made-up data only."; font-size: 15px; font-weight: 600; color: Theme.warning; }
+        }
+        Section {
+            title: "Where the file comes from";
+            for one in [
+                { title: "1Password", text: "File, Export, then your account. Choose 1PUX: the CSV file has only logins." },
+                { title: "Bitwarden and Vaultwarden", text: "Settings, Export vault. Choose .json, not the encrypted one." },
+                { title: "Proton Pass", text: "Settings, Export. Choose no encryption." },
+                { title: "Chrome, Edge, Firefox and Safari", text: "Their password settings export a CSV file." },
+                { title: "LastPass, Dashlane, NordPass, KeePassXC", text: "Export as CSV." },
+                { title: "Something else", text: "Any CSV file with a line of column names." },
+            ] : Two-lines { title: one.title; text: one.text; }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+/// Whether the folders come along. The words are beside the switch.
+component Keep inherits Rectangle {
+    in-out property <bool> on: true;
+    function flip() { root.on = !root.on; State.touched(); }
+    accessible-role: checkbox;
+    accessible-label: "Keep the folders, " + State.found-folders;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flip(); }
+    forward-focus: keys;
+    horizontal-stretch: 1;
+    TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.flip(); return accept; }
+            reject
+        }
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 52px;
+                height: 32px;
+                border-radius: 16px;
+                background: root.on ? Theme.brand : Theme.edge;
+                Rectangle { x: root.on ? 24px : 4px; width: 24px; height: 24px; border-radius: 12px; background: root.on ? Theme.on-brand : Theme.surface; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: "Keep the folders"; color: Theme.text; font-size: 16px; font-weight: 650; accessible-role: none; }
+            Text { text: State.found-folders; color: Theme.soft; font-size: 15px; overflow: elide; min-width: 40px; accessible-role: none; }
+        }
+    }
+    if keys.has-focus : Rectangle { x: -8px; width: root.width + 16px; border-radius: 14px; border-width: 3px; border-color: Theme.focus; }
+}
+
+export component Found inherits VerticalLayout {
+    in property <bool> narrow;
+    property <length> side: root.narrow ? 36px : 48px;
+    property <bool> folders: true;
+    ScrollView {
+        vertical-stretch: 1;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, page.preferred-height);
+        page := VerticalLayout {
+            x: 0;
+            width: parent.visible-width;
+            alignment: start;
+            padding: root.side;
+            padding-top: root.narrow ? 20px : 28px;
+            padding-bottom: 20px;
+            Way-back { text: "Move in"; spoken: "Back to choosing the file"; clicked => { State.go(Page.settings); } }
+            Words { text: "From " + State.found-from; font-size: 16px; color: Theme.soft; }
+            Heading { text: State.found-title; accessible-live-region: polite; }
+            Rectangle { height: 18px; }
+            HorizontalLayout {
+                spacing: root.narrow ? 40px : 56px;
+                Section {
+                    title: "What is in it";
+                    for one in State.found-kinds : VerticalLayout {
+                        accessible-role: text;
+                        accessible-label: one.name + ", " + one.count;
+                        HorizontalLayout {
+                            height: root.narrow ? 48px : 54px;
+                            spacing: 14px;
+                            VerticalLayout { alignment: center; Image { source: Icons.kinds[one.kind]; width: 24px; height: 24px; colorize: Theme.brand; accessible-role: none; } }
+                            Text { text: one.name; color: Theme.text; font-size: 17px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; accessible-role: none; }
+                            Text { text: one.count; color: Theme.soft; font-size: 16px; vertical-alignment: center; accessible-role: none; }
+                        }
+                        Rule { }
+                    }
+                }
+                Section {
+                    title: State.found-notes.length > 0 ? "Good to know" : "Everything can come along";
+                    for one in State.found-notes : Two-lines { title: one.title; text: one.text; }
+                }
+            }
+        }
+    }
+    Rule { }
+    VerticalLayout {
+        padding-left: root.side;
+        padding-right: root.side;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 8px;
+        if State.note != "" : Status { text: State.note; tone: State.tone; }
+        HorizontalLayout {
+            height: 52px;
+            spacing: 12px;
+            if State.found-folders != "" && State.found-new > 0 : Keep { on <=> root.folders; }
+            if State.found-folders == "" || State.found-new == 0 : Rectangle { horizontal-stretch: 1; }
+            if State.found-new == 0 : Press { text: "Nothing is new. Go back"; look: Look.primary; size: 17px; side: 30px; height: 52px; clicked => { State.go(Page.settings); } }
+            if State.found-new > 0 : Press { text: "Cancel"; size: 16px; side: 26px; height: 52px; clicked => { State.go(Page.settings); } }
+            if State.found-new > 0 : Press {
+                text: State.busy ? "Working" : State.found-new == 1 ? "Bring in 1 thing" : "Bring in " + State.found-new + " things";
+                enabled: !State.busy;
+                look: Look.primary;
+                size: 17px;
+                side: 30px;
+                height: 52px;
+                clicked => { State.bring-in(root.folders); }
+            }
+        }
+    }
+}
+
+export component Moved inherits Rectangle {
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: 480px;
+                spacing: 14px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 116px;
+                        height: 116px;
+                        border-radius: 58px;
+                        background: Theme.tonal;
+                        Image { source: @image-url("art/check.svg"); width: 60px; height: 60px; colorize: Theme.positive; accessible-role: none; }
+                    }
+                }
+                Rectangle { height: 4px; }
+                Words { text: State.moved-title; font-size: 30px; font-weight: 700; horizontal-alignment: center; accessible-live-region: polite; }
+                if State.export-name != "" : Words { text: "Now the other file has to go. It shows all of your passwords to anyone who opens it."; color: Theme.soft; horizontal-alignment: center; }
+                if State.export-name != "" : Words { text: State.export-name; font-weight: 650; horizontal-alignment: center; wrap: char-wrap; }
+                if State.export-name != "" : Press { text: "Delete the file"; look: Look.primary; size: 17px; height: 56px; clicked => { State.delete-export(); } }
+                Status { text: State.note; tone: State.tone; font-size: 16px; horizontal-alignment: center; }
+                HorizontalLayout { alignment: center; Press { text: "Look at the vault"; look: Look.link; size: 16px; clicked => { State.visit(At.dashboard); } } }
+                Words { text: "Keep the other app until you have tried a few logins. Copies of the file can also be in your mail, in a cloud or in the trash."; font-size: 15px; color: Theme.soft; horizontal-alignment: center; }
+            }
+        }
+    }
+}

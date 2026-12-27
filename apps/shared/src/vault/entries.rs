@@ -83,6 +83,7 @@ impl Vault {
         self.view.blanks.clear();
         self.view.found = None;
         self.view.moved = None;
+        self.view.shared = None;
         self.moving = None;
         self.view.editing = false;
         self.view.page = Page::Passwords;

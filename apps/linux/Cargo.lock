@@ -1893,6 +1893,7 @@ dependencies = [
  "goreecloud-vault-records",
  "goreecloud-vault-trial",
  "jiff",
+ "qrcodegen-no-heap",
  "ssh-key",
  "zeroize",
 ]
@@ -1924,9 +1925,11 @@ dependencies = [
  "goreecloud-vault-app",
  "goreecloud-vault-passwords",
  "goreecloud-vault-records",
+ "percent-encoding",
  "rustix 1.1.7",
  "slint",
  "slint-build",
+ "zbus",
  "zeroize",
 ]
 
@@ -4121,6 +4124,12 @@ name = "pxfm"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
+
+[[package]]
+name = "qrcodegen-no-heap"
+version = "1.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d0e2c0bf8be8a1c4a4f48973dabf26943f05da2bfc2d3180aae62409dbba6f0c"
 
 [[package]]
 name = "quick-error"
