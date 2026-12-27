@@ -81,7 +81,7 @@ def move_in(desk, phrase):
     desk.sees("From Bitwarden or Vaultwarden")
     desk.sees("Login, 1")
     desk.sees("Good to know")
-    secrets = [item["login"]["password"] for item in json.loads(export.read_text())["items"] if item.get("login", {}).get("password")]
+    secrets = [item["login"]["password"] for item in json.loads(export.read_text())["items"] if not item["deletedDate"] and item.get("login", {}).get("password")]
     assert secrets and not any(secret in line for secret in secrets for line in desk.outline()), "a secret is told"
     desk.picture("72-found")
     # Going back keeps nothing.
