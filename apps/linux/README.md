@@ -2,13 +2,13 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-26T04:33:07-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-26T18:09:24-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
 
-- It makes every password itself. There is no field for one that you really use.
+- It makes every password of a login itself. Other kinds, such as a card, have fields to type into: use made-up data there.
 - Its counter is an ordinary file, so somebody who can change the folder can put back all of it without being noticed.
 - Use a made-up passphrase that you use nowhere else.
 
@@ -30,11 +30,17 @@ It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folde
 | Setting up | [A welcome](../../docs/SETUP-AND-TIPS.md#on-linux), a passphrase, a recovery key to write down, and a check that it was written down correctly. Then three choices that can be skipped: when it locks, who may look at it, and what goes in first |
 | Tips | Three, each once and at the real button. Support shows them again |
 | Locked | Opening with the passphrase, or with the recovery key and then a new passphrase |
-| Passwords | Search, add, change, remove, show with numbered characters, copy |
-| New password | 12 to 40 characters from letters, digits and symbols |
-| Backups | A sealed copy in the same folder |
+| Sidebar | Dashboard, Logins, Send and Generator, then TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings. Send, TOTP and Collections only say that they come later |
+| Dashboard | What needs a look, favorites, what changed lately, a button that adds something, and the profile |
+| Lists | A list, and beside it what is picked. Copy, show with numbered characters, change, hide, remove, and the star of a favorite |
+| Search | From anywhere with Ctrl and F, and narrowed down by type, folder, state or age. Never in secrets, and never in what is hidden |
+| Types | [Every kind of item](../../docs/ITEM-KINDS.md), with a form for each. Secrets are covered until somebody asks for one |
+| Folders | Making, renaming and removing them. Something can be in several |
+| Hidden Items | On no list and in no search. They want the passphrase again each time |
+| Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
+| Backups | A sealed copy in the same folder. It is a page of the settings |
 | An old file | Noticed when somebody puts back an old vault file. The copies are compared, and a person picks one |
-| Settings | Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase, and a page for support |
+| Settings | Four parts: security, your vault, AI and this app. Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase, and a page for support. Website icons and AI are off, and this app has no way to the internet |
 
 It locks itself when nobody uses it, and the time that the computer sleeps counts.
 
@@ -64,7 +70,7 @@ What desktops offer, as of December 23, 2026:
 
 - [`apps/shared`](../shared) decides everything, without a window, for this app and [the one for Android](../android/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
 - `ui/` describes the window in [Slint](https://slint.dev), one of the three approved frameworks for Linux. The colors come from Vault's icon, and the corner sizes and status colors from GoreeCloud UI.
-- `src/window.rs` carries clicks one way and the view the other. `src/guide.rs` remembers how far somebody is with the setup and the tips. The vault works on a thread of its own, so the window does not freeze while a passphrase is checked.
+- `src/window.rs` carries clicks one way and the view the other. `src/desk.rs` knows where somebody is, and `src/places.rs` what each place lists. `src/guide.rs` remembers how far somebody is with the setup and the tips. The vault works on a thread of its own, so the window does not freeze while a passphrase is checked.
 - `ui/art/app-icon.svg` is the approved icon, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
 
 ## Tests
@@ -89,7 +95,8 @@ This opens the window in a GNOME session on Wayland, without a monitor, types so
 - On Wayland the cover needs a keyboard. Without one, as on a tablet, the window toolkit does not learn that another window is in use, and Vault is not covered.
 - The window has the frame of the desktop, not GoreeCloud's own window controls.
 - No person has used it on a real computer yet, or with a real screen reader. The checks ran on X11 without a window manager, and in a GNOME 46 session on Wayland without a monitor. No other desktop and no second screen was tried.
-- Notes have one line. Backups stay in the folder of the vault. Entries that came from another device in two versions are not handled, because this preview has only one device.
+- The note of a login has one line. Backups stay in the folder of the vault. Entries that came from another device in two versions are not handled, because this preview has only one device.
 - Restoring a copy also ends the vault from before, so that its last file does not open again. Vault cannot do that for a vault of which it sees no copy. See [ending the old vault](../../docs/ENDING-OLD-VAULTS.md).
-- Notes, tokens, SSH keys and records from [the command line](../cli/README.md) are shown by title only. Vault cannot be open in both at the same time.
+- Passkeys of a login are only named, and moving in from another app has no pages here. [The command line](../cli/README.md) reads exports. Vault cannot be open in both at the same time.
+- A screen reader can still go to the page behind an open menu, because the window toolkit has no way to leave a part out.
 - There is no package, and nothing is installed or released.

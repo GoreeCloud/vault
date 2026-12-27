@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Lines that lead somewhere, on every page.
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Guide, Row, State } from "state.slint";
+import { Look as Style, Press, Words } from "parts.slint";
+
+/// The first letter of a login, or the drawing of its kind.
+export component Tile inherits Rectangle {
+    in property <int> kind;
+    in property <string> letter;
+    in property <bool> on;
+    in property <image> icon: Icons.of(root.kind);
+    width: 40px;
+    height: 40px;
+    border-radius: root.width * 0.32;
+    background: root.on ? (Theme.dark ? Theme.night : #33457A) : Theme.tonal;
+    property <color> ink: root.on ? (Theme.dark ? Theme.amber : Theme.pale) : Theme.brand;
+    if root.kind == 0 && root.letter != "" : Text { text: root.letter; color: root.ink; font-size: root.width * 0.44; font-weight: 700; accessible-role: none; }
+    if root.kind != 0 || root.letter == "" : Image {
+        source: root.icon;
+        width: root.width * 0.55;
+        height: self.width;
+        colorize: root.ink;
+        accessible-role: none;
+    }
+}
+
+export component Section inherits Words {
+    font-size: 18px;
+    font-weight: 700;
+    wrap: no-wrap;
+    overflow: elide;
+}
+
+export component Rule inherits Rectangle {
+    in property <bool> thick;
+    height: root.thick ? 2px : 1px;
+    background: Theme.line;
+}
+
+/// A whole line to press. What is in it stands at its left.
+export component Way inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <string> spoken: root.text == "" ? root.title : root.title + ", " + root.text;
+    in property <string> count;
+    in property <bool> leads;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.spoken;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    min-height: 64px;
+    horizontal-stretch: 1;
+    over := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    Rectangle { x: -8px; width: root.width + 16px; y: 4px; height: root.height - 8px; border-radius: 14px; background: over.has-hover ? Theme.tonal.with-alpha(0.6) : transparent; }
+    HorizontalLayout {
+        spacing: 14px;
+        VerticalLayout { alignment: center; @children }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 2px;
+            Text { text: root.title; color: Theme.text; font-size: 16px; font-weight: 650; overflow: elide; min-width: 40px; accessible-role: none; }
+            if root.text != "" : Text { text: root.text; color: Theme.soft; font-size: 15px; overflow: elide; min-width: 40px; accessible-role: none; }
+        }
+        if root.count != "" : Text { text: root.count; color: Theme.soft; font-size: 15px; vertical-alignment: center; accessible-role: none; }
+        if root.leads : VerticalLayout {
+            alignment: center;
+            Image { source: @image-url("art/right.svg"); width: 20px; height: 20px; colorize: Theme.edge; accessible-role: none; }
+        }
+    }
+    if keys.has-focus : Rectangle { x: -8px; width: root.width + 16px; border-radius: 14px; border-width: 3px; border-color: Theme.focus; }
+}
+
+/// Something in the vault. The button at its end copies what it is for.
+export component Thing inherits VerticalLayout {
+    in property <Row> thing;
+    /// The tip about copying can stand here.
+    in property <bool> tipped;
+    HorizontalLayout {
+        spacing: 4px;
+        Way {
+            title: root.thing.name;
+            text: root.thing.user;
+            clicked => { State.open(root.thing.id); }
+            Tile { kind: root.thing.kind; letter: root.thing.letter; }
+        }
+        if root.thing.kind >= 0 : VerticalLayout {
+            alignment: center;
+            Press {
+                spoken: "Copy: " + root.thing.name;
+                icon: @image-url("art/copy.svg");
+                look: Style.link;
+                side: 11px;
+                clicked => { State.copy-from(root.thing.id); }
+                property <int> asked: Guide.asked;
+                changed asked => {
+                    if (Guide.tip == 1 && root.tipped) {
+                        Guide.copies = root.thing.id;
+                        Guide.spot = { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height };
+                    }
+                }
+            }
+        }
+    }
+    Rule { }
+}
+
+/// A place that has nothing to show yet.
+export component Later inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        padding-bottom: 32px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 116px;
+                height: 116px;
+                border-radius: 58px;
+                background: Theme.tonal;
+                Image { source: root.icon; width: 56px; height: 56px; colorize: Theme.brand; accessible-role: none; }
+            }
+        }
+        Rectangle { height: 4px; }
+        Words { text: root.title; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
+        HorizontalLayout {
+            alignment: center;
+            Words { width: 440px; text: root.text; color: Theme.soft; font-size: 16px; horizontal-alignment: center; }
+        }
+    }
+}
+
+/// What Vault just said, on a page that has no line of its own for it.
+export component Said inherits Rectangle {
+    in property <length> room;
+    width: min(root.room - 80px, said.preferred-width + 40px);
+    height: said.preferred-height + 26px;
+    border-radius: 16px;
+    background: Theme.dark ? Theme.pale : Theme.night;
+    said := Text {
+        width: parent.width - 40px;
+        text: State.note;
+        color: Theme.dark ? #141B2E : Theme.pale;
+        font-size: 15px;
+        font-weight: 600;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        accessible-role: text;
+        accessible-label: State.note;
+        accessible-live-region: polite;
+    }
+}

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// What opens in front of a page: a few things to choose from, or the profile.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Aside, At, Menu, State } from "state.slint";
+import { Words } from "parts.slint";
+import { Rule, Tile, Way } from "rows.slint";
+
+component Choice inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    /// -1 for a mark that says whether it is chosen.
+    in property <int> icon;
+    in property <bool> here;
+    callback clicked();
+    height: root.icon < 0 ? 42px : 48px;
+    border-radius: 12px;
+    background: root.here || over.has-hover ? Theme.tonal : transparent;
+    over := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: root.icon < 0 ? 8px : 14px;
+        VerticalLayout {
+            alignment: center;
+            if root.icon < 0 : Rectangle {
+                width: 22px;
+                height: 22px;
+                if root.on : Image { source: @image-url("art/check.svg"); width: 20px; height: 20px; colorize: Theme.link; accessible-role: none; }
+            }
+            if root.icon >= 0 : Image { source: root.icon == 20 ? @image-url("art/types.svg") : Icons.of(root.icon); width: 24px; height: 24px; colorize: Theme.brand; accessible-role: none; }
+        }
+        Text { text: root.text; color: Theme.text; font-size: 16px; font-weight: root.on ? 650 : 400; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; accessible-role: none; }
+    }
+}
+
+component Mark inherits Choice {
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+}
+
+component Leading inherits Choice {
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+}
+
+export component Open-menu inherits FocusScope {
+    property <bool> shade: State.menu == Menu.add || State.menu == Menu.profile;
+    property <int> here: -1;
+    property <bool> several: State.menu == Menu.sort;
+    init => { self.focus(); }
+    capture-key-pressed(event) => {
+        if (event.text == Key.Escape) { State.menu = Menu.none; return accept; }
+        if (State.menu != Menu.profile) {
+            if (event.text == Key.DownArrow || event.text == Key.Tab) { root.here = mod(root.here + 1, max(1, State.options.length)); return accept; }
+            if (event.text == Key.UpArrow || event.text == Key.Backtab) { root.here = root.here <= 0 ? State.options.length - 1 : root.here - 1; return accept; }
+            if ((event.text == " " || event.text == Key.Return) && root.here >= 0) { State.option(root.here); return accept; }
+        }
+        reject
+    }
+    Rectangle {
+        background: root.shade ? #080D1E6B : transparent;
+        TouchArea { clicked => { State.menu = Menu.none; } }
+    }
+    if State.menu != Menu.profile : panel := Rectangle {
+        width: root.shade ? 320px : 252px;
+        height: min(root.height - 32px, choices.preferred-height);
+        x: root.shade ? root.width - self.width - 96px : max(16px, min(State.menu-x, root.width - self.width - 16px));
+        y: root.shade ? 80px : max(16px, min(State.menu-y, root.height - self.height - 16px));
+        border-radius: 20px;
+        border-width: 1px;
+        border-color: Theme.dark ? Theme.line : transparent;
+        background: Theme.surface;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: #080D1E57;
+        TouchArea { }
+        ScrollView {
+            content-width: self.visible-width;
+            content-height: choices.preferred-height;
+            choices := VerticalLayout {
+                width: parent.visible-width;
+                padding: 8px;
+                accessible-role: list;
+                accessible-label: State.menu == Menu.add ? "What do you want to keep?" : State.menu == Menu.sort ? "Folders" : "Choose";
+                if State.menu == Menu.add : HorizontalLayout { padding: 12px; padding-top: 10px; padding-bottom: 8px; Words { text: "What do you want to keep?"; font-size: 18px; font-weight: 700; } }
+                for option[i] in State.options : VerticalLayout {
+                    if option.icon < 0 : Mark { text: option.text; on: option.on; icon: -1; here: i == root.here; clicked => { State.option(i); } }
+                    if option.icon >= 0 : Leading { text: option.text; icon: option.icon; here: i == root.here; clicked => { State.option(i); } }
+                }
+                if State.options.length == 0 : HorizontalLayout { padding: 12px; Words { text: "There are no folders yet. Make one under Folders."; font-size: 15px; color: Theme.soft; } }
+            }
+        }
+    }
+    if State.menu == Menu.profile : Rectangle {
+        width: 400px;
+        height: about.preferred-height;
+        x: root.width - self.width - 36px;
+        y: 80px;
+        border-radius: 20px;
+        border-width: 1px;
+        border-color: Theme.dark ? Theme.line : transparent;
+        background: Theme.surface;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: #080D1E57;
+        TouchArea { }
+        about := VerticalLayout {
+            padding: 24px;
+            padding-top: 22px;
+            padding-bottom: 14px;
+            HorizontalLayout {
+                spacing: 16px;
+                Rectangle {
+                    width: 60px;
+                    height: 60px;
+                    border-radius: 30px;
+                    background: Theme.amber;
+                    Image { source: @image-url("art/kind-person.svg"); width: 31px; height: 31px; colorize: Theme.night; accessible-role: none; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 3px;
+                    Words { text: "Your vault"; font-size: 21px; font-weight: 700; }
+                    Words { text: (State.total == 1 ? "1 thing" : State.total + " things") + ", on this computer"; font-size: 15px; color: Theme.soft; }
+                }
+            }
+            Rectangle { height: 18px; }
+            Rule { thick: true; }
+            Way {
+                title: "Backups";
+                text: State.backups.length == 0 ? "None yet" : "The latest: " + State.backups[0].title;
+                clicked => { State.look(-1); }
+                init => { self.focus(); }
+                Tile { kind: 20; icon: @image-url("art/backups.svg"); }
+            }
+            Rule { }
+            Way { title: "Devices"; text: "Only this computer"; clicked => { State.open-aside(Aside.devices); } Tile { kind: 20; icon: @image-url("art/devices.svg"); } }
+            Rule { }
+            Way { title: "Passphrase and recovery key"; text: "Changing one always changes both"; clicked => { State.menu = Menu.none; State.new-passphrase(); } Tile { kind: 12; } }
+        }
+    }
+}

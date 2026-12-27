@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The drawings of the kinds of items, in the order of `KINDS` in `places.rs`.
+
+export global Icons {
+    out property <[image]> kinds: [
+        @image-url("art/kind-password.svg"), @image-url("art/kind-card.svg"), @image-url("art/kind-bank.svg"),
+        @image-url("art/kind-person.svg"), @image-url("art/kind-wifi.svg"), @image-url("art/kind-note.svg"),
+        @image-url("art/kind-document.svg"), @image-url("art/kind-insurance.svg"), @image-url("art/kind-membership.svg"),
+        @image-url("art/kind-medical.svg"), @image-url("art/kind-license.svg"), @image-url("art/kind-ssh-key.svg"),
+        @image-url("art/kind-token.svg"), @image-url("art/kind-server.svg"), @image-url("art/kind-database.svg"),
+        @image-url("art/kind-email.svg"), @image-url("art/kind-vpn.svg"), @image-url("art/kind-certificate.svg"),
+        @image-url("art/kind-codes.svg"), @image-url("art/kind-wallet.svg"), @image-url("art/kind-other.svg"),
+    ];
+    public pure function of(kind: int) -> image {
+        kind < 0 ? @image-url("art/unknown.svg") : root.kinds[kind]
+    }
+}

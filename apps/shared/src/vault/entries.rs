@@ -3,7 +3,7 @@
 
 use super::looks::{SOON, weak};
 use super::words::{bad, good, plain, problem};
-use super::{Device, Effect, Page, Picked, Row, Secret, Sure, Vault};
+use super::{Effect, Page, Picked, Row, Secret, Sure, Vault};
 use crate::places::Places;
 use crate::when;
 use goreecloud_vault_catalog::RecordKind;
@@ -263,10 +263,6 @@ impl Vault {
             picked.with = self.belongings(item);
         } else if let Some((kind, record)) = self.record(item) {
             picked.parts = Self::parts(kind, &record);
-            // The app for Linux has no screens for these yet.
-            if self.device == Device::Computer {
-                picked.user = format!("{}. The command line shows it", kind.facts().name);
-            }
         }
         self.view.picked = Some((id, picked));
     }
@@ -307,12 +303,23 @@ impl Vault {
         }
     }
 
+    pub(super) fn copy_site(&mut self) -> Effect {
+        let entry = self.picked_entry();
+        match entry.filter(|entry| !entry.get(Field::Site).is_empty()) {
+            Some(entry) => self.copy("Website", entry.get(Field::Site).to_owned().into()),
+            None => {
+                self.view.note = plain("There is no website to copy.");
+                Effect::None
+            }
+        }
+    }
+
     pub(super) fn edit(&mut self, existing: bool) {
         let entry = self.picked_entry().filter(|_| existing);
         if existing && entry.is_none() {
             // Something else that this version can read has a form of its own.
             let record = self.picked_item().and_then(|item| self.record(item));
-            if let Some((kind, record)) = record.filter(|_| self.device == Device::Phone) {
+            if let Some((kind, record)) = record {
                 self.form(kind, Some(&record));
             }
             return;

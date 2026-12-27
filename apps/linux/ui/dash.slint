@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { At, Guide, Menu, State } from "state.slint";
+import { Look as Style, Press, Words } from "parts.slint";
+import { Rule, Section, Thing, Way } from "rows.slint";
+
+/// Round, like the wheel of the door.
+export component Profile inherits Rectangle {
+    accessible-role: button;
+    accessible-label: "Your profile";
+    accessible-action-default => { State.open-menu(Menu.profile); }
+    forward-focus: keys;
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    background: Theme.amber;
+    TouchArea { mouse-cursor: pointer; clicked => { State.open-menu(Menu.profile); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { State.open-menu(Menu.profile); return accept; }
+            reject
+        }
+    }
+    Image { source: @image-url("art/kind-person.svg"); width: 25px; height: 25px; colorize: Theme.night; accessible-role: none; }
+    if keys.has-focus : Rectangle { x: -4px; y: -4px; width: 56px; height: 56px; border-radius: 28px; border-width: 3px; border-color: Theme.pale; }
+}
+
+/// Its ring is as full as the vault is fine.
+component Wheel inherits Rectangle {
+    in property <length> size;
+    property <float> fine: State.fine;
+    property <angle> gap: (1 - root.fine) * 180deg;
+    width: root.size;
+    height: root.size;
+    accessible-role: none;
+    Rectangle { x: root.size * 0.018; y: self.x; width: root.size - 2 * self.x; height: self.width; border-radius: self.width / 2; border-width: root.size * 0.094; border-color: root.fine >= 0.999 ? Theme.pale : #3A4C80; }
+    if root.fine > 0.001 && root.fine < 0.999 : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 138;
+        viewbox-height: 138;
+        stroke: Theme.pale;
+        stroke-width: root.size * 0.094;
+        stroke-line-cap: round;
+        MoveTo { x: 69 + 60 * sin(root.gap); y: 69 - 60 * cos(root.gap); }
+        ArcTo { x: 69 - 60 * sin(root.gap); y: 69 - 60 * cos(root.gap); radius-x: 60; radius-y: 60; sweep: true; large-arc: root.fine > 0.5; }
+    }
+    Image { source: @image-url("art/hub.svg"); width: 100%; height: 100%; accessible-role: none; }
+}
+
+component Hero inherits Rectangle {
+    in property <bool> low;
+    background: Theme.door;
+    VerticalLayout {
+        padding: 36px;
+        padding-top: root.low ? 18px : 20px;
+        padding-bottom: root.low ? 20px : 28px;
+        spacing: root.low ? 18px : 26px;
+        HorizontalLayout {
+            spacing: 12px;
+            find := Rectangle {
+                horizontal-stretch: 1;
+                height: 48px;
+                border-radius: 14px;
+                background: Theme.pale;
+                accessible-role: button;
+                accessible-label: "Search your vault";
+                accessible-action-default => { State.visit(At.search); }
+                forward-focus: keys;
+                TouchArea { mouse-cursor: pointer; clicked => { State.visit(At.search); } }
+                keys := FocusScope {
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == " " || event.text == Key.Return) { State.visit(At.search); return accept; }
+                        reject
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    VerticalLayout { alignment: center; Image { source: @image-url("art/search.svg"); width: 22px; height: 22px; colorize: #4B556F; accessible-role: none; } }
+                    Text { text: "Search your vault"; color: #4B556F; font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; accessible-role: none; }
+                    Text { text: "Ctrl F"; color: #4B556F; font-size: 14px; vertical-alignment: center; accessible-role: none; }
+                }
+                if keys.has-focus : Rectangle { x: -4px; y: -4px; width: parent.width + 8px; height: parent.height + 8px; border-radius: 18px; border-width: 3px; border-color: Theme.amber; }
+                property <int> asked: Guide.asked;
+                changed asked => {
+                    if (Guide.tip == 0) {
+                        Guide.spot = { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height };
+                    }
+                }
+            }
+            Press { spoken: "Add something"; icon: @image-url("art/add.svg"); look: Style.night; side: 13px; height: 48px; clicked => { State.open-menu(Menu.add); } }
+            Profile { }
+        }
+        HorizontalLayout {
+            spacing: 36px;
+            Wheel { size: root.low ? 104px : 132px; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 8px;
+                Words { text: State.hero-title; color: Theme.pale; font-size: 34px; font-weight: 700; letter-spacing: -0.6px; }
+                Words { text: State.hero-text; color: #C6D0E8; font-size: 16px; }
+            }
+        }
+    }
+}
+
+component Looks inherits VerticalLayout {
+    padding-top: 18px;
+    alignment: start;
+    Section { text: "Needs a look"; }
+    Rectangle { height: 8px; }
+    Rule { thick: true; }
+    for look[i] in State.looks : VerticalLayout {
+        Way {
+            title: look.title;
+            text: look.text;
+            leads: true;
+            clicked => { State.look(i); }
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                Image {
+                    source: look.what == 0 ? @image-url("art/copy.svg") : look.what == 1 ? @image-url("art/weak.svg") : look.what == 2 ? @image-url("art/soon.svg") : @image-url("art/backups.svg");
+                    width: 26px;
+                    height: 26px;
+                    colorize: Theme.warning;
+                    accessible-role: none;
+                }
+            }
+        }
+        Rule { }
+    }
+}
+
+component Favorites inherits VerticalLayout {
+    padding-top: 18px;
+    Section { text: "Favorites"; }
+    Rectangle { height: 8px; }
+    Rule { thick: true; }
+    for row in State.favorites : Thing { thing: row; }
+}
+
+export component Dashboard inherits VerticalLayout {
+    in property <bool> low;
+    Hero { low: root.low; }
+    if State.total == 0 : VerticalLayout {
+        padding: 36px;
+        spacing: 16px;
+        alignment: start;
+        Words { text: "Start with one made-up login. Then make a backup and see what happens when you lock the vault."; color: Theme.soft; max-width: 640px; }
+        HorizontalLayout {
+            alignment: start;
+            Press { text: "Add a login"; look: Style.primary; size: 17px; side: 28px; height: 52px; clicked => { State.edit(false); } }
+        }
+    }
+    if State.total > 0 : scroll := ScrollView {
+        vertical-stretch: 1;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, columns.preferred-height);
+        columns := HorizontalLayout {
+            width: scroll.visible-width;
+            padding-left: 36px;
+            padding-right: 36px;
+            padding-bottom: 20px;
+            spacing: 40px;
+            if State.looks.length > 0 || State.favorites.length > 0 : VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                alignment: start;
+                if State.looks.length > 0 : Looks { }
+                if State.favorites.length > 0 : Favorites { }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                padding-top: 18px;
+                alignment: start;
+                Section { text: "Changed lately"; }
+                Rectangle { height: 8px; }
+                Rule { thick: true; }
+                for row in State.lately : Thing { thing: row; tipped: row.id == State.first-login; }
+            }
+        }
+    }
+}

@@ -2,15 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-24T21:46:41-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-26T18:09:24-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026. The list of kinds is in [`core/records`](../core/records/src/kinds.rs). [The command line](../apps/cli/README.md) and [the preview for Android](../apps/android/README.md) use it. The owner asked for "identity and Wi-Fi item types, cards, banks, ssh key generation, and much more". This says which kinds Vault gets and what each one holds. [Filling them in](AUTOFILL.md) is described apart from this.
 
 ## Today
 
-[The command line](../apps/cli/README.md#kinds-of-items) and [the preview for Android](../apps/android/README.md) make all kinds below except passkeys. The app for Linux shows those that are no passwords only by title. All of it is for made-up data.
+[The command line](../apps/cli/README.md#kinds-of-items) and the previews for [Android](../apps/android/README.md) and [Linux](../apps/linux/README.md) make all kinds below except passkeys. All of it is for made-up data.
 
 ## The kinds
 

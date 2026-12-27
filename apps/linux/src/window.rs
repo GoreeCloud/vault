@@ -2,10 +2,13 @@
 //! Between the window and the vault: clicks go one way, the view comes back.
 
 use crate::clipboard::Copier;
+use crate::desk;
 use crate::guide::{Hole, Memory, Progress, veil};
-use goreecloud_vault_app::vault::{self, Ask, Capture, Effect, Setting, Tone, Vault, View};
+use goreecloud_vault_app::vault::{self, Ask, Capture, Effect, Setting, Vault, View};
 use goreecloud_vault_passwords::Kinds;
-use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+use slint::winit_030::winit::event::{ElementState, WindowEvent};
+use slint::winit_030::winit::keyboard::Key;
+use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 use std::cell::Cell as Flag;
 use std::rc::Rc;
@@ -14,13 +17,12 @@ use std::time::Duration;
 
 slint::include_modules!();
 
-fn model<T: Clone + 'static>(items: impl IntoIterator<Item = T>) -> ModelRc<T> {
+pub fn model<T: Clone + 'static>(items: impl IntoIterator<Item = T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from_iter(items))
 }
 
-fn cells(text: Option<&vault::Secret>) -> ModelRc<Cell> {
-    let text = text.map_or("", |text| text.as_str());
-    model(text.chars().zip(1..).map(|(c, number)| Cell {
+pub fn cells(text: &str) -> impl Iterator<Item = Cell> {
+    text.chars().zip(1..).map(|(c, number)| Cell {
         ch: SharedString::from(c),
         number: slint::format!("{number}"),
         kind: match c {
@@ -28,7 +30,7 @@ fn cells(text: Option<&vault::Secret>) -> ModelRc<Cell> {
             c if !c.is_alphanumeric() => 2,
             _ => 0,
         },
-    }))
+    })
 }
 
 fn lines(lines: &[vault::Line]) -> ModelRc<Line> {
@@ -55,7 +57,7 @@ fn is_free(app: &App) -> bool {
         && guide.get_step() == 0
         && state.get_place() == Place::Open
         && state.get_step() == 0
-        && state.get_page() == Page::Passwords
+        && desk::has_buttons(app)
         && !state.get_password_shown()
         && seen
 }
@@ -66,6 +68,7 @@ fn offer_tip(app: &App) {
     guide.set_shown(false);
     guide.set_veil(slint::Image::default());
     guide.set_spot(Spot::default());
+    guide.set_copies(-1);
     let turn = guide.get_turn().wrapping_add(1);
     guide.set_turn(turn);
     if !is_free(app) {
@@ -127,9 +130,6 @@ fn show(app: &App, view: &View, form: u32) {
     if guide.get_step() == 4 && view.page == vault::Page::Edit {
         guide.invoke_go(5); // the form is what they chose
     }
-    if view.place != vault::Place::Open {
-        state.set_support(false);
-    }
     state.set_place(match view.place {
         vault::Place::SettingUp => Place::SettingUp,
         vault::Place::Locked => Place::Locked,
@@ -147,33 +147,12 @@ fn show(app: &App, view: &View, form: u32) {
     });
     state.set_step(view.step.into());
     state.set_replacing(view.replacing);
-    state.set_note((&view.note.text).into());
-    state.set_tone(match view.note.tone {
-        Tone::Plain => 0,
-        Tone::Good => 1,
-        Tone::Bad => 2,
-    });
     state.set_groups(model(view.groups.iter().map(|group| group.as_str().into())));
     let picked = view.picked.as_ref();
-    state.set_picked(picked.map_or_else(Picked::default, |(_, picked)| Picked {
-        name: (&picked.name).into(),
-        user: (&picked.user).into(),
-        site: (&picked.site).into(),
-        note: (&picked.note).into(),
-        changed: (&picked.changed).into(),
-        readable: picked.readable,
-    }));
     state.set_picked_id(picked.map_or(-1, |(id, _)| *id as i32));
     state.set_total(view.total as i32);
-    state.set_rows(model(view.rows.iter().map(|row| Row {
-        id: row.id as i32,
-        name: (&row.name).into(),
-        user: (&row.user).into(),
-        changed: (&row.changed).into(),
-    })));
-    state.set_password_shown(view.password.is_some());
-    state.set_password(cells(view.password.as_ref()));
-    state.set_fresh(cells(view.fresh.as_ref()));
+    let fresh = view.fresh.as_ref().map_or("", |fresh| fresh.as_str());
+    state.set_fresh(model(cells(fresh)));
     state.set_editing(view.editing);
     state.set_backups(lines(&view.backups));
     state.set_copies(lines(&view.copies));
@@ -194,6 +173,7 @@ fn show(app: &App, view: &View, form: u32) {
         state.set_form_site(fill(|p| &p.site));
         state.set_form_note(fill(|p| &p.note));
     }
+    desk::show(app, view);
     offer_tip(app);
 }
 
@@ -271,11 +251,7 @@ fn connect(app: &App, asks: &Sender<Ask>) {
         Page::Settings => vault::Page::Settings,
         Page::Screenshots => vault::Page::Screenshots,
     }));
-    on!(on_search, send, |text| Ask::Search(text.into()));
     on!(on_pick, send, |id| Ask::Pick(id as u32));
-    on!(on_show_password, send, |show| Ask::ShowPassword(show));
-    on!(on_copy_password, send, Ask::CopyPassword);
-    on!(on_copy_user, send, Ask::CopyUser);
     on!(on_edit, send, |existing| Ask::Edit(existing));
     on!(on_make_another, send, |length, letters, digits, symbols| {
         let kinds = Kinds {
@@ -331,11 +307,25 @@ fn fixed_width() -> SharedString {
 /// does not press something that nobody could see.
 const UNCOVER: Duration = Duration::from_millis(150);
 
-/// Tell the window whether it is the one that somebody uses.
+/// Tell the window whether it is the one that somebody uses, and when they want to
+/// search. The toolkit passes a key on only if something on the page can get it.
 fn watch_front(app: &App) {
     let weak = app.as_weak();
     let front = Rc::new(Flag::new(true));
+    let control = Flag::new(false);
     app.window().on_winit_window_event(move |_, event| {
+        match event {
+            WindowEvent::ModifiersChanged(now) => control.set(now.state().control_key()),
+            WindowEvent::KeyboardInput { event, .. }
+                if control.get()
+                    && event.state == ElementState::Pressed
+                    && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("f"))
+                    && weak.upgrade().is_some_and(|app| app.invoke_look()) =>
+            {
+                return EventResult::PreventDefault;
+            }
+            _ => {}
+        }
         if let WindowEvent::Focused(now) = *event {
             front.set(now);
             let set = |weak: &slint::Weak<App>, now| {
@@ -401,6 +391,7 @@ pub fn run(mut vault: Vault, memory: Memory) -> Result<(), String> {
     watch_front(&app);
     let (asks, asked) = channel();
     connect(&app, &asks);
+    desk::connect(&app, &asks);
     drop(asks); // the window holds the only senders
     let window = app.as_weak();
     let worker = std::thread::spawn(move || {
@@ -431,6 +422,7 @@ pub fn run(mut vault: Vault, memory: Memory) -> Result<(), String> {
         }
     });
     let ended = app.run();
+    desk::end();
     drop(app);
     let worked = worker.join();
     ended.map_err(failed)?;

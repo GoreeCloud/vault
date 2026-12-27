@@ -93,6 +93,7 @@ pub enum Ask {
     ShowPassword(bool),
     CopyPassword,
     CopyUser,
+    CopySite,
     /// Copy the password of any row, without opening it.
     CopyFrom(u32),
     /// A new entry, or with `true` a change of the picked one.
@@ -643,6 +644,7 @@ impl Vault {
             Ask::ShowPassword(show) => self.show_password(show),
             Ask::CopyPassword => return self.copy_password(),
             Ask::CopyUser => return self.copy_user(),
+            Ask::CopySite => return self.copy_site(),
             Ask::CopyFrom(id) => {
                 self.pick_another(id);
                 if self.view.picked.as_ref().is_some_and(|(it, _)| *it == id) {

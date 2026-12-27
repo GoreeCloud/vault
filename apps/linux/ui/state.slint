@@ -3,8 +3,28 @@ import { Cell } from "parts.slint";
 
 export enum Place { setting-up, locked, open, old-file }
 export enum Page { passwords, edit, backups, settings, screenshots }
-export struct Row { id: int, name: string, user: string, changed: string }
-export struct Picked { name: string, user: string, site: string, note: string, changed: string, readable: bool }
+/// The places that the sidebar leads to, and the search.
+export enum At { dashboard, logins, send, generator, totp, favorites, types, folders, collections, hidden, settings, search }
+/// What is open in front of a place.
+export enum Menu { none, add, profile, kind, folder, only, since, sort }
+/// Pages of the settings that only the window knows.
+export enum Aside { none, support, icons, assistant, move-in, devices, browsers }
+/// `kind` is a number of `Icons.kinds`, or -1 for one that cannot be read.
+export struct Row { id: int, name: string, user: string, kind: int, letter: string }
+export struct Picked {
+    name: string, user: string, site: string, note: string, changed: string,
+    kind: int, letter: string, login: bool, known: bool, favorite: bool, hidden: bool,
+    folders: string, passkeys: string,
+}
+/// A field of something that is no login. `secret` ones are covered until somebody asks.
+export struct Part { label: string, name: string, text: string, secret: bool, shown: bool }
+/// A field of the form for it. `form` is 0 for one line, 1 for several, 2 for a choice.
+export struct Blank { name: string, text: string, form: int, secret: bool, choices: [string] }
+/// `what` is 0 for a password that is used twice, 1 weak, 2 runs out soon, 3 the backup.
+export struct Glance { title: string, text: string, what: int }
+export struct Sort { name: string, count: int }
+export struct Folder { id: int, name: string, about: string }
+export struct Offer { text: string, on: bool, icon: int }
 export struct Line { title: string, text: string }
 
 /// What the window shows and what a person did. The Rust side fills the first
@@ -19,14 +39,67 @@ export global State {
     in property <string> note;
     in property <int> tone;
     in property <[string]> groups;
+    /// Where somebody is, once Vault agreed.
+    in property <At> at;
+    /// The place shows a list, and beside it what is picked.
+    in property <bool> lists;
+    in property <string> title;
+    /// There is a way back from the list to where it was chosen.
+    in property <bool> deep;
+    in property <string> nothing;
     in property <[Row]> rows;
+    /// What the plus button above the list makes, or nothing.
+    in property <string> adds;
+    in property <int> favorite-count;
+    in property <string> hero-title;
+    in property <string> hero-text;
+    in property <float> fine;
+    in property <[Glance]> looks;
+    in property <[Row]> lately;
+    in property <[Row]> favorites;
+    /// Where the tip about copying stands on the dashboard.
+    in property <int> first-login: -1;
+    in property <[Sort]> kinds;
+    in property <[Folder]> folders;
+    in property <int> folder: -1;
+    in property <string> folder-name;
+    in property <string> folder-about;
+    in property <[Row]> inside;
+    in property <bool> ready;
+    in-out property <Menu> menu;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in property <[Offer]> options;
+    /// What each filter of the search is set to.
+    in property <[string]> narrowed;
+    in-out property <string> search-text;
+    in-out property <string> near-text;
+    in property <string> found;
+    /// The search wants to be typed into.
+    in property <int> searches;
     in property <int> total;
     in property <int> picked-id: -1;
     in property <Picked> picked;
+    /// The most important secret of what is picked, by its name. Empty without one.
+    in property <string> secret;
+    /// Any secret can be read now.
     in property <bool> password-shown;
+    in property <bool> secret-shown;
     in property <[Cell]> password;
+    /// One that is too long for large letters.
+    in property <string> long;
+    in property <[Part]> parts;
     in property <[Cell]> fresh;
     in property <bool> editing;
+    /// The form is for this. Empty for a login.
+    in property <string> form-kind;
+    in property <string> form-title;
+    in property <[Blank]> blanks;
+    in property <[[Cell]]> made;
+    in property <string> made-text;
+    in property <length> made-size;
+    in property <string> made-note;
+    in property <int> made-tone;
     in property <[Line]> backups;
     in property <[Line]> copies;
     in property <int> picked-copy;
@@ -53,11 +126,39 @@ export global State {
     callback back-a-step();
     callback new-passphrase();
     callback go(Page);
+    callback visit(At);
+    callback back();
+    callback open-kind(int);
+    callback open-folder(int);
+    callback look(int);
+    /// Open something from elsewhere.
+    callback open(int);
+    callback copy-from(int);
     callback search(string);
+    callback near(string);
+    callback open-menu(Menu);
+    callback option(int);
+    callback add-here();
     callback pick(int);
     callback show-password(bool);
     callback copy-password();
     callback copy-user();
+    callback copy-site();
+    callback show-part(string, bool);
+    callback copy-part(string);
+    callback favorite(bool);
+    callback hide(bool);
+    callback new-folder(string);
+    callback rename-folder(string);
+    callback remove-folder();
+    callback reveal(string);
+    callback type-blank(int, string);
+    callback save-item(string);
+    callback leave-form();
+    callback open-aside(Aside);
+    callback generate(int, int, bool, bool, bool, bool, bool);
+    callback copy-made();
+    callback keep-made();
     callback edit(bool);
     callback make-another(int, bool, bool, bool);
     callback save(string, string, string, string);
@@ -73,8 +174,9 @@ export global State {
     callback allow-secret-screenshots(int);
     callback touched();
     callback set-lock-after(int);
-    /// The page about help, under the settings. Only the window knows it.
-    in-out property <bool> support;
+    in-out property <Aside> aside;
+    /// Which part of the settings is open.
+    in-out property <int> part;
     in property <string> version;
 }
 
@@ -105,8 +207,8 @@ export global Guide {
     in property <int> asked;
     in property <int> turn;
     in-out property <Spot> spot;
-    /// Somebody wants to type into the search.
-    in-out property <int> searches;
+    /// Whose copy button that is, or -1 for what is picked.
+    in-out property <int> copies: -1;
     callback offer();
     public function seen(up-to: int) {
         root.tip = up-to;

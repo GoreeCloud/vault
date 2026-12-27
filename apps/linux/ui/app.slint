@@ -1,133 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Guide, Line, Page, Picked, Place, Row, Spot, State } from "state.slint";
-import { Cell, Look, Press } from "parts.slint";
+import { Aside, At, Blank, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State } from "state.slint";
+import { Cell } from "parts.slint";
 import { Door } from "door.slint";
 import { Check, Locked, Old-file, Paper, Phrase } from "outside.slint";
-import { Passwords } from "passwords.slint";
+import { Side } from "side.slint";
+import { Dashboard } from "dash.slint";
+import { Lists } from "lists.slint";
+import { Folders, Generator, Hidden-door, Types } from "places.slint";
+import { Item-form } from "form.slint";
+import { Open-menu } from "menu.slint";
+import { Later, Said } from "rows.slint";
 import { Edit } from "edit.slint";
-import { Backups, Screenshots, Settings, Support } from "more.slint";
+import { Backups, Not-yet, Screenshots, Settings, Support } from "more.slint";
 import { Inside, Welcome } from "guide.slint";
 import { Tip } from "tips.slint";
 
-export { Cell, Guide, Line, Page, Picked, Place, Row, Spot, State, Theme }
-
-component Destination inherits Rectangle {
-    in property <string> text;
-    in property <string> count;
-    in property <image> icon;
-    in property <bool> here;
-    callback clicked();
-    property <color> ink: root.here ? Theme.door : Theme.pale;
-    accessible-role: tab;
-    accessible-label: root.text;
-    accessible-item-selectable: true;
-    accessible-item-selected: root.here;
-    accessible-action-default => { root.clicked(); }
-    forward-focus: keys;
-    height: 48px;
-    border-radius: 14px;
-    background: root.here ? Theme.pale : ta.has-hover ? #FFFFFF1C : transparent;
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    keys := FocusScope {
-        focus-on-click: false;
-        key-pressed(event) => {
-            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
-            reject
-        }
-    }
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            Image { source: root.icon; width: 22px; height: 22px; colorize: root.ink; accessible-role: none; }
-        }
-        Text {
-            text: root.text;
-            color: root.ink;
-            font-size: 16px;
-            font-weight: root.here ? 700 : 500;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            accessible-role: none;
-        }
-        Text { text: root.count; color: root.ink; font-size: 14px; vertical-alignment: center; accessible-role: none; }
-    }
-    if keys.has-focus : Rectangle { border-radius: 14px; border-width: 3px; border-color: Theme.amber; }
-}
-
-component Side inherits Rectangle {
-    width: 236px;
-    background: Theme.door;
-    VerticalLayout {
-        padding: 14px;
-        padding-top: 20px;
-        padding-bottom: 18px;
-        spacing: 4px;
-        HorizontalLayout {
-            padding-left: 6px;
-            padding-bottom: 20px;
-            spacing: 10px;
-            Image { source: @image-url("art/emblem.svg"); width: 46px; height: 46px; accessible-role: none; }
-            VerticalLayout {
-                alignment: center;
-                spacing: 2px;
-                Text { text: "Your vault"; color: Theme.pale; font-size: 16px; font-weight: 700; }
-                Text { text: "Preview, made-up data"; color: Theme.amber; font-size: 13px; }
-            }
-        }
-        VerticalLayout {
-            accessible-role: tab-list;
-            accessible-label: "Vault";
-            spacing: 4px;
-            Destination {
-                text: "Passwords";
-                count: State.total;
-                icon: @image-url("art/passwords.svg");
-                here: State.page == Page.passwords || State.page == Page.edit;
-                clicked => { State.support = false; State.go(Page.passwords); }
-            }
-            Destination {
-                text: "Backups";
-                icon: @image-url("art/backups.svg");
-                here: State.page == Page.backups;
-                clicked => { State.support = false; State.go(Page.backups); }
-            }
-            Destination {
-                text: "Settings";
-                icon: @image-url("art/settings.svg");
-                here: State.page == Page.settings || State.page == Page.screenshots;
-                clicked => { State.support = false; State.go(Page.settings); }
-            }
-        }
-        Rectangle { vertical-stretch: 1; }
-        Press {
-            text: "Lock now";
-            icon: @image-url("art/bolts.svg");
-            look: Look.amber;
-            size: 16px;
-            height: 52px;
-            clicked => { State.lock(); }
-            property <int> asked: Guide.asked;
-            changed asked => {
-                if (Guide.tip == 2) {
-                    Guide.spot = { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height };
-                }
-            }
-        }
-        Text {
-            text: State.lock-after == 1 ? "Locks after 1 minute" : "Locks after " + State.lock-after + " minutes";
-            color: Theme.pale-soft;
-            font-size: 13px;
-            horizontal-alignment: center;
-            vertical-alignment: bottom;
-            height: 26px;
-        }
-    }
-}
+export { Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State, Theme }
 
 export component App inherits Window {
     title: "Vault (preview)";
@@ -146,6 +36,8 @@ export component App inherits Window {
     // The end waits until somebody comes back from what they chose.
     property <bool> guided: !root.at-the-door && Guide.step > 0 && (Guide.step < 5 || State.page == Page.passwords);
     property <length> door-width: min(560px, root.width * 0.44);
+    property <bool> low: root.height < 760px;
+    property <bool> narrow: root.width < 1216px;
 
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
@@ -153,6 +45,12 @@ export component App inherits Window {
     property <length> wide: root.width;
     property <length> high: root.height;
     changed wide => { Guide.offer(); }
+    /// Ctrl and F search from anywhere, except from a form that would be lost.
+    public function look() -> bool {
+        if (root.at-the-door || root.guided || Guide.shown || State.page == Page.edit) { return false; }
+        State.visit(At.search);
+        return true;
+    }
     changed high => { Guide.offer(); }
 
     // Every key counts as a sign that somebody is there.
@@ -199,14 +97,29 @@ export component App inherits Window {
         }
 
         if !root.at-the-door && !root.guided : HorizontalLayout {
-            Side { }
-            if State.page == Page.passwords : Passwords { }
-            if State.page == Page.edit : Edit { low: root.height < 760px; narrow: root.width < 1216px; }
+            Side { low: root.low; narrow: root.narrow; }
+            if State.page == Page.passwords && State.lists : Lists { narrow: root.narrow; }
+            if State.page == Page.passwords && !State.lists : Rectangle {
+                horizontal-stretch: 1;
+                if State.at == At.dashboard : Dashboard { low: root.low; }
+                if State.at == At.types : Types { narrow: root.narrow; }
+                if State.at == At.folders : Folders { narrow: root.narrow; }
+                if State.at == At.hidden : Hidden-door { }
+                if State.at == At.generator : Generator { narrow: root.narrow; low: root.low; }
+                if State.at == At.send : Later { icon: @image-url("art/send.svg"); title: "Sending comes later"; text: "Vault cannot use the internet yet, so nothing can leave this computer. Sending gets a design of its own first."; }
+                if State.at == At.totp : Later { icon: @image-url("art/totp.svg"); title: "One-time codes come later"; text: "Vault will show the codes of your logins here. The part that makes them is still being checked."; }
+                if State.at == At.collections : Later { icon: @image-url("art/collections.svg"); title: "Sharing comes later"; text: "A collection shares things with other people. That needs Vault on more than one device first. Folders sort things for you alone."; }
+                if State.note != "" && (State.at == At.dashboard || State.at == At.folders) : Said { room: parent.width; y: parent.height - self.height - 24px; }
+            }
+            if State.page == Page.edit && State.form-kind == "" : Edit { low: root.low; narrow: root.narrow; }
+            if State.page == Page.edit && State.form-kind != "" : Item-form { low: root.low; narrow: root.narrow; }
             if State.page == Page.backups : Backups { }
-            if State.page == Page.settings && !State.support : Settings { }
-            if State.page == Page.settings && State.support : Support { }
+            if State.page == Page.settings && State.aside == Aside.none : Settings { narrow: root.narrow; }
+            if State.page == Page.settings && State.aside == Aside.support : Support { }
+            if State.page == Page.settings && State.aside != Aside.none && State.aside != Aside.support : Not-yet { }
             if State.page == Page.screenshots : Screenshots { }
         }
+        if State.menu != Menu.none && !root.at-the-door && !root.guided : Open-menu { }
         if Guide.shown && !root.at-the-door && !root.guided : Tip { }
     }
 

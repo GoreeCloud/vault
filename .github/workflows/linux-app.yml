@@ -41,6 +41,8 @@ jobs:
           cargo +1.99.1 fmt --manifest-path ../shared/Cargo.toml -- --check
       - name: Test what both apps do
         run: cargo +1.99.1 test --locked --offline --manifest-path ../shared/Cargo.toml
+      - name: Test what only the window does
+        run: cargo +1.99.1 test --locked --offline
       - name: Lint
         run: |
           cargo +1.99.1 clippy --locked --offline --all-targets -- -D warnings

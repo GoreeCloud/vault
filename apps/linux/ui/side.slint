@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { Theme } from "theme.slint";
+import { At, Guide, State } from "state.slint";
+import { Look, Press } from "parts.slint";
+
+component Destination inherits Rectangle {
+    in property <string> text;
+    in property <int> count;
+    in property <image> icon;
+    in property <At> to;
+    in property <bool> here: State.at == root.to || (root.to == At.dashboard && State.at == At.search);
+    in property <bool> low;
+    function clicked() { State.visit(root.to); }
+    property <color> ink: root.here ? Theme.door : Theme.pale;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.here;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    height: root.low ? 40px : 44px;
+    border-radius: 13px;
+    background: root.here ? Theme.pale : ta.has-hover ? #FFFFFF1C : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 13px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; width: 22px; height: 22px; colorize: root.ink; accessible-role: none; }
+        }
+        Text {
+            text: root.text;
+            color: root.ink;
+            font-size: 16px;
+            font-weight: root.here ? 700 : 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        if root.count > 0 : Text { text: root.count; color: root.ink; font-size: 14px; vertical-alignment: center; accessible-role: none; }
+    }
+    if keys.has-focus : Rectangle { border-radius: 13px; border-width: 3px; border-color: Theme.amber; }
+}
+
+export component Side inherits Rectangle {
+    in property <bool> low;
+    in property <bool> narrow;
+    width: root.narrow ? 228px : 248px;
+    background: Theme.door;
+    VerticalLayout {
+        padding: root.narrow ? 12px : 14px;
+        padding-top: root.low ? 16px : 20px;
+        padding-bottom: root.low ? 12px : 16px;
+        spacing: 2px;
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-bottom: root.low ? 12px : 14px;
+            spacing: 10px;
+            Image { source: @image-url("art/emblem.svg"); width: 46px; height: 46px; accessible-role: none; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text { text: "Your vault"; color: Theme.pale; font-size: 16px; font-weight: 700; }
+                Text { text: "Preview, made-up data"; color: Theme.amber; font-size: 13px; }
+            }
+        }
+        VerticalLayout {
+            accessible-role: tab-list;
+            accessible-label: "Vault";
+            spacing: 2px;
+            Destination { low: root.low; to: At.dashboard; text: "Dashboard"; icon: @image-url("art/dashboard.svg"); }
+            Destination { low: root.low; to: At.logins; text: "Logins"; icon: @image-url("art/kind-password.svg"); }
+            Destination { low: root.low; to: At.send; text: "Send"; icon: @image-url("art/send.svg"); }
+            Destination { low: root.low; to: At.generator; text: "Generator"; icon: @image-url("art/generator.svg"); }
+            VerticalLayout { padding: 6px; padding-top: root.low ? 6px : 8px; padding-bottom: root.low ? 6px : 8px; Rectangle { height: 1px; background: #3A4C80; } }
+            Destination { low: root.low; to: At.totp; text: "TOTP"; icon: @image-url("art/totp.svg"); }
+            Destination { low: root.low; to: At.favorites; text: "Favorites"; icon: @image-url("art/favorites.svg"); count: State.favorite-count; }
+            Destination { low: root.low; to: At.types; text: "Types"; icon: @image-url("art/types.svg"); }
+            Destination { low: root.low; to: At.folders; text: "Folders"; icon: @image-url("art/folders.svg"); count: State.folders.length; }
+            Destination { low: root.low; to: At.collections; text: "Collections"; icon: @image-url("art/collections.svg"); }
+            Destination { low: root.low; to: At.hidden; text: "Hidden Items"; icon: @image-url("art/hidden.svg"); }
+            Destination { low: root.low; to: At.settings; text: "Settings"; icon: @image-url("art/settings.svg"); }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Press {
+            text: "Lock now";
+            icon: @image-url("art/bolts.svg");
+            look: Look.amber;
+            size: 16px;
+            height: 48px;
+            clicked => { State.lock(); }
+            property <int> asked: Guide.asked;
+            changed asked => {
+                if (Guide.tip == 2) {
+                    Guide.spot = { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height };
+                }
+            }
+        }
+        Text {
+            text: State.lock-after == 1 ? "Locks after 1 minute" : "Locks after " + State.lock-after + " minutes";
+            color: Theme.pale-soft;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: bottom;
+            height: 24px;
+        }
+    }
+}

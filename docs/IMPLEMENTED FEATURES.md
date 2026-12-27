@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.41 |
-| Last edited | 2026-12-26T04:33:07-06:00 |
+| Internal revision | rev.42 |
+| Last edited | 2026-12-26T18:09:24-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -15,7 +15,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | Noticing on a phone that all files were put back | [`apps/shared`, `apps/android`](PHONE-COUNTER.md) | Part of the preview for Android. Tested on an emulator only |
 | Restoring a copy after a lost counter | [`core/chamber`](LOST-COUNTER.md) | Tested component. The trial program and both previews have a screen for it |
 | What a password entry holds, and making passwords | [`core/passwords`](PASSWORD-ENTRY.md) | Tested component, made-up data |
-| A first app for Linux | [`apps/linux`](../apps/linux/README.md) | Preview. Makes every password itself and accepts no real one |
+| A first app for Linux | [`apps/linux`](../apps/linux/README.md) | Preview, with a sidebar, a dashboard, every kind of item, folders and the generator. Made-up data only |
 | What a note, an SSH key, a token and a record of your own hold | [`core/records`](RECORDS.md) | Tested component, made-up data |
 | [Cards, bank accounts, personal details, Wi-Fi and 12 more kinds](ITEM-KINDS.md), with a check for typing mistakes | `core/records`, `apps/cli` | Command line only, made-up data |
 | [Moving in](MOVING-IN.md) from 1Password, Bitwarden, Vaultwarden, Proton Pass, browsers and others | `core/moving`, `apps/android`, `apps/cli` | Part of both previews. Made-up exports only, never a real one |
@@ -156,9 +156,9 @@ Copies of one chamber from several devices can be combined, and a lost device ca
 
 ## First app for Linux
 
-[A preview](../apps/linux/README.md) of the screens that the owner approved. A person can set up a vault, write down and check the recovery key, open and lock it, add, find, change, copy and remove passwords, make a backup, and choose between copies when somebody put an old file back. It locks itself, it clears the clipboard, and it covers itself while another window is in front, unless the person [allows screenshots](../apps/linux/README.md#screenshots).
+[A preview](../apps/linux/README.md) of the screens that the owner approved. A person can set up a vault, write down and check the recovery key, open and lock it, add, find, change, copy and remove passwords, make a backup, and choose between copies when somebody put an old file back. A sidebar leads to a dashboard, every kind of item, favorites, folders, hidden items, a search that can be narrowed down, and the generator. It locks itself, it clears the clipboard, and it covers itself while another window is in front, unless the person [allows screenshots](../apps/linux/README.md#screenshots).
 
-It is for made-up data only. It makes every password itself, and its counter is an ordinary file. 27 tests use the part that both apps share, without a window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
+It is for made-up data only. It makes every password of a login itself, and its counter is an ordinary file. 27 tests use the part that both apps share, without a window. One more test starts the real window on a screen that nobody sees, and uses it from setting up to restoring, with the keyboard and with what a screen reader is told. It also checks that the clipboard is cleared and that a typed passphrase is not read aloud.
 
 A third check opens it in a GNOME session on Wayland, without a monitor. Not tried: a person at a real computer, a real screen reader, other desktops, and a computer with a security chip.
 

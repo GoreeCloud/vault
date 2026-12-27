@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Guide, Page, State } from "state.slint";
+import { Aside, At, Guide, Page, State } from "state.slint";
 import { Heading, Look, Pick-row, Press, Status, Words } from "parts.slint";
+import { Later } from "rows.slint";
+import { Pane } from "places.slint";
+
+component Back inherits HorizontalLayout {
+    callback clicked();
+    alignment: start;
+    padding-left: -10px;
+    Press { text: "Settings"; spoken: "Back to the settings"; icon: @image-url("art/left.svg"); look: Look.link; size: 16px; side: 8px; clicked => { root.clicked(); } }
+}
 
 component Setting inherits VerticalLayout {
     in property <string> title;
@@ -36,9 +45,12 @@ component Paragraph inherits HorizontalLayout {
 
 export component Backups inherits VerticalLayout {
     padding: 64px;
-    padding-top: 56px;
+    padding-top: 28px;
     spacing: 16px;
-    Heading { text: "Backups"; }
+    VerticalLayout {
+        Back { clicked => { State.go(Page.settings); } }
+        Heading { text: "Backups"; }
+    }
     Paragraph { size: 17px; text: "A backup is a sealed copy of your whole vault. It opens with the passphrase that you had when you made it. In this preview it stays in the test folder. Real backups belong on another drive."; }
     HorizontalLayout { alignment: start; padding-top: 8px; Press { text: "Make a backup"; look: Look.primary; size: 17px; side: 28px; height: 52px; clicked => { State.back-up(); } } }
     Status { text: State.note; tone: State.tone; min-height: 22px; }
@@ -61,22 +73,65 @@ export component Backups inherits VerticalLayout {
     }
 }
 
-export component Settings inherits VerticalLayout {
-    padding: 64px;
-    padding-top: 56px;
-    alignment: start;
-    Heading { text: "Settings"; }
-    Rectangle { height: 24px; }
-    Rectangle { height: 2px; background: Theme.line; }
-    Setting { title: "Lock after"; about: "When nobody uses Vault. The time that the computer sleeps counts too."; value: State.lock-after == 1 ? "1 minute" : State.lock-after + " minutes"; act => { State.change-lock-after(); } }
-    Setting { title: "Clear the clipboard after"; about: "So that a copied password does not stay there."; value: State.clear-after + " seconds"; act => { State.change-clear-after(); } }
-    Setting { title: "Appearance"; about: "Light or dark."; value: Theme.dark ? "Dark" : "Light"; act => { State.change-appearance(); } }
-    Setting { title: "Screenshots"; about: "What a picture of the screen can show of Vault."; value: "Choose"; act => { State.go(Page.screenshots); } }
-    Setting { title: "Passphrase and recovery key"; about: "Changing one always changes both."; value: "Change"; act => { State.new-passphrase(); } }
-    Setting { title: "Support"; about: "The setup and the tips again, and reporting a problem."; value: "Open"; act => { State.support = true; } }
-    Rectangle { height: 24px; }
-    Paragraph { text: "Vault for Linux, preview " + State.version + ". GPL-3.0-only. Made with Slint."; }
-    Status { text: State.note; tone: State.tone; }
+export component Settings inherits HorizontalLayout {
+    in property <bool> narrow;
+    Pane {
+        title: "Settings";
+        names: ["Security", "Your vault", "AI", "This app"];
+        at: State.part;
+        narrow: root.narrow;
+        foot: "Vault for Linux, preview " + State.version + ". GPL-3.0-only. Made with Slint.";
+        go(to) => { State.part = to; }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        padding: root.narrow ? 36px : 48px;
+        padding-top: 36px;
+        alignment: start;
+        Heading { text: State.part == 0 ? "Security" : State.part == 1 ? "Your vault" : State.part == 2 ? "AI" : "This app"; }
+        Rectangle { height: 22px; }
+        Rectangle { height: 2px; background: Theme.line; }
+        if State.part == 0 : VerticalLayout {
+            Setting { title: "Lock after"; about: "When nobody uses Vault. The time that the computer sleeps counts too."; value: State.lock-after == 1 ? "1 minute" : State.lock-after + " minutes"; act => { State.change-lock-after(); } }
+            Setting { title: "Clear the clipboard after"; about: "So that a copied password does not stay there."; value: State.clear-after + " seconds"; act => { State.change-clear-after(); } }
+            Setting { title: "Screenshots"; about: "What a picture of the screen can show of Vault."; value: "Choose"; act => { State.go(Page.screenshots); } }
+            Setting { title: "Passphrase and recovery key"; about: "Changing one always changes both."; value: "Change"; act => { State.new-passphrase(); } }
+        }
+        if State.part == 1 : VerticalLayout {
+            Setting { title: "Backups"; about: "Keep one somewhere else."; value: "Open"; act => { State.go(Page.backups); } }
+            Setting { title: "Move in from another app"; about: "1Password, Bitwarden, Proton Pass and more."; value: "Open"; act => { State.aside = Aside.move-in; } }
+            Setting { title: "Devices"; about: "Only this computer."; value: "Open"; act => { State.aside = Aside.devices; } }
+            Setting { title: "Browsers"; about: "Fill in your logins on websites."; value: "Off"; act => { State.aside = Aside.browsers; } }
+            Setting { title: "Website icons"; about: "Off for your privacy. Vault shows the first letter."; value: "Off"; act => { State.aside = Aside.icons; } }
+        }
+        if State.part == 2 : VerticalLayout {
+            Setting { title: "GoreeCloud AI server or OpenRouter"; about: "Nothing is connected, and Vault asks nobody."; value: "Off"; act => { State.aside = Aside.assistant; } }
+        }
+        if State.part == 3 : VerticalLayout {
+            Setting { title: "Appearance"; about: "Light or dark."; value: Theme.dark ? "Dark" : "Light"; act => { State.change-appearance(); } }
+            Setting { title: "Support"; about: "The setup and the tips again, and reporting a problem."; value: "Open"; act => { State.aside = Aside.support; } }
+        }
+        Rectangle { height: 16px; }
+        Status { text: State.note; tone: State.tone; }
+    }
+}
+
+/// What the settings can only say yet.
+export component Not-yet inherits VerticalLayout {
+    property <Aside> what: State.aside;
+    VerticalLayout { padding-left: 24px; padding-top: 20px; Back { clicked => { State.aside = Aside.none; } } }
+    Later {
+        vertical-stretch: 1;
+        icon: root.what == Aside.icons ? @image-url("art/kind-password.svg") : root.what == Aside.assistant ? @image-url("art/assistant.svg")
+            : root.what == Aside.move-in ? @image-url("art/kind-other.svg") : root.what == Aside.devices ? @image-url("art/devices.svg") : @image-url("art/kind-password.svg");
+        title: root.what == Aside.icons ? "Website icons are off" : root.what == Aside.assistant ? "AI is off"
+            : root.what == Aside.move-in ? "Moving in comes later here" : root.what == Aside.devices ? "Only this computer" : "Filling in comes later";
+        text: root.what == Aside.icons ? "Vault shows the first letter of each login and asks no website for anything. Turning icons on comes later, when Vault can use the internet."
+            : root.what == Aside.assistant ? "Nothing is connected, and Vault asks nobody. Connecting an AI server or OpenRouter comes later, when Vault can use the internet."
+            : root.what == Aside.move-in ? "The command line of Vault can already read exports of other apps. The pages for it come to this window later."
+            : root.what == Aside.devices ? "Your vault is on this computer and nowhere else. Using it on several devices comes later."
+            : "Vault cannot talk to a browser yet. Copy a password with one click until then.";
+    }
 }
 
 export component Support inherits VerticalLayout {
@@ -89,11 +144,7 @@ export component Support inherits VerticalLayout {
         address.copy();
         root.said = "Address copied.";
     }
-    HorizontalLayout {
-        alignment: start;
-        padding-left: -10px;
-        Press { text: "Settings"; spoken: "Back to the settings"; icon: @image-url("art/left.svg"); look: Look.link; size: 16px; side: 8px; clicked => { State.support = false; } }
-    }
+    Back { clicked => { State.aside = Aside.none; } }
     Heading { text: "Support"; }
     Rectangle { height: 24px; }
     Rectangle { height: 2px; background: Theme.line; }
@@ -102,8 +153,7 @@ export component Support inherits VerticalLayout {
         about: "Your vault and your passphrase stay as they are.";
         value: "Begin";
         act => {
-            State.support = false;
-            State.go(Page.passwords);
+            State.visit(At.dashboard);
             Guide.go(1);
         }
     }
@@ -159,10 +209,13 @@ component Capture-choice inherits VerticalLayout {
 
 export component Screenshots inherits VerticalLayout {
     padding: 64px;
-    padding-top: 56px;
+    padding-top: 28px;
     alignment: start;
     spacing: 16px;
-    Heading { text: "Screenshots"; }
+    VerticalLayout {
+        Back { clicked => { State.go(Page.settings); } }
+        Heading { text: "Screenshots"; }
+    }
     Paragraph { size: 17px; text: "Linux has no way for an app to block screenshots, recordings and screen sharing that works on every desktop. Vault can only cover itself while you use another window. While Vault is in front, everything that it shows can be captured."; }
     HorizontalLayout {
         padding-top: 12px;
@@ -182,6 +235,5 @@ export component Screenshots inherits VerticalLayout {
             choose(to) => { State.allow-secret-screenshots(to); }
         }
     }
-    HorizontalLayout { alignment: start; padding-top: 8px; Press { text: "Back to the settings"; clicked => { State.go(Page.settings); } } }
     Status { text: State.note; tone: State.tone; }
 }
