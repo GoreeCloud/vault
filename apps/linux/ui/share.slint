@@ -88,7 +88,7 @@ export component Share inherits VerticalLayout {
     }
     Rectangle { height: root.low ? 14px : 24px; }
     HorizontalLayout {
-        Words { max-width: 760px; font-size: 15px; color: Theme.soft; text: (State.share-open ? "" : "Whoever joins this way knows the password from then on. To take it back, change it on your router. ") + "This page closes by itself after 2 minutes."; }
+        Words { max-width: 760px; font-size: 15px; color: Theme.soft; text: (State.share-open ? "" : "Whoever joins this way knows the password from then on. To take it back, change it on your router. ") + (State.lock-after > 1 ? "This page closes by itself after 2 minutes." : "Vault locks itself after 1 minute when nobody uses it."); }
         Rectangle { horizontal-stretch: 1; }
     }
     Rectangle { vertical-stretch: 1; }

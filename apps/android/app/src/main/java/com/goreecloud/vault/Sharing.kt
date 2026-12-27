@@ -62,7 +62,7 @@ private fun Told(name: String, last: Boolean, content: @Composable () -> Unit) =
     content()
 }
 
-/** For somebody who is there. Vault closes this page by itself after two minutes. */
+/** For somebody who is there. Vault closes this page by itself. */
 @Composable
 internal fun ShareWifi(keeper: Keeper, shown: Shown, wifi: Shared, window: MainActivity) = Beneath("Share this Wi-Fi", keeper::leaveForm) {
     val colors = LocalColors.current
@@ -86,7 +86,8 @@ internal fun ShareWifi(keeper: Keeper, shown: Shown, wifi: Shared, window: MainA
         }
         Say(
             (if (wifi.password == null) "" else "Whoever gets it knows the password from then on, and so does the app you send it with. ") +
-                "This page closes by itself after 2 minutes.",
+                // Locking comes first if somebody chose a shorter time for it.
+                if (shown.lockAfter > 1) "This page closes by itself after 2 minutes." else "Vault locks itself after 1 minute without a touch.",
             size = 14, color = colors.soft, align = TextAlign.Center,
         )
     }
