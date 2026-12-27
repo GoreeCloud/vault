@@ -161,8 +161,24 @@ def main():
         beside = (x + 700, y + 90, x + 1180, y + 180)
         gnome.wait(lambda: cover(gnome.picture("gnome-0-welcome"), beside) > 0.9, "it does not greet anybody", 30)
         time.sleep(1)
-        gnome.key(0xFF0D)  # Begin
-        gnome.wait(lambda: cover(gnome.picture("gnome-1-in-front"), beside) < 0.1, "it does not begin", 15)
+        presses = 0
+
+        def begun():
+            # A desktop that is still busy can lose a key. Press again only while the greeting is still there.
+            nonlocal presses
+            if presses < 3 and cover(gnome.picture("gnome-1-in-front"), beside) > 0.9:
+                presses += 1
+                gnome.key(0xFF0D)  # Begin
+            until = time.monotonic() + 10
+            while time.monotonic() < until:
+                if cover(gnome.picture("gnome-1-in-front"), beside) < 0.1:
+                    return True
+                time.sleep(0.2)
+            return False
+
+        gnome.wait(begun, "it does not begin", 40)
+        if presses > 1:
+            print(f"The desktop lost a key: Begin was pressed {presses} times.")
         time.sleep(2)
         # Inside the window, without its frame and what the other one hides.
         box = (x + 20, y + 80, min(x + width - 20, 1270), min(y + height - 20, 810))

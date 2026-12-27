@@ -800,8 +800,12 @@ def everything(phone, passed):
     phone.see("The password is hidden", 170)
     passed("the page for sharing closes by itself")
     back()
+    phone.see("Copy: Home network")
+    back()
+    phone.see("Open the sidebar")
     phone.place("Settings")
     phone.tap("Lock after")
+    phone.see("15 minutes")
     phone.tap("Lock after")
     phone.see("1 minute")
 
