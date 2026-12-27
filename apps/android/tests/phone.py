@@ -137,10 +137,11 @@ class Phone:
                         return hit
                     before = None
                     continue
-                # A busy phone can miss a swipe, so one that did nothing is not the end yet.
+                # A busy phone can miss some swipes, so one that did nothing is not the end yet.
                 still = still + 1 if now == before else 0
-                if still == 2:
+                if still == 4:
                     break
+                time.sleep(still)
                 before = now
                 self.scroll(down)
         raise AssertionError(f"not found by scrolling: {text!r}. There is: {self.said()}")

@@ -238,10 +238,16 @@ def check(phone):
     phone.picture("save-add")
     phone.tap("All my devices")
     phone.see("It is in your vault and in your backups.")
-    phone.tap("Name")
-    phone.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * 30)
-    phone.shell("input", "text", "Everywhere")
+    for _ in range(4):
+        phone.tap("Name")
+        phone.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * 30)
+        phone.shell("input", "text", "Everywhere")
+        time.sleep(1)
+        if phone.look("Everywhere"):
+            break
+        print("the name lost letters. Once more.", flush=True)  # as in type()
     phone.put_keyboard_away()
+    phone.see("Everywhere", 5)
     save()
     second = site.new()
     passed("a passkey for all devices", second.credential_device_type == "multi_device")
