@@ -36,7 +36,7 @@ def inside():
         return
     home = tempfile.mkdtemp(prefix="vault-desk-")
     os.chmod(home, 0o700)
-    keep = {name: os.environ[name] for name in ("PATH", "LANG", "SLINT_BACKEND", "VAULT_PICTURES") if name in os.environ}
+    keep = {name: os.environ[name] for name in ("PATH", "LANG", "CI", "SLINT_BACKEND", "VAULT_PICTURES") if name in os.environ}
     settings = {"VAULT_DESK": home, "HOME": home, "XDG_RUNTIME_DIR": home, "XDG_DATA_HOME": home + "/data", "TZ": "America/Chicago", "GSETTINGS_BACKEND": "memory"}
     # A bus that starts nothing but the screen reader interface.
     services = pathlib.Path(home, "services")
@@ -286,8 +286,10 @@ class Desk:
 
     def picture(self, name):
         folder = os.environ.get("VAULT_PICTURES")
-        if not folder:
-            return
+        if folder:
+            self.shot(pathlib.Path(folder) / f"{name}.png")
+
+    def shot(self, file):
         time.sleep(0.7)
         rows = b""
         for row in self.pixels():
@@ -299,7 +301,8 @@ class Desk:
             return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
         head = struct.pack(">2I5B", WIDTH, HEIGHT, 8, 2, 0, 0, 0)
         png = b"\x89PNG\r\n\x1a\n" + part(b"IHDR", head) + part(b"IDAT", zlib.compress(rows, 6)) + part(b"IEND", b"")
-        (pathlib.Path(folder) / f"{name}.png").write_bytes(png)
+        file.write_bytes(png)
+        return file
 
     def close(self):
         for process in (self.program, self.server):
