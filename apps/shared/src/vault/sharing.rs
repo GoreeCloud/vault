@@ -35,9 +35,11 @@ impl Code {
         let side = code.size();
         let count = usize::try_from(side).ok()?;
         let mut squares = Zeroizing::new(Vec::with_capacity(count * count));
-        squares.extend((0..side).flat_map(|y| (0..side).map(move |x| (x, y))).map(
-            |(x, y)| u8::from(code.get_module(x, y)),
-        ));
+        squares.extend(
+            (0..side)
+                .flat_map(|y| (0..side).map(move |x| (x, y)))
+                .map(|(x, y)| u8::from(code.get_module(x, y))),
+        );
         Some(Self {
             side: count,
             squares,

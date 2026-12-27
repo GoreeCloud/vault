@@ -346,11 +346,17 @@ fn a_wifi_is_shown_to_somebody() {
     let saved = phone.ask(json!({"ask": "save-item", "name": "Home", "parts": parts}));
     assert_eq!(saved["shared"], Value::Null);
     let shown = phone.ask(json!({"ask": "share"}));
-    assert_eq!((&shown["page"], &shown["private"]), (&json!("share"), &json!(true)));
+    assert_eq!(
+        (&shown["page"], &shown["private"]),
+        (&json!("share"), &json!(true))
+    );
     let shared = &shown["shared"];
     assert_eq!(shared["network"], "Example home");
     assert_eq!(shared["password"], "maple7-river3");
-    assert_eq!(shared["message"], "Wi-Fi: Example home\nPassword: maple7-river3");
+    assert_eq!(
+        shared["message"],
+        "Wi-Fi: Example home\nPassword: maple7-river3"
+    );
     let code = shared["code"].as_array().unwrap();
     for row in code {
         let row = row.as_str().unwrap();

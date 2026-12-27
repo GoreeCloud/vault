@@ -32,8 +32,8 @@ use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock};
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
-pub use sharing::{Code, Give, SHARED_FOR, Shared};
 pub use passkeys::{Home, NewPasskey, Offer, PasskeyAsk, PasskeyRow, This};
+pub use sharing::{Code, Give, SHARED_FOR, Shared};
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::PathBuf;
@@ -645,7 +645,9 @@ impl Vault {
                 self.view.step = 1;
                 self.view.replacing = true;
             }
-            Ask::Go(page) if !matches!(page, Page::Edit | Page::Found | Page::Moved | Page::Share) => {
+            Ask::Go(page)
+                if !matches!(page, Page::Edit | Page::Found | Page::Moved | Page::Share) =>
+            {
                 self.leave_page();
                 self.cover();
                 self.view.page = page;

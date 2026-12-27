@@ -2,8 +2,8 @@
 //! The messages, and the answer to each of them.
 
 use goreecloud_vault_app::vault::{
-    Ask, Asking, Blank, Capture, Code, Effect, Finger, Give, Home, Line, LookAt, New as NewPasskey, Page,
-    PasskeyAsk, PasskeyRow, Place, Recipe, Row, Secret, Setting, Tone, Vault, View, Website,
+    Ask, Asking, Blank, Capture, Code, Effect, Finger, Give, Home, Line, LookAt, New as NewPasskey,
+    Page, PasskeyAsk, PasskeyRow, Place, Recipe, Row, Secret, Setting, Tone, Vault, View, Website,
     WebsiteAsk,
 };
 use goreecloud_vault_passwords::Kinds;
@@ -766,7 +766,11 @@ struct Shared<'a> {
 fn rows(code: &Code) -> Vec<Secret> {
     let row = |squares: &[u8]| {
         let mut text = String::with_capacity(squares.len());
-        text.extend(squares.iter().map(|&dark| if dark == 1 { '1' } else { '0' }));
+        text.extend(
+            squares
+                .iter()
+                .map(|&dark| if dark == 1 { '1' } else { '0' }),
+        );
         Secret::new(text)
     };
     code.squares.chunks(code.side).map(row).collect()

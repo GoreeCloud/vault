@@ -136,7 +136,12 @@ mod tests {
             read("file:///tmp/My%20vault%C3%A9.csv"),
             Some("/tmp/My vaulté.csv".into())
         );
-        for other in ["https://site.example/a.json", "file://other/a", "/tmp/a", ""] {
+        for other in [
+            "https://site.example/a.json",
+            "file://other/a",
+            "/tmp/a",
+            "",
+        ] {
             assert_eq!(read(other), None, "{other}");
         }
     }

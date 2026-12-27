@@ -5,8 +5,8 @@
 use crate::export::{self, Export};
 use crate::places::{self, KINDS, Narrow, ONLY, Place as Listed, SINCE};
 use crate::window::{
-    Amount, App, Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort,
-    State, cells, model,
+    Amount, App, Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part,
+    Picked, Place, Row, Sort, State, cells, model,
 };
 use goreecloud_vault_app::vault::{self, Ask, LookAt, Note, Recipe, Secret, Tone, View};
 use goreecloud_vault_passwords::Kinds;
