@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.22 |
-| Last edited | 2026-12-26T18:09:24-06:00 |
+| Internal revision | rev.23 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond the next steps. A stage is done only when its gate is met with evidence.
@@ -24,9 +24,9 @@ No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond
 3. The same for Linux: where an app finds Keyring's counter service, and a user of its own for the open vault. This has to come from the set-up of the computer.
 4. A counter for computers without a security chip.
 5. A chamber of its own for [passkeys](PASSKEYS.md), and then [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using them quickly. [The proposal](PASSKEY-APP.md) says how it reaches the passkeys in Vault.
-6. [More kinds of items](ITEM-KINDS.md): asking again before a card or a document is shown, and codes for Wi-Fi.
+6. [More kinds of items](ITEM-KINDS.md): asking again before a card or a document is shown.
 7. [One-time codes](SCOPE.md#protected-apart), sealed apart from the passwords. The places for them are in both apps.
 8. [Icons of websites](WEBSITE-ICONS.md), off by default, once Vault has the internet permission for use on several devices or for Send.
 9. [Filling in](AUTOFILL.md): the rule for addresses, then Android, then the browser extension.
-10. [Moving in](MOVING-IN.md) from other password managers: one real export of a test account at each product, then the screens for Linux, KeePass databases and exports with a password.
+10. [Moving in](MOVING-IN.md) from other password managers: one real export of a test account at each product, then KeePass databases and exports with a password.
 11. Real blocking of screenshots, on each desktop that starts to offer it to apps.

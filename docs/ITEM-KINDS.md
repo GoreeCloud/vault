@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-26T18:09:24-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026. The list of kinds is in [`core/records`](../core/records/src/kinds.rs). [The command line](../apps/cli/README.md) and [the preview for Android](../apps/android/README.md) use it. The owner asked for "identity and Wi-Fi item types, cards, banks, ssh key generation, and much more". This says which kinds Vault gets and what each one holds. [Filling them in](AUTOFILL.md) is described apart from this.
@@ -25,7 +25,7 @@ Status: December 24, 2026. The list of kinds is in [`core/records`](../core/reco
 | Card | Name on it, number, valid until, security code, PIN, bank, phone number for blocking it | Number except the last four digits, security code, PIN |
 | Bank account | Bank, owner, kind of account, account number, routing number, IBAN, BIC, PIN, phone number | Account number and IBAN except the last four digits, PIN |
 | Personal details | Name, birthday, email addresses, phone numbers, addresses, employer | None. Not shown in a list |
-| Wi-Fi | Name of the network, password, protection, hidden or not, address and password of the router | Both passwords |
+| Wi-Fi | Name of the network (SSID), password, protection, hidden or not, address and password of the router | Both passwords |
 | Secure note | Text | Text |
 
 ### Papers
@@ -59,7 +59,7 @@ A person can add fields of their own and a note to every kind.
 
 - **Making.** Passwords, passphrases of random words, PINs, Wi-Fi passwords that are easy to type on a television, tokens, and SSH keys. SSH keys are Ed25519. RSA with 4,096 bits is only for old servers that accept nothing else, and Vault says so.
 - **SSH keys in the apps.** Make one, copy or share the public half, and see its fingerprint. The private half leaves Vault only after the passphrase, and there is no field to type one in by mistake.
-- **Wi-Fi.** Show a code that another phone can scan. It is made on the device and never stored. The picture counts as a secret for [screenshots](../apps/android/README.md#screenshots).
+- **Wi-Fi.** The apps for Android and Linux show a code that another phone can scan to join, and beside it the name (SSID) and the password. Both can be copied, and on Android sent with another app. The code is made on the device and never stored. The page counts as a secret for [screenshots](../apps/android/README.md#screenshots), and closes after 2 minutes, or earlier if Vault locks. **Whoever joined knows the password from then on.** Only a new one on the router takes that back. A network that anybody can join gives no password.
 - **Checking for typing mistakes.** Card numbers and IBANs have a check digit. If it does not fit, Vault says so and stores it all the same.
 - **Dates.** What runs out soon is shown inside of Vault. Notifications come later and never name the item.
 - **Assistants** learn that there is a card, a bank account, personal details, a document, an insurance, a membership, a medical card or a wallet, and which fields it has. They do not learn what is in any field, not even the open ones, without asking.

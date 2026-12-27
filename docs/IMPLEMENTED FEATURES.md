@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.42 |
-| Last edited | 2026-12-26T18:09:24-06:00 |
+| Internal revision | rev.43 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -17,8 +17,9 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | What a password entry holds, and making passwords | [`core/passwords`](PASSWORD-ENTRY.md) | Tested component, made-up data |
 | A first app for Linux | [`apps/linux`](../apps/linux/README.md) | Preview, with a sidebar, a dashboard, every kind of item, folders and the generator. Made-up data only |
 | What a note, an SSH key, a token and a record of your own hold | [`core/records`](RECORDS.md) | Tested component, made-up data |
-| [Cards, bank accounts, personal details, Wi-Fi and 12 more kinds](ITEM-KINDS.md), with a check for typing mistakes | `core/records`, `apps/cli` | Command line only, made-up data |
-| [Moving in](MOVING-IN.md) from 1Password, Bitwarden, Vaultwarden, Proton Pass, browsers and others | `core/moving`, `apps/android`, `apps/cli` | Part of both previews. Made-up exports only, never a real one |
+| [Cards, bank accounts, personal details, Wi-Fi and 12 more kinds](ITEM-KINDS.md), with a check for typing mistakes | `core/records`, `apps/android`, `apps/linux`, `apps/cli` | Part of all three previews, made-up data |
+| [Sharing a Wi-Fi](ITEM-KINDS.md#what-they-do) by a code that another phone scans | `apps/shared`, `apps/android`, `apps/linux` | Part of both previews. No real phone scanned it yet |
+| [Moving in](MOVING-IN.md) from 1Password, Bitwarden, Vaultwarden, Proton Pass, browsers and others | `core/moving`, `apps/android`, `apps/linux`, `apps/cli` | Part of all three previews. Made-up exports only, never a real one |
 | Making a passkey, and signing in with it | [`core/passkeys`](PASSKEYS.md) | Tested component, made-up data |
 | Saving a passkey for a website, and signing in with it | [`apps/shared`, `apps/android`](ANDROID-PASSKEYS.md) | Part of the preview for Android, from Android 14 on. Made-up browser and websites only |
 | Several passkeys in one login, choosing one, and joining two logins | [`core/records`, `apps/shared`, `apps/android`](MANY-PASSKEYS.md) | Part of the preview for Android, made-up data. No real passkey is made or used |

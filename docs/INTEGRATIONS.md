@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.6 |
-| Last edited | 2026-12-25T18:51:49-06:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -52,6 +52,9 @@ Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings 
 | `rpassword` 7.5.5 | Typing a passphrase without showing it | `apps/cli` and the trial program |
 | Slint 1.19.0, used under GPL-3.0-only | The window, and describing it to screen readers | `apps/linux` |
 | `fontique` 0.12.0 | Finding the fixed-width typeface of the computer. Slint uses it too | `apps/linux` |
+| `qrcodegen-no-heap` 1.8.1 | Drawing the code for a Wi-Fi. No memory of its own, no unsafe code, MIT | `apps/shared` |
+| `zbus` 5.19.0 | Asking the desktop for a file. Slint uses it too | `apps/linux` |
+| `percent-encoding` 2.3.2 | Reading the address of that file. Slint uses it too | `apps/linux` |
 | `arboard` 3.6.1 | The clipboard | `apps/linux` |
 | `jiff` 1.1.1 | Dates in the time zone of the device | `apps/shared` |
 | Jetpack Compose 1.13.1 and AndroidX Activity 1.13.1, under Apache-2.0 | The screens on Android, and describing them to screen readers | `apps/android` |

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-26T18:09:24-06:00 |
+| Internal revision | rev.8 |
+| Last edited | 2026-12-27T01:01:50-06:00 |
 | External edition | Not assigned |
 
 Status: December 25, 2026. The owner wrote down everything that Vault is meant to become, in 32 areas. This page compares that with what exists. It is a goal, not a description of a product: Vault is a preview, and nothing in it may hold a real password. What can be tried is in [implemented features](IMPLEMENTED%20FEATURES.md).
@@ -39,7 +39,7 @@ Status: December 25, 2026. The owner wrote down everything that Vault is meant t
 | 23 Other products | New | Each one is a decision of its own |
 | 24 Several devices | Part: [sharing a chamber](SHARED-CHAMBERS.md) | Carrying copies over a network |
 | 25 Vault as a file | Preview: works without a network or account | New: opening KeePass files |
-| 26 Moving in and out | Preview: [moving in](MOVING-IN.md), on Android and the command line | The screens for Linux, KeePass and protected exports, moving out |
+| 26 Moving in and out | Preview: [moving in](MOVING-IN.md), on Android, Linux and the command line | KeePass and protected exports, moving out |
 | 27 Backups | Preview: made by hand, stored elsewhere, brought back | New: by themselves |
 | 28 Your own server | Planned | All of it |
 | 29 Running a server | Part: a model with made-up services | All of it |
@@ -76,7 +76,7 @@ AES, Twofish and PBKDF2 are for opening files of other products. Vault's own vau
 
 Each step is useful by itself. The second one decides whether Vault may ever hold a real password, so nothing jumps ahead of it for real use.
 
-1. **What is being built:** the new layout, which both apps have, and moving in, which Linux does not have yet. Small things from the list fit here: tags, archive and trash, folders in folders, earlier passwords, several websites for one login.
+1. **What is being built:** the new layout, moving in, and sharing a Wi-Fi with somebody who is there. Both apps have them. Small things from the list fit here: tags, archive and trash, folders in folders, earlier passwords, several websites for one login.
 2. **Safe for real passwords:** a counter, a protected key and a check of who is asking, tested on real devices. [The plan](REAL-PASSWORDS.md) begins with the phone.
 3. **Every day:** filling in on Android and in the browser, one-time codes, passkeys.
 4. **Several devices and the family:** Open Sync, sharing, emergency access, backups by themselves.
