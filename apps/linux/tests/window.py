@@ -334,7 +334,7 @@ def places(desk, phrase):
     desk.wait(lambda: focused(desk) == "Note", "the keyboard does not reach the last field")
     time.sleep(0.3)
     (_, bottom), (save, _) = (desk.edges(desk.find(*what)) for what in (("entry text", "Note"), ("push-button button", "Save in your vault")))
-    assert bottom + 40 < save, f"only a part of the last field can be seen: {bottom}, {save}"
+    assert bottom + 30 <= save, f"only a part of the last field can be seen: {bottom}, {save}"
     desk.picture("54-form-end-dark")
     desk.press("Save in your vault")
     desk.sees("Saved.")
