@@ -779,7 +779,9 @@ def everything(phone, passed):
     phone.tap("Copy both")
     phone.see("Name and password copied.")
     phone.tap("Send as a text")
-    phone.see("Sharing text", 30)
+    time.sleep(3)  # Android's own list of apps
+    front = [line for line in phone.shell("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in line]
+    passed("it can be sent with an app that a person chooses", re.search("chooser|resolver", " ".join(front), re.I))
     back()
     phone.see("Send as a text")
     back()
