@@ -48,7 +48,7 @@ pub fn make(parts: Vec<(Part, File)>, to: &mut File) -> io::Result<()> {
 /// Whatever does not fit exactly is refused.
 pub fn open(mut from: File, place: impl Fn(Part) -> io::Result<File>) -> io::Result<()> {
     let mut start = Vec::new();
-    from.by_ref().take(9).read_to_end(&mut start)?;
+    (&from).take(9).read_to_end(&mut start)?;
     let Some(&[version, count]) = start.strip_prefix(MAGIC) else {
         from.seek(SeekFrom::Start(0))?;
         return io::copy(&mut from, &mut place(Part::Vault)?).map(drop);
@@ -68,7 +68,7 @@ pub fn open(mut from: File, place: impl Fn(Part) -> io::Result<File>) -> io::Res
         parts.push((part, u64::from_le_bytes(length)));
     }
     for (part, length) in parts {
-        let copied = io::copy(&mut from.by_ref().take(length), &mut place(part)?)?;
+        let copied = io::copy(&mut (&from).take(length), &mut place(part)?)?;
         if copied != length {
             return Err(wrong());
         }

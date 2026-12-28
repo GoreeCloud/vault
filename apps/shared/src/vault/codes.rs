@@ -606,8 +606,8 @@ impl Vault {
             return;
         };
         let contents = live.contents();
-        let mut there = contents.items().filter_map(|item| read_code(contents, item));
-        if there.any(|other| other.same_as(code)) {
+        let same = |item| read_code(contents, item).is_some_and(|other| other.same_as(code));
+        if contents.items().any(same) {
             self.view.note = plain("You have this code already.");
             return;
         }
