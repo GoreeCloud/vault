@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.18 |
-| Last edited | 2026-12-27T17:39:09-06:00 |
+| Internal revision | rev.19 |
+| Last edited | 2026-12-27T19:04:21-06:00 |
 | External edition | Not assigned |
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). Everything that Vault is meant to become is compared with what exists in [the whole of Vault](SCOPE.md). A model or a trial program for something does not make it a feature.
@@ -36,7 +36,7 @@ Vault Passkey is accepted when all of this is tested, on Android and on Linux:
 | [Opening with a fingerprint](FINGERPRINT.md) on Android, off until somebody turns it on. It exists in the preview | A real phone to try it on | The passphrase is asked for after a restart and at least every three days, and a newly added fingerprint opens nothing |
 | [Filling in](AUTOFILL.md) passwords, codes, cards and personal details, on Android, in browsers and on the iPhone | The apps. For the iPhone also a decision about Apple | A wrong or look-alike address is refused, and nothing is filled in or saved without consent |
 | Passkeys through the system's own interfaces | [The passkey library](PASSKEYS.md), protected keys | The site's address is checked, a person approves each use, and it works with other products |
-| One-time codes: TOTP, then HOTP | Password records | Known examples match, codes work offline, and a code is protected apart from the password it belongs to |
+| [One-time codes](ONE-TIME-CODES.md): TOTP, then HOTP | Password records | Known examples match, codes work offline, and a code is protected apart from the password it belongs to |
 | The new layout: a sidebar with TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings, four buttons for Dashboard, Logins, Send and Generator, and search at the top of the dashboard. The previews for Android and Linux have it, without codes, Send and Collections | One-time codes. Send and Collections need a design of their own | Every place can be reached by keyboard and with a screen reader, and hidden items appear in no list and no search |
 | [Icons of websites](WEBSITE-ICONS.md) for logins, off until somebody turns them on | The internet permission on Android, together with use on several devices or Send | No service in between learns the websites, nothing is asked for hidden items or with the icons turned off, and a broken picture harms nothing |
 | [More kinds of items](ITEM-KINDS.md): cards, bank accounts, personal details, Wi-Fi, documents, SSH keys made in the app, and more. The command line and the previews for Android and Linux have them | Asking again before a card is shown | Each kind has its own rules and tests |

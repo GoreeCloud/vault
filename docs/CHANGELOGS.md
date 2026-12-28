@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.49 |
-| Last edited | 2026-12-27T17:39:09-06:00 |
+| Internal revision | rev.50 |
+| Last edited | 2026-12-27T19:04:21-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
@@ -14,6 +14,7 @@ There is no release, package or deployment. Everything below uses made-up data. 
 - Move in from another password manager in the preview for Linux, with the pages that the owner approved. The desktop shows its window for choosing the file. Vault deletes that file only if somebody wants it, and only if it is still the file that it read. Made-up exports only. [How it works](MOVING-IN.md).
 - Send security problems to the private form of GoreeCloud Support. Until now both apps said that there was no private place.
 - Give the settings of the previews for Android and Linux a place for GoreeCloud Labs, as the owner approved the drawings. There is nothing to try yet, and the page says so. An update never turns an experiment on, and none may weaken the protection of a vault.
+- Propose how [one-time codes](ONE-TIME-CODES.md) are sealed apart from the passwords: a second sealed file with a key of its own, opened by the same passphrase or a finger that is asked for once more. Nothing of it is built.
 
 ## 2026-12-26
 
