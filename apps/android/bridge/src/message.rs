@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The messages, and the answer to each of them.
 
+use goreecloud_vault_app::codes::{Function, Other, Problem, Typed};
 use goreecloud_vault_app::vault::{
-    Ask, Asking, Blank, Capture, Code, Effect, Finger, Give, Home, Line, LookAt, New as NewPasskey,
-    Page, PasskeyAsk, PasskeyRow, Place, Recipe, Row, Secret, Setting, Tone, Vault, View, Website,
+    Ask, Asking, Blank, Capture, Code, CodeAsk, CodeRow, Codes, CodesLock, Effect, Finger, Give,
+    Home, Line, LookAt, New as NewPasskey, Page, PasskeyAsk, PasskeyRow, Place, Recipe, Row, Secret, Setting, Tone, Vault, View, Website,
     WebsiteAsk,
 };
 use goreecloud_vault_passwords::Kinds;
@@ -101,6 +102,44 @@ enum Message {
     Join {
         id: u32,
     },
+    CodesOpen {
+        secret: Secret,
+    },
+    CodesWithFinger {
+        secret: Zeroizing<Vec<u8>>,
+    },
+    CodesSealed {
+        sealed: Vec<u8>,
+    },
+    CodesMake {
+        secret: Secret,
+        paper: Secret,
+    },
+    CodeRead {
+        text: Secret,
+    },
+    CodeType {
+        service: String,
+        account: String,
+        key: Secret,
+        digits: u8,
+        seconds: u16,
+        #[serde(deserialize_with = "function")]
+        function: Function,
+    },
+    /// Without a login it stands by itself.
+    CodeKeep {
+        login: Option<u32>,
+    },
+    CodeLeave {},
+    /// Without a number it is the one that is new.
+    CodeCopy {
+        id: Option<u32>,
+    },
+    CodesPickCopy {
+        index: usize,
+    },
+    CodesRestore {},
     /// Which accounts could sign in to a website?
     WebsiteAccounts {
         json: String,
@@ -185,6 +224,10 @@ enum Message {
         what: Given,
     },
     BackUp {},
+    /// The latest backup into this new file.
+    Pack {
+        path: PathBuf,
+    },
     PickCopy {
         index: usize,
     },
@@ -240,6 +283,11 @@ impl From<Goes> for Home {
 fn kind<'a, D: Deserializer<'a>>(from: D) -> Result<Kind, D::Error> {
     let word = String::deserialize(from)?;
     Kind::of_word(&word).ok_or_else(|| D::Error::custom("no such kind"))
+}
+
+fn function<'a, D: Deserializer<'a>>(from: D) -> Result<Function, D::Error> {
+    let name = String::deserialize(from)?;
+    Function::from_name(&name).ok_or_else(|| D::Error::custom("no such function"))
 }
 
 /// What the generator makes.
@@ -398,6 +446,31 @@ impl From<Message> for Ask {
             Message::SecurityKey { name } => Self::Passkey(PasskeyAsk::SecurityKey(name)),
             Message::Belongs { id, on } => Self::Passkey(PasskeyAsk::Belongs(id, on)),
             Message::Join { id } => Self::Passkey(PasskeyAsk::Join(id)),
+            Message::CodesOpen { secret } => Self::Code(CodeAsk::Open(secret)),
+            Message::CodesWithFinger { secret } => Self::Code(CodeAsk::OpenWithFinger(secret)),
+            Message::CodesSealed { sealed } => Self::Code(CodeAsk::Sealed(sealed)),
+            Message::CodesMake { secret, paper } => Self::Code(CodeAsk::Make(secret, paper)),
+            Message::CodeRead { text } => Self::Code(CodeAsk::Read(text)),
+            Message::CodeType {
+                service,
+                account,
+                key,
+                digits,
+                seconds,
+                function,
+            } => Self::Code(CodeAsk::Type(Typed {
+                service,
+                account,
+                key,
+                function,
+                digits: Some(digits),
+                seconds: Some(seconds),
+            })),
+            Message::CodeKeep { login } => Self::Code(CodeAsk::Keep(login)),
+            Message::CodeLeave {} => Self::Code(CodeAsk::Leave),
+            Message::CodeCopy { id } => Self::Code(CodeAsk::Copy(id)),
+            Message::CodesPickCopy { index } => Self::Code(CodeAsk::PickCopy(index)),
+            Message::CodesRestore {} => Self::Code(CodeAsk::Restore),
             Message::WebsiteAccounts { json, origin } => {
                 Self::Website(WebsiteAsk::Accounts { json, origin })
             }
@@ -455,6 +528,7 @@ impl From<Message> for Ask {
                 Given::Both => Give::Both,
             }),
             Message::BackUp {} => Self::BackUp,
+            Message::Pack { path } => Self::Pack(path),
             Message::PickCopy { index } => Self::PickCopy(index),
             Message::Restore {} => Self::Restore,
             Message::LeaveClosed {} => Self::LeaveClosed,
@@ -500,6 +574,7 @@ struct Entry<'a> {
     twice: bool,
     soon: bool,
     passkeys: usize,
+    code: bool,
 }
 
 impl<'a> Entry<'a> {
@@ -517,6 +592,7 @@ impl<'a> Entry<'a> {
             twice: row.twice,
             soon: row.soon,
             passkeys: row.passkeys,
+            code: row.code,
         }
     }
 }
@@ -637,6 +713,132 @@ impl<'a> Told<'a> {
             Website::Refused(why) => Self::Refused(why.website_name()),
             Website::Failed => Self::Failed,
         }
+    }
+}
+
+/// One-time codes. `until` is a time in seconds since 1970, so that the screen
+/// can empty its rings by itself.
+#[derive(Serialize)]
+struct OneTime<'a> {
+    id: u32,
+    service: &'a str,
+    account: &'a str,
+    now: &'a str,
+    next: &'a str,
+    until: u64,
+    seconds: u16,
+    login: Option<u32>,
+}
+
+impl<'a> OneTime<'a> {
+    fn new(row: &'a CodeRow) -> Self {
+        Self {
+            id: row.id,
+            service: &row.service,
+            account: &row.account,
+            now: &row.now,
+            next: &row.next,
+            until: row.until,
+            seconds: row.seconds,
+            login: row.login,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct LoginFor<'a> {
+    id: u32,
+    name: &'a str,
+    user: &'a str,
+    fits: bool,
+}
+
+#[derive(Serialize)]
+struct NewCode<'a> {
+    code: OneTime<'a>,
+    logins: Vec<LoginFor<'a>>,
+    kept: bool,
+}
+
+/// `what` chooses the picture above the words.
+#[derive(Serialize)]
+struct Wrong<'a> {
+    what: &'static str,
+    title: &'a str,
+    text: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Lock<'a> {
+    lock: &'static str,
+    finger: &'static str,
+    sealed: Option<&'a [u8]>,
+    rows: Vec<OneTime<'a>>,
+    unreadable: usize,
+    new: Option<NewCode<'a>>,
+    wrong: Option<Wrong<'a>>,
+    copies: Vec<Words<'a>>,
+    picked_copy: usize,
+}
+
+impl<'a> Lock<'a> {
+    fn new(codes: &'a Codes) -> Self {
+        Self {
+            lock: match codes.lock {
+                CodesLock::None => "none",
+                CodesLock::Missing => "missing",
+                CodesLock::Shut => "shut",
+                CodesLock::Open => "open",
+            },
+            finger: finger(&codes.finger).0,
+            sealed: finger(&codes.finger).1,
+            rows: codes.rows.iter().map(OneTime::new).collect(),
+            unreadable: codes.unreadable,
+            new: codes.new.as_ref().map(|new| NewCode {
+                code: OneTime::new(&new.row),
+                logins: new
+                    .logins
+                    .iter()
+                    .map(|login| LoginFor {
+                        id: login.id,
+                        name: &login.name,
+                        user: &login.user,
+                        fits: login.fits,
+                    })
+                    .collect(),
+                kept: new.kept,
+            }),
+            wrong: codes.wrong.as_ref().map(|wrong| Wrong {
+                what: match wrong.problem {
+                    Problem::Other(Other::WiFi) => "wifi",
+                    Problem::Other(Other::Website) => "website",
+                    Problem::Other(Other::Passkey) => "passkey",
+                    _ => "code",
+                },
+                title: wrong.title,
+                text: wrong.text,
+            }),
+            copies: words(&codes.copies),
+            picked_copy: codes.picked_copy,
+        }
+    }
+}
+
+fn words(lines: &[Line]) -> Vec<Words<'_>> {
+    let words = lines.iter().map(|line| Words {
+        title: &line.title,
+        text: &line.text,
+    });
+    words.collect()
+}
+
+/// What Android sealed is told only while a fingerprint may open something.
+fn finger(finger: &Finger) -> (&'static str, Option<&[u8]>) {
+    match finger {
+        Finger::Off => ("off", None),
+        Finger::PassphraseFirst => ("passphrase-first", None),
+        Finger::Ready(sealed) => ("ready", Some(sealed)),
     }
 }
 
@@ -817,10 +1019,12 @@ struct Answer<'a> {
     /// Put this on the clipboard, and take it away again.
     copy: Option<Copied<'a>>,
     finger: &'a str,
-    /// What Android sealed. It is told only while a fingerprint may open the vault.
     sealed: Option<&'a [u8]>,
     /// Seal this so that only a finger gets it back.
     seal: Option<&'a [u8]>,
+    /// The same for the codes, with another key.
+    seal_codes: Option<&'a [u8]>,
+    codes: Lock<'a>,
     folders: Vec<Folder<'a>>,
     looks: Vec<Look<'a>>,
     /// Nothing until somebody proved again who is there.
@@ -847,13 +1051,6 @@ struct Answer<'a> {
 
 impl<'a> Answer<'a> {
     fn new(view: &'a View, effect: &'a Effect) -> Self {
-        let words = |lines: &'a [Line]| {
-            let words = lines.iter().map(|line| Words {
-                title: &line.title,
-                text: &line.text,
-            });
-            words.collect()
-        };
         let rows = view.rows.iter().map(Entry::new);
         let picked = view.picked.as_ref().map(|(id, picked)| Whole {
             id: *id,
@@ -930,21 +1127,19 @@ impl<'a> Answer<'a> {
                     text,
                     seconds: *seconds,
                 }),
-                Effect::None | Effect::Seal(_) | Effect::Website(_) => None,
+                _ => None,
             },
-            finger: match view.finger {
-                Finger::Off => "off",
-                Finger::PassphraseFirst => "passphrase-first",
-                Finger::Ready(_) => "ready",
-            },
-            sealed: match &view.finger {
-                Finger::Ready(sealed) => Some(sealed),
-                Finger::Off | Finger::PassphraseFirst => None,
-            },
+            finger: finger(&view.finger).0,
+            sealed: finger(&view.finger).1,
             seal: match effect {
                 Effect::Seal(secret) => Some(secret.as_bytes()),
-                Effect::None | Effect::Copy(..) | Effect::Website(_) => None,
+                _ => None,
             },
+            seal_codes: match effect {
+                Effect::SealCodes(secret) => Some(secret.as_bytes()),
+                _ => None,
+            },
+            codes: Lock::new(&view.codes),
             folders: view
                 .folders
                 .iter()
@@ -1019,7 +1214,7 @@ impl<'a> Answer<'a> {
             }),
             website: match effect {
                 Effect::Website(website) => Told::new(website),
-                Effect::None | Effect::Copy(..) | Effect::Seal(_) => Told::Nothing,
+                _ => Told::Nothing,
             },
         }
     }

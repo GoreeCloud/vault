@@ -36,7 +36,7 @@ impl Phone {
             up: Arc::new(move || up.load(Ordering::Relaxed)),
         };
         let vault = Vault::new(Folder::open(&path).unwrap(), clock, Device::Phone);
-        let vault = vault.with_finger(boot);
+        let vault = vault.with_finger(boot).with_codes();
         Self { path, time, vault }
     }
 
@@ -513,4 +513,70 @@ fn a_website_makes_a_passkey_and_uses_it() {
         "id": saving["id"], "home": "separate", "name": "", "on_device": true,
     }));
     assert_eq!(saved["website"], json!({"refused": "NotAllowedError"}));
+}
+
+#[test]
+fn one_time_codes_have_their_own_lock() {
+    let mut phone = Phone::ready("codes");
+    let (_, saved) = phone.add("Example Mail");
+    let login = saved["picked"]["id"].clone();
+    let link = "otpauth://totp/Example%20Mail:ada?secret=JBSWY3DPEHPK3PXPJBSWY3DP";
+    assert_eq!(saved["codes"]["lock"], "shut");
+    let shut = phone.ask(json!({"ask": "code-read", "text": link}));
+    assert_eq!((&shut["codes"]["new"], &shut["codes"]["rows"]), (&Value::Null, &json!([])));
+    let shown = phone.ask(json!({"ask": "codes-open", "secret": PHRASE}));
+    assert_eq!((&shown["codes"]["lock"], &shown["codes"]["finger"]), (&json!("open"), &json!("off")));
+
+    let shown = phone.ask(json!({"ask": "code-read", "text": link}));
+    let new = &shown["codes"]["new"];
+    assert_eq!((&new["code"]["service"], &new["kept"]), (&json!("Example Mail"), &json!(false)));
+    assert_eq!(new["code"]["until"], 1_798_027_230);
+    assert_eq!(new["logins"][0], json!({
+        "id": login, "name": "Example Mail", "user": "Zo\u{eb} \"Z\"", "fits": true,
+    }));
+    let shown = phone.ask(json!({"ask": "code-keep", "login": login}));
+    assert_eq!(shown["codes"]["new"]["kept"], true);
+    let row = &shown["codes"]["rows"][0];
+    assert_eq!((&row["login"], &row["seconds"]), (&login, &json!(30)));
+    assert_eq!(shown["rows"][0]["code"], true);
+    let (now, id) = (row["now"].clone(), row["id"].clone());
+    assert_eq!(now.as_str().unwrap().len(), 6);
+    let copied = phone.ask(json!({"ask": "code-copy", "id": id}));
+    assert_eq!(copied["copy"], json!({"text": now, "seconds": 30}));
+    let copied = phone.ask(json!({"ask": "code-copy", "id": null}));
+    assert_eq!(copied["copy"]["text"], now);
+    let left = phone.ask(json!({"ask": "code-leave"}));
+    assert_eq!(left["codes"]["new"], Value::Null);
+
+    let wrong = phone.ask(json!({"ask": "code-read", "text": "WIFI:T:nopass;S:Made up;;"}));
+    assert_eq!(wrong["codes"]["wrong"]["what"], "wifi");
+    let typed = phone.ask(json!({
+        "ask": "code-type", "service": "Club", "account": "", "key": "jbsw y3dp ehpk 3pxp",
+        "digits": 8, "seconds": 60, "function": "SHA-256",
+    }));
+    let new = &typed["codes"]["new"]["code"];
+    assert_eq!((&new["seconds"], new["now"].as_str().unwrap().len()), (&json!(60), 8));
+
+    // The finger, with a secret that is another one than that of the vault.
+    phone.ask(json!({"ask": "code-leave"}));
+    let on = phone.ask(json!({"ask": "finger-on", "secret": PHRASE}));
+    phone.ask(json!({"ask": "finger-sealed", "sealed": [1, 2, 3]}));
+    phone.ask(json!({"ask": "lock"}));
+    phone.ask(json!({"ask": "unlock", "secret": PHRASE, "recovery": false}));
+    let opened = phone.ask(json!({"ask": "codes-open", "secret": PHRASE}));
+    let secret = opened["sealCodes"].clone();
+    assert_eq!((secret.as_array().unwrap().len(), &opened["seal"]), (32, &Value::Null));
+    assert_ne!(secret, on["seal"]);
+    let ready = phone.ask(json!({"ask": "codes-sealed", "sealed": [4, 5, 6]}));
+    assert_eq!((&ready["codes"]["finger"], &ready["codes"]["sealed"]), (&json!("ready"), &json!([4, 5, 6])));
+    phone.ask(json!({"ask": "lock"}));
+    phone.ask(json!({"ask": "unlock", "secret": PHRASE, "recovery": false}));
+    let opened = phone.ask(json!({"ask": "codes-with-finger", "secret": secret}));
+    assert_eq!((&opened["codes"]["lock"], &opened["sealCodes"]), (&json!("open"), &Value::Null));
+
+    let file = phone.path.join("one-file");
+    phone.ask(json!({"ask": "back-up"}));
+    let packed = phone.ask(json!({"ask": "pack", "path": file}));
+    assert_eq!((&packed["tone"], &packed["codes"]["lock"]), (&json!("good"), &json!("open")));
+    assert!(std::fs::read(file).unwrap().starts_with(b"GCVBACK"));
 }

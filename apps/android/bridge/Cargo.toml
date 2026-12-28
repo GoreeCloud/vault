@@ -31,3 +31,6 @@ strip = "symbols"
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+# The same for looking through a picture.
+[profile.dev.package.rqrr]
+opt-level = 3
