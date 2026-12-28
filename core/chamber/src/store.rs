@@ -151,16 +151,19 @@ fn saves(tx: &Transaction<'_>, chamber: ChamberId) -> Result<Vec<Stored>, StoreE
     Ok(found)
 }
 
-/// The save that the counter calls current.
-fn current(found: Vec<Stored>, anchor: &impl Anchor) -> Result<Stored, StoreError> {
+/// Where the save is that the counter calls current.
+fn current(found: &[Stored], anchor: &impl Anchor) -> Result<usize, StoreError> {
     let mark = anchor
         .read(&found[0].header.store)
         .map_err(anchor_failed)?
         .ok_or(StoreError::Unanchored)?;
-    let mut found = found.into_iter();
-    found
-        .find(|f| f.header.mark == mark)
-        .ok_or(StoreError::Stale)
+    let mut marks = found.iter().map(|f| f.header.mark);
+    marks.position(|m| m == mark).ok_or(StoreError::Stale)
+}
+
+/// Whether this is the very next save, and under another key.
+fn follows(next: &Header, now: &Header) -> bool {
+    Some(next.mark.generation) == now.mark.generation.checked_add(1) && next.key != now.key
 }
 
 fn put(tx: &Transaction<'_>, slot: i64, sealed: &[u8]) -> rusqlite::Result<usize> {
@@ -214,6 +217,12 @@ fn claim(path: &Path) -> Result<(), StoreError> {
             StoreError::Refused
         }
     })
+}
+
+/// A save that is written and not current yet.
+pub(crate) struct Next {
+    header: Header,
+    key: ChamberKey,
 }
 
 pub struct ChamberStore<A: Anchor> {
@@ -283,12 +292,35 @@ impl<A: Anchor> ChamberStore<A> {
         anchor: A,
         chamber: ChamberId,
     ) -> Result<(Self, Body), StoreError> {
+        Self::open_as(path, unlock, anchor, chamber, false)
+    }
+
+    /// With `finish`, a prepared key counts too if `unlock` opens it, and does
+    /// not open the current save. See `LiveChamber::open_and_finish`.
+    pub(crate) fn open_as(
+        path: &Path,
+        unlock: &Unlock,
+        mut anchor: A,
+        chamber: ChamberId,
+        finish: bool,
+    ) -> Result<(Self, Body), StoreError> {
         let mut db = connect(path)?;
         let tx = lock(&mut db)?;
-        let found = saves(&tx, chamber)?;
+        let mut found = saves(&tx, chamber)?;
         drop(tx); // the file stays locked
-        let Stored { slot, sealed, .. } = current(found, &anchor)?;
-        let (header, key, body) = envelope::open(unlock, &sealed)?;
+        let at = current(&found, &anchor)?;
+        let Stored { slot, sealed, header } = found.swap_remove(at);
+        let (now, next) = (header, found.pop().filter(|_| finish));
+        let (slot, (header, key, body)) = match (envelope::open(unlock, &sealed), next) {
+            (Err(EnvelopeError::Unreadable), Some(next)) if follows(&next.header, &now) => {
+                let opened = envelope::open(unlock, &next.sealed)?;
+                anchor
+                    .advance(&now.store, now.mark, next.header.mark)
+                    .map_err(anchor_failed)?;
+                (next.slot, opened)
+            }
+            (opened, _) => (slot, opened?),
+        };
         // Only after authentication: nothing is removed on a mere claim.
         clear_all_but(&mut db, slot);
         let store = Self {
@@ -321,6 +353,13 @@ impl<A: Anchor> ChamberStore<A> {
     /// The change happens together with the save. If it is interrupted, exactly
     /// one of the two passphrases opens the chamber afterwards.
     pub(crate) fn save_with_key(&mut self, body: &Body, key: ChamberKey) -> Result<(), StoreError> {
+        let next = self.prepare(body, key)?;
+        self.switch(next)
+    }
+
+    /// The first half of a save. The current one is untouched and still counts,
+    /// and whoever does not go on to [`Self::switch`] has changed nothing.
+    pub(crate) fn prepare(&mut self, body: &Body, key: ChamberKey) -> Result<Next, StoreError> {
         if !self.certain {
             return Err(StoreError::Interrupted);
         }
@@ -339,6 +378,23 @@ impl<A: Anchor> ChamberStore<A> {
         put(&tx, free, &sealed)
             .and_then(|_| tx.commit())
             .map_err(|_| StoreError::Refused)?;
+        Ok(Next { header: next, key })
+    }
+
+    /// Remove what [`Self::prepare`] wrote.
+    pub(crate) fn forget_next(&mut self) {
+        clear_all_but(&mut self.db, self.slot);
+    }
+
+    pub(crate) fn switch(&mut self, next: Next) -> Result<(), StoreError> {
+        let Next { header: next, key } = next;
+        let Header { store, mark, .. } = self.header;
+        let free = 3 - self.slot;
+        // Something else may have been saved, or tried, meanwhile. Then this one is
+        // gone, and the counter must never name a save that is not there.
+        if !self.certain || self.header_in(free)? != Some(next) {
+            return Err(StoreError::Refused);
+        }
 
         // 2. Switch. Never to a save that nobody could find afterwards.
         self.certain = false;
@@ -384,6 +440,15 @@ impl<A: Anchor> ChamberStore<A> {
         self.header.store
     }
 
+    fn header_in(&self, slot: i64) -> Result<Option<Header>, StoreError> {
+        let sql = "SELECT sealed FROM chamber WHERE slot = ?1";
+        let mut found = self.db.prepare(sql).map_err(unreadable)?;
+        let mut found = found.query([slot]).map_err(unreadable)?;
+        let row = found.next().map_err(unreadable)?;
+        let sealed: Option<Vec<u8>> = row.map(|row| row.get(0)).transpose().map_err(unreadable)?;
+        Ok(sealed.and_then(|sealed| Header::parse(&sealed)))
+    }
+
     /// The current save exactly as it is stored.
     pub(crate) fn sealed(&self) -> Result<Vec<u8>, StoreError> {
         if !self.certain {
@@ -410,7 +475,15 @@ impl<A: Anchor> ChamberStore<A> {
 pub fn check(path: &Path, anchor: &impl Anchor, chamber: ChamberId) -> Result<(), StoreError> {
     let mut db = connect(path)?;
     let tx = lock(&mut db)?;
-    current(saves(&tx, chamber)?, anchor).map(drop)
+    current(&saves(&tx, chamber)?, anchor).map(drop)
+}
+
+/// Whether a second save lies beside the current one, because something was
+/// interrupted. Nothing is authenticated here.
+pub fn interrupted(path: &Path, chamber: ChamberId) -> Result<bool, StoreError> {
+    let mut db = connect(path)?;
+    let tx = lock(&mut db)?;
+    Ok(saves(&tx, chamber)?.len() > 1)
 }
 
 /// Open a copy without asking whether it is current. Newest first; a copy made

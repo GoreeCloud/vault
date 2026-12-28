@@ -166,6 +166,25 @@ impl ChamberKey {
         self.label == other.label && self.locks == other.locks && self.ended == other.ended
     }
 
+    /// A key for another chamber, with the secrets that a person has already.
+    /// `None` unless both open this one: nobody may depend on a recovery key
+    /// that was typed wrong.
+    pub(crate) fn beside(
+        &self,
+        passphrase: &Passphrase,
+        recovery: &RecoveryKey,
+    ) -> Result<Option<Self>, UnlockError> {
+        for unlock in [Unlock::Passphrase(passphrase), Unlock::Recovery(recovery)] {
+            match unlock.secret(&self.locks) {
+                Ok(secret) if secret == self.secret => {}
+                Ok(_) | Err(UnlockError::Wrong) => return Ok(None),
+                Err(error) => return Err(error),
+            }
+        }
+        let new = Proposal::with(passphrase, recovery.clone(), Ended::new())?;
+        Ok(Some(new.key))
+    }
+
     #[cfg(test)]
     pub(crate) fn for_test(byte: u8) -> Self {
         Self {
@@ -214,7 +233,30 @@ impl Proposal {
     }
 
     pub(crate) fn ending(passphrase: &Passphrase, ended: Ended) -> Result<Self, UnlockError> {
-        let recovery = RecoveryKey::generate()?;
+        Self::with(passphrase, RecoveryKey::generate()?, ended)
+    }
+
+    /// For a second chamber that the same passphrase and the same recovery key
+    /// open. It has a key and locks of its own, so opening one of the two gives
+    /// away nothing about the other. For one that exists, see
+    /// `LiveChamber::propose_beside`.
+    pub fn beside(&self, passphrase: &Passphrase) -> Result<Self, UnlockError> {
+        self.beside_ending(passphrase, Ended::new())
+    }
+
+    pub(crate) fn beside_ending(
+        &self,
+        passphrase: &Passphrase,
+        ended: Ended,
+    ) -> Result<Self, UnlockError> {
+        Self::with(passphrase, self.recovery.clone(), ended)
+    }
+
+    fn with(
+        passphrase: &Passphrase,
+        recovery: RecoveryKey,
+        ended: Ended,
+    ) -> Result<Self, UnlockError> {
         let secret = random()?;
         let mut locks = [0; LOCKS];
         let (first, second) = locks.split_at_mut(LOCK);
@@ -438,6 +480,16 @@ mod tests {
         }
         assert!(a.confirm("").is_none());
         assert!(a.confirm(&b.recovery_text()).is_none());
+        // One beside it has the same secrets and nothing else in common.
+        let beside = a.beside(&secret).unwrap();
+        assert!(beside.recovery == a.recovery && beside.key.secret != a.key.secret);
+        assert_ne!(beside.key.label, a.key.label);
+        let locks = [a.key.locks.0, beside.key.locks.0];
+        assert!((0..LOCKS / 8).all(|at| locks[0][at * 8..][..8] != locks[1][at * 8..][..8]));
+        let unlocks = [Unlock::Passphrase(&secret), Unlock::Recovery(&a.recovery)];
+        for unlock in unlocks {
+            assert!(unlock.secret(&beside.key.locks).unwrap() == beside.key.secret);
+        }
         let confirmed = a.confirm(&a.recovery_text()).unwrap();
         assert!(confirmed.secret == a.key.secret && confirmed.agrees_with(&a.key));
     }

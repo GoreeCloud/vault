@@ -250,6 +250,18 @@ impl Device {
         Ok(Proposal::ending(passphrase, self.next_ended(loss))?)
     }
 
+    /// With the recovery key of `other`, so that both chambers keep the same one.
+    pub fn propose_beside(
+        &self,
+        passphrase: &Passphrase,
+        other: &Proposal,
+    ) -> Result<Proposal, Refusal> {
+        if self.is_old(passphrase)? {
+            return Err(Refusal::OldPassphrase);
+        }
+        Ok(other.beside_ending(passphrase, self.next_ended(false))?)
+    }
+
     fn change(&self, key: ChamberKey, loss: bool, contents: Contents) -> Result<Self, Refusal> {
         if key.ended != self.next_ended(loss) {
             return Err(Refusal::Outdated);

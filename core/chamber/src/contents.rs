@@ -50,6 +50,26 @@ pub struct ItemId {
     pub(crate) index: u32,
 }
 
+impl ItemId {
+    /// To name an item from outside of its chamber. As secret as a save label.
+    pub fn to_bytes(self) -> [u8; 24] {
+        let mut bytes = [0; 24];
+        bytes[..16].copy_from_slice(&self.save.0);
+        bytes[16..].copy_from_slice(&u64::from(self.index).to_be_bytes());
+        bytes
+    }
+
+    /// Whether there is such an item is another question.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        let (save, index) = bytes.split_first_chunk::<16>()?;
+        let index = u64::from_be_bytes(index.try_into().ok()?);
+        Some(Self {
+            save: SaveLabel(*save),
+            index: index.try_into().ok()?,
+        })
+    }
+}
+
 /// One value of an item. No `Debug`: the payload would be printed.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Value {
