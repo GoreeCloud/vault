@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-27T01:01:50-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-27T19:04:21-06:00 |
 | External edition | Not assigned |
 
 Status: December 25, 2026. The owner wrote down everything that Vault is meant to become, in 32 areas. This page compares that with what exists. It is a goal, not a description of a product: Vault is a preview, and nothing in it may hold a real password. What can be tried is in [implemented features](IMPLEMENTED%20FEATURES.md).
@@ -49,7 +49,7 @@ Status: December 25, 2026. The owner wrote down everything that Vault is meant t
 
 ## Protected apart
 
-The list settles a question that was open: **one-time codes are sealed apart from the passwords, with a key of their own.** They can still be shown beside their login. Then opening the passwords alone does not give away the codes. The same holds for the secrets of people, groups, machines and AI agents.
+The list settles a question that was open: **one-time codes are sealed apart from the passwords, with a key of their own.** They can still be shown beside their login. [How that could work](ONE-TIME-CODES.md) is a proposal. Then opening the passwords alone does not give away the codes. The same holds for the secrets of people, groups, machines and AI agents.
 
 ## Where the list meets an earlier decision
 
