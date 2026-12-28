@@ -522,9 +522,15 @@ fn two_touches_open_both() {
     phone.code(CodeAsk::Sealed(vec![6; 60]));
     phone.start();
     phone.ask(Ask::FingerOpen(vault.into()));
-    assert_eq!((phone.view().place, phone.lock()), (Place::Open, CodesLock::Shut));
+    assert_eq!(
+        (phone.view().place, phone.lock()),
+        (Place::Open, CodesLock::Shut)
+    );
     phone.code(CodeAsk::OpenWithFinger(codes.into()));
-    assert_eq!((phone.lock(), phone.services()), (CodesLock::Open, vec!["Example Mail"]));
+    assert_eq!(
+        (phone.lock(), phone.services()),
+        (CodesLock::Open, vec!["Example Mail"])
+    );
 }
 
 #[test]
