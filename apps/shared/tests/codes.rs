@@ -507,6 +507,26 @@ fn a_finger_opens_the_codes_with_a_key_of_its_own() {
     assert_eq!(phone.view().place, Place::Locked);
 }
 
+/// Nobody types anything, and both are open.
+#[test]
+fn two_touches_open_both() {
+    let (mut phone, _) = Phone::with_a_code();
+    let Effect::Seal(vault) = phone.ask(Ask::FingerOn(secret(PHRASE))) else {
+        panic!("{:?}", phone.said());
+    };
+    let vault = vault.as_bytes().to_vec();
+    phone.ask(Ask::FingerSealed(vec![5; 60]));
+    phone.ask(Ask::Lock);
+    phone.unlock(PHRASE);
+    let codes = kept(phone.open_codes(PHRASE)).unwrap();
+    phone.code(CodeAsk::Sealed(vec![6; 60]));
+    phone.start();
+    phone.ask(Ask::FingerOpen(vault.into()));
+    assert_eq!((phone.view().place, phone.lock()), (Place::Open, CodesLock::Shut));
+    phone.code(CodeAsk::OpenWithFinger(codes.into()));
+    assert_eq!((phone.lock(), phone.services()), (CodesLock::Open, vec!["Example Mail"]));
+}
+
 #[test]
 fn the_passphrase_comes_first_for_the_codes_too() {
     let (mut phone, _) = Phone::with_a_code();

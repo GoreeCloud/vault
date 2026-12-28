@@ -325,7 +325,6 @@ impl Vault {
     /// this finishes it. The recovery key opens the codes too, because both get new
     /// secrets then.
     pub(super) fn codes_after(&mut self, unlock: &Unlock, recovery: bool) {
-        self.look_for_codes();
         if self.apart.is_none() {
             return;
         }
@@ -340,6 +339,7 @@ impl Vault {
         }
     }
 
+    /// With every opening of the vault, whatever opened it.
     pub(super) fn look_for_codes(&mut self) {
         if let Some(apart) = &mut self.apart {
             apart.there = self.folder.has_codes();
@@ -428,7 +428,6 @@ impl Vault {
     /// codes yet.
     pub(super) fn bring_codes(&mut self, number: u32, unlock: &Unlock, recovery: bool) {
         self.view.note = good("Your vault is back.");
-        self.look_for_codes();
         if self.apart.is_none() {
             return;
         }

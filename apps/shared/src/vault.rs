@@ -802,6 +802,7 @@ impl Vault {
         self.view.copies.clear();
         self.view.place = Place::Open;
         self.view.page = Page::Passwords;
+        self.look_for_codes();
         self.list_backups();
         self.look_at_keys();
         self.list();
