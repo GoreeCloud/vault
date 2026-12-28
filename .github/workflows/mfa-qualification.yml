@@ -11,7 +11,7 @@ jobs:
   mfa-unit-tests:
     name: mfa-unit-tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -40,6 +40,16 @@ jobs:
         run: cargo +1.99.1 test --manifest-path core/passwords/Cargo.toml --locked -j 2
       - name: Lint password entries
         run: cargo +1.99.1 clippy --manifest-path core/passwords/Cargo.toml --locked --offline --all-targets -- -D warnings
+      - name: Check one-time code formatting
+        run: cargo +1.99.1 fmt --manifest-path core/codes/Cargo.toml -- --check
+      - name: Test one-time codes, reading them and finding them in a picture
+        run: cargo +1.99.1 test --manifest-path core/codes/Cargo.toml --locked -j 2
+      - name: Compare them with codes that Python works out by itself
+        run: |
+          cargo +1.99.1 build --manifest-path core/codes/Cargo.toml --locked --offline --example codes_for
+          python3 -I -B qualification/codes/compare.py core/codes/target/debug/examples/codes_for
+      - name: Lint one-time codes
+        run: cargo +1.99.1 clippy --manifest-path core/codes/Cargo.toml --locked --offline --all-targets -- -D warnings
       - name: Check chamber trial formatting
         run: cargo +1.99.1 fmt --manifest-path qualification/trial/Cargo.toml -- --check
       - name: Test chamber trial

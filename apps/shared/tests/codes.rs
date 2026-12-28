@@ -56,11 +56,15 @@ impl Names for Keys {
     }
 
     fn make(&self, name: &str) -> bool {
-        self.change(|names| drop(names.insert(name.into())))
+        self.change(|names| {
+            names.insert(name.into());
+        })
     }
 
     fn remove(&self, name: &str) -> bool {
-        self.change(|names| drop(names.remove(name)))
+        self.change(|names| {
+            names.remove(name);
+        })
     }
 }
 
