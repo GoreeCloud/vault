@@ -48,11 +48,14 @@ internal enum class Wish(val title: String, val says: String, val icon: String, 
 
 /** At the door: what comes after it. */
 @Composable
-internal fun Awaited(wish: Wish) = Row(
+internal fun Awaited(wish: Wish) = Awaited(wish.icon, wish.says)
+
+@Composable
+internal fun Awaited(icon: String, says: String) = Row(
     Modifier.fillMaxWidth().ruled(top = true).heightIn(min = 54.dp).padding(vertical = 10.dp),
     Arrangement.spacedBy(14.dp),
     Alignment.CenterVertically,
 ) {
-    Icon(wish.icon, LocalColors.current.wheel, 26.dp, 2f)
-    Say(wish.says, Modifier.weight(1f), 17)
+    Icon(icon, LocalColors.current.wheel, 26.dp, 2f)
+    Say(says, Modifier.weight(1f), 17)
 }

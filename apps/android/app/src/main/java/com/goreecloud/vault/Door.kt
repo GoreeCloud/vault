@@ -229,6 +229,7 @@ private fun TouchToOpen(keeper: Keeper, shown: Shown, usePassphrase: () -> Unit)
             color = colors.soft, align = TextAlign.Center,
         )
         keeper.wish?.let { Awaited(it) }
+        if (keeper.link != null) Awaited(Spot.Totp.icon, "Open it, and check the new code.")
         Box(
             Modifier
                 .align(Alignment.CenterHorizontally)
@@ -266,6 +267,7 @@ internal fun Locked(keeper: Keeper, shown: Shown) {
             Say("Use the passphrase that you had when you made it.", color = LocalColors.current.soft)
         }
         keeper.wish?.let { Awaited(it) }
+        if (keeper.link != null) Awaited(Spot.Totp.icon, "Open it, and check the new code.")
         // A key from paper is easier to type if it can be seen.
         Field(
             if (paper) "Recovery key" else "Passphrase", field,

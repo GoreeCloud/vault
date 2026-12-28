@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.goreecloud.vault
 
+import android.Manifest.permission.CAMERA
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.net.toUri
 import java.time.LocalDate
 
@@ -21,6 +28,9 @@ class MainActivity : VaultWindow() {
     }
     private val find = registerForActivityResult(OpenDocument()) { file: Uri? -> file?.let(keeper::bring) }
     private val findExport = registerForActivityResult(OpenDocument()) { file: Uri? -> file?.let(keeper::lookInto) }
+
+    private val findPicture = registerForActivityResult(PickVisualMedia()) { picture: Uri? -> picture?.let(keeper::readPicture) }
+    private val useCamera = registerForActivityResult(RequestPermission()) { keeper.code(if (it) Coding.SCAN else Coding.NO_CAMERA) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,7 +45,13 @@ class MainActivity : VaultWindow() {
 
     /** From the list of recent apps Android sends the old one again. */
     private fun look(intent: Intent) {
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Wish.of(intent)?.let(keeper::want)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        Wish.of(intent)?.let(keeper::want)
+        // Any app can send this. Vault shows what is in it, and stores nothing by itself.
+        val link = intent.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
+        if (link.scheme.equals("otpauth", ignoreCase = true)) keeper.bringLink(link.toString())
+        // The key must not wait here for the next time.
+        setIntent(Intent())
     }
 
     internal fun openPasskeySettings() {
@@ -44,9 +60,20 @@ class MainActivity : VaultWindow() {
 
     internal fun leaveTo(settings: Intent) = open { startActivity(settings) }
 
-    internal fun chooseWhereToStore() = open { store.launch("GoreeCloud Vault ${LocalDate.now()}.db") }
+    internal fun chooseWhereToStore() = open { store.launch("GoreeCloud Vault ${LocalDate.now()}.backup") }
 
     internal fun chooseBackup() = open { find.launch(arrayOf("*/*")) }
+
+    internal fun choosePicture() = open { findPicture.launch(PickVisualMediaRequest(ImageOnly)) }
+
+    /** Somebody tapped "Scan". Android asks for the camera now, and never before. */
+    internal fun scan() {
+        if (checkSelfPermission(CAMERA) == PERMISSION_GRANTED) keeper.code(Coding.SCAN) else open { useCamera.launch(CAMERA) }
+    }
+
+    internal fun openTimeSettings() = leaveTo(Intent(Settings.ACTION_DATE_SETTINGS))
+
+    internal fun openAppSettings() = leaveTo(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
 
     internal fun chooseExport() = open { findExport.launch(arrayOf("*/*")) }
 

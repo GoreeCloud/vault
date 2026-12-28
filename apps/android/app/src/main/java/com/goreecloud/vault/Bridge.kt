@@ -25,4 +25,11 @@ internal object Bridge {
      * which Vault reads and closes. So its passwords are never in this part.
      */
     external fun lookInto(file: Int, up: Long): ByteArray
+
+    /**
+     * What the square code in a picture says, or nothing. `grey` has one byte for
+     * each point, row by row. This needs no vault, so the camera may ask it at any
+     * time.
+     */
+    external fun find(wide: Int, grey: ByteArray): ByteArray
 }
