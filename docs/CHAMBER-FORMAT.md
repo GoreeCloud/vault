@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-24T13:40:00-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-27T20:08:47-06:00 |
 | External edition | Not assigned |
 
 Status: file version 2, sealed value version 4 and counter contract version 2, candidates, implemented in `core/chamber` for synthetic data. It carries no compatibility promise until it is admitted for real credentials. Decision and test evidence: [storage qualification](STORAGE-QUALIFICATION.md).
@@ -149,6 +149,20 @@ Open: take the file, find the slot whose header claims the counter's current mar
 | Any mark, and the counter does not answer | Refused |
 
 A damaged slot is ignored. If it was the current one, the chamber is refused rather than falling back to the other save.
+
+### Two chambers with the same secrets
+
+[One-time codes](ONE-TIME-CODES.md) lie in a second chamber that the passphrase and the recovery key of the first one open too. Each has its own key, salts, store label and counter entry, so neither holds anything about the other. A change of the secrets has to reach both, and nothing can change two files at once:
+
+1. In the second chamber, do step 1 of saving with the new key. It holds two saves then, and the counter still names the earlier one.
+2. Save the first chamber with its new key, completely.
+3. In the second one, do steps 2 and 3.
+
+If this stops after step 2, the secret that opens the first chamber does not open the current save of the second one, but it opens the one beside it. Opening may then do the missing steps, and only if all of this holds: the save beside it has the next number, its key is another one, and the secret opens it and proves it to be whole. Nobody without a secret of this chamber can make such a save. If the secret opens the current save, the one beside it is dropped as always.
+
+Any other save in between, or one that was only tried, makes the prepared one worthless, and step 3 is refused.
+
+### Restoring
 
 Restoring a backup never overwrites a chamber. A backup opens with the secrets it was made with, and the restored chamber keeps them. A copy made in the middle of a save can hold two saves, and both are shown. A person accepts one exact mark after seeing its age, and the contents become a new store with a new label. [When the counter is lost](LOST-COUNTER.md) explains how copies are compared.
 

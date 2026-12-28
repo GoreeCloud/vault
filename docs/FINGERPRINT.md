@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-25T23:38:06-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-27T20:08:47-06:00 |
 | External edition | Not assigned |
 
 On Android a person can open Vault with a finger in place of the passphrase. It is off until somebody turns it on. This says how it works and what it protects against. It is part of [the preview](../apps/android/README.md), for made-up data only, and no real phone has run it yet.
@@ -34,6 +34,10 @@ The locked vault shows a button for the fingerprint, and Android asks for the fi
 | The phone has no protected storage that insists on the finger itself | It cannot be turned on. Only the copy for tests makes an exception, because phones that do not exist have no such storage |
 
 It does not protect against somebody who makes you put your finger on the phone, or against a phone that was tampered with while the vault is open. The three days and the restart are rules of the program: whoever can change the program can remove them, but still needs the finger. Android calls some ways of recognizing a face as safe as a fingerprint. On such a phone the face works too.
+
+## One-time codes
+
+[They have a lock of their own](ONE-TIME-CODES.md#opening), and so a second key in the protected storage, a second secret and a second file, `finger-codes`, with the same form. It is offered when somebody opens the codes with the passphrase and a finger opens the vault already. Turning off the fingerprint ends both.
 
 ## Bytes
 

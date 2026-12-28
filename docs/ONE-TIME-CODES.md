@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-27T19:20:00-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-27T20:08:47-06:00 |
 | External edition | Not assigned |
 
-Status: December 27, 2026, a proposal. Nothing of it is built. Only [the engine that makes the codes](INTEGRATIONS.md) is in the repository. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart). This says how, for Android first and then Linux.
+Status: December 27, 2026. Built in the preview for Android, with made-up data only, and tested on an emulator. Linux comes next. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), and approved this way and its drawings on December 27.
 
 ## In short
 
@@ -39,39 +39,49 @@ The fourth line is the honest limit. A code is a second proof for the website, b
 
 ## The second file
 
-It is called `codes` and lies beside the vault. It is made together with a new vault, in the moment in which Vault has the passphrase and the recovery key in hand. So it exists in every vault, and its being there says nothing. Its size tells, to the nearest 4 KiB, about how many codes it holds.
+It is called `codes.db` and lies beside the vault. It is made together with a new vault, in the moment in which Vault has the passphrase and the recovery key in hand. So it exists in every vault, and its being there says nothing. Its size tells, to the nearest 4 KiB, about how many codes it holds.
 
 - Both files have their own random key, store label and [counter](CHAMBER-FORMAT.md#counter-contract). An old `codes` file that was put back is noticed like an old vault.
 - Both have locks for the same passphrase and the same recovery key, each with its own random salt. Making them takes twice as long as today, once.
-- **A preview vault from before** has no such file. With the first code Vault asks for the passphrase and the recovery key from the paper, and makes it.
+- **A preview vault from before** has no such file. With the first code Vault asks for the passphrase and the recovery key from the paper, and makes it. If the phone stops while a new vault is made, after the first file and before the second, it counts as such a vault too.
 
 ### Opening
 
 | How | What happens |
 | --- | --- |
-| A finger | A second key in the phone's protected storage, made and guarded like [the first one](FINGERPRINT.md). It opens the codes and nothing else. Each of the two needs a touch of its own |
-| The passphrase | Always works. After a restart of the phone and every three days it is the only way, as for the vault |
+| A finger | A second key in the phone's protected storage, made and guarded like [the first one](FINGERPRINT.md). It opens the codes and nothing else. Each of the two needs a touch of its own. Where a finger opens the vault, Vault offers this after the codes were opened with the passphrase once |
+| The passphrase | Always works. After a restart of the phone and every three days it has to come first. Once is enough for both, because it is the same one |
 | The recovery key | Opens both files, and both get a new passphrase and a new recovery key at once |
 
-The codes close when Vault locks. An open vault with closed codes shows where the codes are, never one of them.
+The codes close when Vault locks. An open vault with closed codes shows where the codes are, never one of them. As long as they are open, the whole app counts as a page with a secret, because a code can be on any login.
+
+**An old or lost file of codes** is treated like an old vault: Vault compares it with the backups, and a person chooses the copy to go on with. The passwords stay open meanwhile.
 
 ### Changing the passphrase
 
-Both files get new locks and a new key. Two files cannot change in one step, so the order is fixed: first the vault, then the codes.
+Both files get new locks and a new key. Two files cannot change in one step, so there are three:
+
+1. The changed codes are written beside the present ones. They do not count yet.
+2. The vault changes. From here on the new passphrase is the right one.
+3. The changed codes count.
 
 | The phone stops | Then |
 | --- | --- |
-| before the vault has changed | Nothing has changed |
-| between the two | The new passphrase opens the vault, and the earlier one still opens the codes. The dashboard says so at once and asks for the earlier one, to finish the change |
-| afterwards | Everything is changed |
+| before 2 | Nothing has changed. What was written beside the codes is dropped |
+| between 2 and 3 | The next opening of the vault with the new passphrase does step 3. Nobody has to do anything or remember the earlier one |
+| after 3 | Everything is changed |
 
-Vault never says "done" before both are. Changing needs the codes to be open first, so that nobody finds out later that it stopped halfway.
+[The chamber format](CHAMBER-FORMAT.md#two-chambers-with-the-same-secrets) says why this is safe. The proposal wanted to ask for the earlier passphrase in the second case. That is not needed any more, and so is the page that was drawn for it.
+
+Changing needs the codes to be open first. There is one exception: whoever opens the vault with the recovery key, while the codes have another one after an older vault was brought back, changes the vault alone. Otherwise somebody who forgot the passphrase of the codes could never change that of the vault. When somebody opens the codes later, Vault says that they still have another passphrase.
 
 ### Backups
 
-A backup becomes one file with both sealed files in it, so that nobody can forget one. It says how many parts it has and how long each is, in this order: `GCVBACK` and the version 1, then for each part its kind and its length, then the parts. Whatever does not fit exactly is refused. Backups from before hold only the vault. They can still be brought back, and Vault says that no codes are in them.
+A backup becomes one file with both sealed files in it, so that nobody can forget one. It says how many parts it has and how long each is, in this order: `GCVBACK`, the version 1 and the number of parts, then for each part its kind (1 is the vault, 2 are the codes, in this order) and its length in 8 bytes, lowest first, then the parts. Whatever does not fit exactly is refused. Backups from before hold only the vault. They can still be brought back, and Vault says that no codes are in them. On the phone itself, a backup is two files beside each other.
 
-Bringing back opens both with the secrets of that time. If only one part can be read, Vault brings that one back and says what is missing.
+Bringing back opens both with the secrets of that time. If the codes need another passphrase, the vault comes back and Vault says so. The codes then wait in the backup.
+
+While the codes are closed, Vault can tell only from a file that is the same whether a backup has all of them. If it is not, the dashboard says that they may be newer.
 
 ## What a code holds
 
@@ -86,7 +96,7 @@ One item of kind 3 in the `codes` chamber, in a new part, `core/codes`:
 | 1 | How many digits, 6 to 8 |
 | 2 | How many seconds a code lasts, 15 to 300, lowest byte first |
 | 8 | When it was last changed: seconds since 1970, lowest byte first |
-| 2 and the text | Service, 1 to 200 bytes |
+| 2 and the text | Service, 1 to 200 bytes. If a website gives only one name, it is this one |
 | 2 and the text | Account, up to 200 bytes |
 | 2 and the content | The key, 10 to 128 bytes |
 | 2 and the content | The login that it belongs to: its item ID of 24 bytes, or nothing |
@@ -110,20 +120,20 @@ Then Vault shows what it found, with the code of this moment, and a person says 
 
 **Whatever is read is foreign.** A code on a website can carry a wrong name. So Vault shows the name, and refuses another kind of code, a setting that comes twice and an unknown function. A setting that Vault does not know, such as the address of a picture, is left out and never followed. A code for a Wi-Fi or a website is named as what it is.
 
-The reading is done by [rqrr](https://github.com/WanzenBug/rqrr), which only the tests use today. It gets a part of its own in the review before it may read foreign pictures. The camera is used through Android itself, without a further library and without Google's services.
+The reading is done by [rqrr](https://github.com/WanzenBug/rqrr) in Rust, without unsafe code. If it stumbles over a picture, that counts as "nothing found". A picture has at most 16 million points, and one with several codes gives nothing, because nobody can say which one was meant. The camera is used through Android itself, without a further library and without Google's services. No picture is stored, and what was looked at is cleared.
 
 ## Using a code
 
 - The page "TOTP" and the login show the code with a ring that empties. A tap copies it, and the clipboard is cleared as for a password. In the last five seconds the next code is shown beside it.
 - A code counts as a secret: the page is covered when Vault is left, and screenshots follow the setting for passwords.
 - A screen reader says the digits one by one, and once how long the code still lasts. It does not count down aloud.
-- Codes need the right time. Vault has no way to ask for it, so the page for trouble says how to turn on Android's automatic time.
+- Codes need the right time. Vault has no way to ask for it, so the page for support leads to Android's page for it.
 
 **The command line and assistants** see the passwords only. A code will be a request of its own that a person agrees to each time, like [showing a secret](CREDENTIAL-BROKER.md).
 
 ## Moving in
 
-Codes that came along from another product lie in the record "Name, more" today, covered. Vault offers to move them to their place, together with their login. It says that they stay in earlier backups. New imports ask for the finger or the passphrase first, and then put the codes where they belong.
+**Not built yet.** Codes that came along from another product lie in the record "Name, more", covered. Vault will offer to move them to their place, together with their login, and say that they stay in earlier backups. New imports will ask for the finger or the passphrase first, and then put the codes where they belong.
 
 ## Accepted when
 
@@ -137,12 +147,24 @@ With made-up accounts only:
 - The pages match the approved drawings in light and dark, with large letters and with what a screen reader hears.
 - Each check is broken on purpose once, and a test notices.
 
+What was tested, and where:
+
+| Test | What it does |
+| --- | --- |
+| `core/codes` | RFC 6238, links, typed keys, bytes, pictures, spoiled pictures |
+| `qualification/codes` | Compares 3,000 codes with those that Python works out by itself |
+| `core/chamber/tests/pair.rs` | Two chambers with the same secrets, stopped at each point of a change |
+| `apps/shared/tests/codes.rs` | The lock, the finger, a change that stops anywhere, backups, old files, a vault from before |
+| `apps/android/tests/codes.py` | The real app on a phone that does not exist, whose camera sees a picture of a website |
+
+No real phone, no real camera and no real website was tried yet.
+
 ## Order
 
-1. `core/codes`: the bytes, reading links and the codes themselves, from the engine that is here already.
-2. The second file in `apps/shared`: making, opening, changing, backups, and the way for older preview vaults.
-3. The pages on Android, typing and links first, then pictures and the camera.
-4. Linux.
+1. Done: `core/codes`, the second file in `apps/shared`, and the pages on Android.
+2. A page for one code: another name, another login, removing it. **Until then a code cannot be changed or removed.** Its drawing comes first.
+3. Linux.
+4. Moving in.
 
 ## Later
 

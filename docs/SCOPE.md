@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.9 |
-| Last edited | 2026-12-27T19:04:21-06:00 |
+| Internal revision | rev.10 |
+| Last edited | 2026-12-27T20:08:47-06:00 |
 | External edition | Not assigned |
 
 Status: December 25, 2026. The owner wrote down everything that Vault is meant to become, in 32 areas. This page compares that with what exists. It is a goal, not a description of a product: Vault is a preview, and nothing in it may hold a real password. What can be tried is in [implemented features](IMPLEMENTED%20FEATURES.md).
@@ -19,7 +19,7 @@ Status: December 25, 2026. The owner wrote down everything that Vault is meant t
 | 3 Generator | Preview: passwords, passphrases, PINs, user names, Wi-Fi, SSH keys, tokens | Look-alike letters are always left out. New: choosing that, own separators, at least so many digits, made-up people, a list of what was made |
 | 4 Filling in | Planned: [the rules](AUTOFILL.md) | All of it. New: typing into desktop programs |
 | 5 Passkeys | Part: [the library](PASSKEYS.md), [several in one login](MANY-PASSKEYS.md), and [saving and signing in on Android](ANDROID-PASSKEYS.md) with made-up websites | Real browsers, the app of its own, other systems |
-| 6 One-time codes | Part: the engine | All screens. New: codes for Steam, reading a picture of a code, codes without any account |
+| 6 One-time codes | Part: [on Android](ONE-TIME-CODES.md), by camera, picture, link or typing | The screens for Linux, changing and removing one. New: codes for Steam |
 | 7 Email aliases | New | All of it, together with GoreeCloud Mail |
 | 8 Identities | Preview: personal details | New: several identities, linked with their logins, aliases and codes |
 | 9 Order | Preview: folders, types, favorites, hidden items | New: folders in folders, tags, archive, trash, several vaults open at once |
@@ -49,7 +49,7 @@ Status: December 25, 2026. The owner wrote down everything that Vault is meant t
 
 ## Protected apart
 
-The list settles a question that was open: **one-time codes are sealed apart from the passwords, with a key of their own.** They can still be shown beside their login. [How that could work](ONE-TIME-CODES.md) is a proposal. Then opening the passwords alone does not give away the codes. The same holds for the secrets of people, groups, machines and AI agents.
+The list settles a question that was open: **one-time codes are sealed apart from the passwords, with a key of their own.** They can still be shown beside their login. [That is built for Android](ONE-TIME-CODES.md). Opening the passwords alone does not give away the codes. The same will hold for the secrets of people, groups, machines and AI agents.
 
 ## Where the list meets an earlier decision
 

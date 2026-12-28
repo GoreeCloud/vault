@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.50 |
-| Last edited | 2026-12-27T19:04:21-06:00 |
+| Internal revision | rev.51 |
+| Last edited | 2026-12-27T20:08:47-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
@@ -15,6 +15,7 @@ There is no release, package or deployment. Everything below uses made-up data. 
 - Send security problems to the private form of GoreeCloud Support. Until now both apps said that there was no private place.
 - Give the settings of the previews for Android and Linux a place for GoreeCloud Labs, as the owner approved the drawings. There is nothing to try yet, and the page says so. An update never turns an experiment on, and none may weaken the protection of a vault.
 - Propose how [one-time codes](ONE-TIME-CODES.md) are sealed apart from the passwords: a second sealed file with a key of its own, opened by the same passphrase or a finger that is asked for once more. Nothing of it is built.
+- Show one-time codes in the preview for Android, as the owner approved the drawings. They lie in a second sealed file with a key of its own, and Vault asks once more, for a finger or the passphrase, before it shows one. A code comes in with the camera, from a picture, from a link or by typing its key, and belongs to a login or stands by itself. Vault asks for the camera only when somebody taps "Scan". A change of the passphrase that stops halfway finishes by itself. A backup is now one file with both parts, and earlier ones can still be brought back. `rqrr` 0.11.0 and TOTP-rs, which only tests used, are part of the app now. [How it works](ONE-TIME-CODES.md).
 
 ## 2026-12-26
 

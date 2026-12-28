@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-27T01:01:50-06:00 |
+| Internal revision | rev.8 |
+| Last edited | 2026-12-27T20:08:47-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -44,7 +44,8 @@ Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings 
 
 | Library | Used for | Used by |
 | --- | --- | --- |
-| TOTP-rs 6.0.0 | One-time codes | `engines/mfa`, imported source. See [the import register](../IMPORTS.md) |
+| TOTP-rs 6.0.0 | One-time codes | `engines/mfa`, imported source, by `core/codes`. See [the import register](../IMPORTS.md) |
+| `rqrr` 0.11.0 | [Finding a square code](ONE-TIME-CODES.md#adding-a-code) in a picture or in what the camera sees. No unsafe code, MIT, Apache-2.0 or ISC | `core/codes` |
 | `chacha20poly1305` 0.11.0 | Encryption | `core/chamber` |
 | `argon2` 0.6.0, `blake2` 0.11.0 | Making keys from a passphrase; finding typing mistakes and device codes | `core/chamber` |
 | `rusqlite` 0.44.0 with SQLite | Writing the chamber file safely | `core/chamber` |
