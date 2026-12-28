@@ -12,7 +12,7 @@ use goreecloud_vault_chamber::contents::{Contents, EditError, ItemId};
 use goreecloud_vault_chamber::live::LiveError;
 use goreecloud_vault_chamber::quick::{DeviceSecret, QuickLock};
 use goreecloud_vault_chamber::roster::DeviceName;
-use goreecloud_vault_chamber::store::{StoreError, interrupted};
+use goreecloud_vault_chamber::store::{StoreError, interrupted, review_backup};
 use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock};
 use goreecloud_vault_codes::{Code, Other, Problem, Typed, read, typed};
 use goreecloud_vault_passwords::Field;
@@ -119,6 +119,8 @@ pub struct Codes {
 pub(super) struct Apart {
     /// There is a file here, or in a backup.
     there: bool,
+    /// The latest backup has all of it.
+    pub(super) saved: bool,
     pub(super) live: Option<Live>,
     pub(super) proposal: Option<Proposal>,
     copies: Vec<Copy>,
@@ -170,17 +172,17 @@ fn row(id: u32, code: &Code, login: Option<u32>, now: u64) -> CodeRow {
     }
 }
 
-const ANOTHER_WAY: &str = "On the website, look for \u{201c}two-step sign-in\u{201d} or \u{201c}authenticator\u{201d}.";
-
 fn wrong(problem: Problem) -> Wrong {
     let (title, text) = match problem {
         Problem::Other(Other::WiFi) => (
             "This is a code for a Wi-Fi",
-            "Vault can read it, but it makes no codes for signing in.",
+            "Vault can read it, but it makes no codes for signing in. On the website, \
+             look for \u{201c}two-step sign-in\u{201d} or \u{201c}authenticator\u{201d}.",
         ),
         Problem::Other(Other::Website) => (
             "This is the address of a website",
-            "Vault did not open it, and it makes no codes for signing in.",
+            "Vault did not open it, and it makes no codes for signing in. On the website, \
+             look for \u{201c}two-step sign-in\u{201d} or \u{201c}authenticator\u{201d}.",
         ),
         Problem::Other(Other::Passkey) => (
             "This is a code for a passkey",
@@ -192,7 +194,8 @@ fn wrong(problem: Problem) -> Wrong {
         ),
         Problem::Other(Other::Unknown) => (
             "This is a code for something else",
-            "It makes no codes for signing in.",
+            "It makes no codes for signing in. On the website, \
+             look for \u{201c}two-step sign-in\u{201d} or \u{201c}authenticator\u{201d}.",
         ),
         Problem::Counts => (
             "This code does not use the time",
@@ -282,6 +285,7 @@ impl Vault {
         if let Some(apart) = &mut self.apart {
             *apart = Apart {
                 there: apart.there,
+                saved: apart.saved,
                 finger: apart.finger.take(),
                 ..Apart::default()
             };
@@ -317,6 +321,7 @@ impl Vault {
             copies.clear();
             lines.clear();
         }
+        self.compare_codes();
         self.mark_logins();
     }
 
@@ -444,6 +449,10 @@ impl Vault {
         match self.put_back(&found, newest(&found), true) {
             Ok((key, _)) => {
                 self.view.note = good("Your vault is back, and so are the codes.");
+                if let Some(apart) = &mut self.apart {
+                    apart.saved = true;
+                }
+                self.list();
                 if recovery && let Err(error) = self.open_codes(&Unlock::Key(&key)) {
                     self.view.note = bad(explain(error));
                 }
@@ -609,7 +618,7 @@ impl Vault {
             Ok(item) => {
                 numbers.push(item);
                 *stored = u32::try_from(numbers.len() - 1).ok();
-                self.backed_up = false;
+                self.compare_codes();
                 // The code comes first. If this stops here, the next opening of the
                 // codes tells the login.
                 match login {
@@ -637,9 +646,28 @@ impl Vault {
         }
     }
 
-    pub(super) fn codes_are_backed_up(&self) -> bool {
-        // While they are closed, only their file can say it.
-        self.apart.is_none() || self.folder.codes_are_backed_up()
+    /// Whether the latest backup has them all. While they are closed, only a file
+    /// that is the same can say so.
+    pub(super) fn compare_codes(&mut self) {
+        let Some(apart) = &mut self.apart else {
+            return;
+        };
+        let latest = self.folder.backups().first().map(|(number, _)| *number);
+        let latest = latest.and_then(|number| self.folder.codes_of(number));
+        apart.saved = match (&apart.live, latest) {
+            (Some(live), Some(path)) => {
+                let saves = review_backup(&path, &Unlock::Key(live.key()), which(true));
+                let save = saves.ok().and_then(|saves| saves.into_iter().next());
+                save.is_some_and(|save| save.contents().includes(live.contents()))
+            }
+            (Some(live), None) => live.contents().items().next().is_none(),
+            (None, _) => self.folder.codes_are_backed_up(),
+        };
+    }
+
+    /// Only this is wrong with the latest backup.
+    pub(super) fn codes_need_backup(&self) -> bool {
+        self.apart.as_ref().is_some_and(|apart| !apart.saved)
     }
 
     /// Every login that is on a list, whatever somebody looks for just now.

@@ -87,7 +87,8 @@ impl Vault {
             saves.ok()?.into_iter().next()
         });
         let all = |save: Reviewed| save.contents().includes(live.contents());
-        self.backed_up = latest.is_some_and(all) && self.codes_are_backed_up();
+        self.backed_up = latest.is_some_and(all);
+        self.compare_codes();
         self.view.backups = backups.into_iter().map(line).collect();
     }
 
