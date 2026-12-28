@@ -2,10 +2,10 @@ name: Android app
 on:
   push:
     branches: [main]
-    paths: ["apps/android/**", "apps/shared/**", "core/**", "qualification/trial/**", "qualification/passkeys/**", ".github/workflows/android-app.yml"]
+    paths: ["apps/android/**", "apps/shared/**", "core/**", "engines/mfa/**", "qualification/trial/**", "qualification/passkeys/**", ".github/workflows/android-app.yml"]
   pull_request:
     branches: [main]
-    paths: ["apps/android/**", "apps/shared/**", "core/**", "qualification/trial/**", "qualification/passkeys/**", ".github/workflows/android-app.yml"]
+    paths: ["apps/android/**", "apps/shared/**", "core/**", "engines/mfa/**", "qualification/trial/**", "qualification/passkeys/**", ".github/workflows/android-app.yml"]
   workflow_dispatch:
 permissions:
   contents: read
