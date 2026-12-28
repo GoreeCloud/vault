@@ -3,6 +3,7 @@
 //! restore the one that a person chooses.
 
 use super::words::{bad, count, explain, good, plain};
+use super::codes::{codes_in, which};
 use super::{Copy, Line, Place, Vault, chamber};
 use crate::places::Places;
 use crate::when;
@@ -19,11 +20,34 @@ fn called(copy: &Copy) -> String {
     copy.name.replace("This ", "this ")
 }
 
+/// One that nothing here is newer than.
+pub(super) fn newest(copies: &[Copy]) -> usize {
+    let is_newest = |at: &usize| {
+        let save = &copies[*at].save;
+        let mut others = copies.iter();
+        !others.any(|other| other.save.compared_with(save) == Compared::Newer)
+    };
+    (0..copies.len()).find(is_newest).unwrap_or(0)
+}
+
 impl Vault {
-    pub(super) fn look_at_copies(&mut self, unlock: &Unlock) {
-        let own = (self.device.name().to_owned(), self.folder.chamber());
+    /// Every copy that this opens, how many others there are, and whether one of
+    /// them needs another secret. With `true` they are copies of the codes.
+    pub(super) fn copies_for(&self, unlock: &Unlock, codes: bool) -> (Vec<Copy>, usize, bool) {
+        let own = match codes {
+            true => self.folder.codes(),
+            false => self.folder.chamber(),
+        };
+        let own = (self.device.name().to_owned(), own);
+        let chamber = || which(codes);
         let backups = self.folder.backups().into_iter();
-        let backups = backups.map(|(number, path)| (format!("Backup {number}"), path));
+        let backups = backups.filter_map(|(number, path)| {
+            let path = match codes {
+                true => self.folder.codes_of(number)?,
+                false => path,
+            };
+            Some((format!("Backup {number}"), path))
+        });
         let mut found: Vec<Copy> = Vec::new();
         let (mut left_out, mut wrong) = (0, false);
         for (name, path) in [own].into_iter().chain(backups) {
@@ -47,6 +71,11 @@ impl Vault {
                 }
             }
         }
+        (found, left_out, wrong)
+    }
+
+    pub(super) fn look_at_copies(&mut self, unlock: &Unlock) {
+        let (found, left_out, wrong) = self.copies_for(unlock, false);
         if found.is_empty() {
             self.view.note = bad(match (left_out, wrong) {
                 (0, _) => "The vault's file is gone, and there is no backup of it.",
@@ -57,16 +86,9 @@ impl Vault {
             });
             return;
         }
-        // Start with one that nothing here is newer than.
-        let newest = |at: &usize| {
-            let save = &found[*at].save;
-            !found
-                .iter()
-                .any(|other| other.save.compared_with(save) == Compared::Newer)
-        };
-        self.view.picked_copy = (0..found.len()).find(newest).unwrap_or(0);
+        self.view.picked_copy = newest(&found);
         self.view.copies = (0..found.len())
-            .map(|at| self.describe(&found, at))
+            .map(|at| self.describe(&found, at, false))
             .collect();
         if left_out > 0 {
             self.view.note =
@@ -120,28 +142,29 @@ impl Vault {
             });
             vault.copies = copies.collect(); // the newest is the first
             vault.view.copies = (0..vault.copies.len())
-                .map(|at| vault.describe(&vault.copies, at))
+                .map(|at| vault.describe(&vault.copies, at, false))
                 .collect();
             vault.view.picked_copy = 0;
             vault.view.place = Place::OldFile;
             vault.restore();
             if vault.view.place == Place::Open {
-                vault.view.note = good("Your vault is back.");
+                vault.bring_codes(number, unlock, recovery);
             }
         });
     }
 
-    pub(super) fn describe(&self, copies: &[Copy], at: usize) -> Line {
+    pub(super) fn describe(&self, copies: &[Copy], at: usize, codes: bool) -> Line {
         let Copy { name, save, .. } = &copies[at];
         let now = (self.clock)();
         let saved = match save.last_saved() {
             Some(seen) => format!("Last saved {}.", when::minute(seen.at, now)),
             None => "It does not say when it was saved.".into(),
         };
-        let mut text = format!(
-            "{saved} {}.",
-            count(Places::read(save.contents()).seen(save.contents()))
-        );
+        let holds = match codes {
+            true => codes_in(save.contents()),
+            false => count(Places::read(save.contents()).seen(save.contents())),
+        };
+        let mut text = format!("{saved} {holds}.");
         let others = || copies.iter().enumerate().filter(|(other, _)| *other != at);
         let lost =
             |(_, other): (_, &Copy)| save.replaced_in(&other.save) == Some(Replaced::LostDevice);
@@ -171,20 +194,28 @@ impl Vault {
         }
     }
 
-    pub(super) fn restore(&mut self) {
-        let at = self.view.picked_copy;
-        let Some(Copy { path, save, .. }) = self.copies.get(at) else {
-            return;
+    /// Restore one of these copies, and put it in its place. Says which key opens
+    /// it, and which stores it replaces.
+    pub(super) fn put_back(
+        &self,
+        copies: &[Copy],
+        at: usize,
+        codes: bool,
+    ) -> Result<(ChamberKey, BTreeSet<StoreId>), &'static str> {
+        let Copy { path, save, .. } = &copies[at];
+        let new = match codes {
+            true => self.folder.restored_codes(),
+            false => self.folder.restored(),
         };
-        let (new, counter) = (self.folder.restored(), self.folder.counter());
+        let (counter, chamber) = (self.folder.counter(), || which(codes));
         let key: ChamberKey = save.key().clone();
         let _ = std::fs::remove_file(&new); // an earlier try that was interrupted
         let unlock = Unlock::Key(&key);
         let made = restore_backup(path, &new, &unlock, counter, chamber(), save.mark());
-        // The restored vault takes the place of all that these copies are from.
+        // What is restored takes the place of all that these copies are from.
         // Before it does, make sure that none of their files opens again. If
         // that is interrupted, the person is asked again, and nothing is lost.
-        let earlier: BTreeSet<StoreId> = self.copies.iter().map(|copy| copy.save.store()).collect();
+        let earlier: BTreeSet<StoreId> = copies.iter().map(|copy| copy.save.store()).collect();
         let mut counter = self.folder.counter();
         let ready = made.map(drop).and_then(|()| {
             let mut stores = earlier.iter();
@@ -192,16 +223,29 @@ impl Vault {
         });
         if let Err(error) = ready {
             let _ = std::fs::remove_file(&new); // not in use yet
-            self.view.note = bad(explain(LiveError::Store(error)));
+            return Err(explain(LiveError::Store(error)));
+        }
+        match self.folder.put_restored_in_place(codes) {
+            Ok(()) => Ok((key, earlier)),
+            Err(_) => Err(
+                "What was restored could not be put in its place. Your copies are as they were.",
+            ),
+        }
+    }
+
+    pub(super) fn restore(&mut self) {
+        let at = self.view.picked_copy;
+        if at >= self.copies.len() {
             return;
         }
-        if self.folder.put_restored_in_place().is_err() {
-            self.view.note = bad(
-                "The restored vault could not be put in its place. Your copies are as they were.",
-            );
-            return;
-        }
-        match self.open(&unlock) {
+        let (key, earlier) = match self.put_back(&self.copies, at, false) {
+            Ok(done) => done,
+            Err(why) => {
+                self.view.note = bad(why);
+                return;
+            }
+        };
+        match self.open(&Unlock::Key(&key)) {
             Ok(()) => {
                 // Otherwise this device would be on the list of devices twice.
                 let named = self.live.as_mut().map_or(Ok(()), |live| {

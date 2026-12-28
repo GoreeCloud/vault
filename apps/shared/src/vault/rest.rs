@@ -8,7 +8,7 @@ use crate::when;
 use goreecloud_vault_chamber::review::Reviewed;
 use goreecloud_vault_chamber::store::review_backup;
 use goreecloud_vault_chamber::unlock::Unlock;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const LOCK_AFTER: [u64; 3] = [1, 5, 15];
 const CLEAR_AFTER: [u64; 3] = [15, 30, 60];
@@ -26,7 +26,9 @@ impl Vault {
             return;
         };
         let key = live.key().clone();
-        drop(live); // see `Folder::back_up`
+        let codes = self.apart.as_mut().and_then(|apart| apart.live.take());
+        let other = codes.as_ref().map(|codes| codes.key().clone());
+        drop((live, codes)); // see `Folder::back_up`
         let made = self.folder.back_up();
         let page = self.view.page;
         if let Err(error) = self.open(&Unlock::Key(&key)) {
@@ -35,9 +37,23 @@ impl Vault {
             return;
         }
         self.view.page = page;
+        if let Some(key) = other
+            && self.open_codes(&Unlock::Key(&key)).is_ok()
+        {
+            self.list_backups();
+            self.list();
+        }
         self.view.note = match made {
             Ok(()) => good("Backup made."),
             Err(_) => bad("The backup could not be made. Your vault is not affected."),
+        };
+    }
+
+    /// The latest one, as one file.
+    pub(super) fn pack(&mut self, to: &Path) {
+        self.view.note = match self.folder.pack(to) {
+            Ok(()) => good("Backup made."),
+            Err(_) => bad("The backup could not be made into one file."),
         };
     }
 
@@ -53,7 +69,10 @@ impl Vault {
                     let when = save.last_saved().map(|seen| when::minute(seen.at, now));
                     let when = when.unwrap_or_else(|| "at a time that it does not say".into());
                     let items = count(Places::read(save.contents()).seen(save.contents()));
-                    format!("Last change {when}. {items}.")
+                    match self.folder.codes_of(number) {
+                        Some(_) => format!("Last change {when}. {items}, and the codes."),
+                        None => format!("Last change {when}. {items}."),
+                    }
                 }
                 None => "Opens only with an earlier passphrase, or it is damaged.".into(),
             };
@@ -68,7 +87,7 @@ impl Vault {
             saves.ok()?.into_iter().next()
         });
         let all = |save: Reviewed| save.contents().includes(live.contents());
-        self.backed_up = latest.is_some_and(all);
+        self.backed_up = latest.is_some_and(all) && self.codes_are_backed_up();
         self.view.backups = backups.into_iter().map(line).collect();
     }
 

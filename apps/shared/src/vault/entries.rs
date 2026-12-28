@@ -85,6 +85,7 @@ impl Vault {
         self.view.moved = None;
         self.view.shared = None;
         self.moving = None;
+        self.leave_code();
         self.view.editing = false;
         self.view.page = Page::Passwords;
     }
@@ -160,6 +161,7 @@ impl Vault {
                     let password = entry.get(Field::Password);
                     row.weak = !password.is_empty() && weak(password);
                     row.passkeys = self.passkeys_of(item);
+                    row.code = self.places.is_in(item, Place::Codes);
                     if !is_hidden && !password.is_empty() {
                         passwords.push((password.to_owned().into(), id));
                     }

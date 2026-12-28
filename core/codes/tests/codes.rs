@@ -260,7 +260,7 @@ fn the_bytes_have_one_form() {
         (8, 0),
         (20, b' '),
         (20, 0),
-        (50, 23),
+        (44, 23),
     ] {
         assert_eq!(with(at, byte), damaged, "byte {at} as {byte}");
     }

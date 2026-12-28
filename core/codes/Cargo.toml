@@ -19,3 +19,7 @@ zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 qrcodegen-no-heap = "=1.8.1"
+
+# Looking through a picture takes many times as long without it.
+[profile.dev.package.rqrr]
+opt-level = 3

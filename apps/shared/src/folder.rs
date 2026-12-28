@@ -5,6 +5,7 @@
 //! back the whole folder is not noticed. That is why this is a preview and nothing
 //! more. A phone has a better place for it.
 
+use crate::bundle::{self, Part};
 use crate::names::{NameCounter, Names};
 use goreecloud_vault_chamber::anchor::{Anchor, AnchorError, Mark, StoreId, Wear};
 use goreecloud_vault_trial::counter::FileCounter;
@@ -166,9 +167,22 @@ impl Folder {
         self.path.join("settings.txt")
     }
 
-    /// What opening with a fingerprint needs. It never goes into a backup.
-    pub fn finger(&self) -> PathBuf {
-        self.path.join("finger")
+    /// The chamber of the one-time codes.
+    pub fn codes(&self) -> PathBuf {
+        self.path.join("codes.db")
+    }
+
+    pub fn restored_codes(&self) -> PathBuf {
+        self.path.join("restored-codes.db")
+    }
+
+    /// What opening with a fingerprint needs, for the vault or with `true` for the
+    /// codes. It never goes into a backup.
+    pub fn finger(&self, codes: bool) -> PathBuf {
+        self.path.join(match codes {
+            true => "finger-codes",
+            false => "finger",
+        })
     }
 
     /// Replace a whole file. If this is interrupted, the earlier one is still there.
@@ -194,29 +208,94 @@ impl Folder {
         self.path.join(format!("backups/backup-{number}.db"))
     }
 
+    /// The codes that belong to a backup. One from before there were any has none.
+    pub fn codes_of(&self, number: u32) -> Option<PathBuf> {
+        Some(self.codes_backup(number)).filter(|path| path.symlink_metadata().is_ok())
+    }
+
+    fn codes_backup(&self, number: u32) -> PathBuf {
+        self.path.join(format!("backups/codes-{number}.db"))
+    }
+
+    /// Whether there are codes here, or in a backup.
+    pub fn has_codes(&self) -> bool {
+        let mut backups = self.backups().into_iter();
+        self.codes().symlink_metadata().is_ok()
+            || backups.any(|(number, _)| self.codes_of(number).is_some())
+    }
+
+    /// Whether the codes are byte for byte as in the latest backup.
+    pub fn codes_are_backed_up(&self) -> bool {
+        let latest = self.backups().first().map(|(number, _)| *number);
+        let kept = latest.and_then(|number| std::fs::read(self.codes_backup(number)).ok());
+        match (std::fs::read(self.codes()), kept) {
+            (Ok(now), Some(kept)) => now == kept,
+            (Err(error), None) => error.kind() == io::ErrorKind::NotFound,
+            _ => false,
+        }
+    }
+
     /// A backup from somewhere else, until it has been opened.
     pub fn brought(&self) -> PathBuf {
         self.path.join("brought.db")
     }
 
+    fn brought_codes(&self) -> PathBuf {
+        self.path.join("brought-codes.db")
+    }
+
+    /// One file with everything in it, or one from before there were codes.
     pub fn bring(&self, from: &Path) -> io::Result<()> {
         self.forget_brought();
-        let mut from = File::open(from)?;
-        io::copy(&mut from, &mut new_file(&self.brought())?).map(drop)
+        let from = File::open(from)?;
+        bundle::open(from, |part| {
+            new_file(&match part {
+                Part::Vault => self.brought(),
+                Part::Codes => self.brought_codes(),
+            })
+        })
+        .inspect_err(|_| self.forget_brought())
     }
 
     pub fn forget_brought(&self) {
         let _ = std::fs::remove_file(self.brought());
+        let _ = std::fs::remove_file(self.brought_codes());
+    }
+
+    /// The number for the next backup. Codes without their vault were left by an
+    /// interruption.
+    fn next_backup(&self) -> u32 {
+        let number = self.backups().first().map_or(1, |(n, _)| n + 1);
+        let _ = std::fs::remove_file(self.codes_backup(number));
+        number
     }
 
     /// It opened, so it becomes the latest of the backups.
     pub fn keep_brought(&self) -> io::Result<(u32, PathBuf)> {
-        let number = self.backups().first().map_or(1, |(n, _)| n + 1);
+        let number = self.next_backup();
         let to = self.backup(number);
+        // The vault comes last: only with it, it is a backup.
+        if let Ok(codes) = File::open(self.brought_codes()) {
+            codes.sync_all()?;
+            std::fs::rename(self.brought_codes(), self.codes_backup(number))?;
+        }
         File::open(self.brought())?.sync_all()?;
         std::fs::rename(self.brought(), &to)?;
         sync(&self.path.join("backups"))?;
         Ok((number, to))
+    }
+
+    /// The latest backup as one file, to keep it somewhere else.
+    pub fn pack(&self, to: &Path) -> io::Result<()> {
+        let _ = std::fs::remove_file(to); // left by an interruption
+        let (number, vault) = self.backups().into_iter().next().ok_or(io::ErrorKind::NotFound)?;
+        let mut parts = vec![(Part::Vault, File::open(vault)?)];
+        if let Some(codes) = self.codes_of(number) {
+            parts.push((Part::Codes, File::open(codes)?));
+        }
+        bundle::make(parts, &mut new_file(to)?).inspect_err(|_| {
+            let _ = std::fs::remove_file(to);
+        })
     }
 
     /// The backups, newest first.
@@ -230,28 +309,43 @@ impl Folder {
         found
     }
 
-    /// Copy the chamber's file. Only while nothing has it open: closing a second
-    /// handle to it would give up the lock of the first.
+    /// Copy the files of both chambers. Only while nothing has them open: closing a
+    /// second handle to one would give up the lock of the first.
     pub fn back_up(&self) -> io::Result<()> {
-        let number = self.backups().first().map_or(1, |(n, _)| n + 1);
-        let to = self.backup(number);
-        let copy = || {
-            let mut out = new_file(&to)?;
-            io::copy(&mut File::open(self.chamber())?, &mut out)?;
-            out.sync_all()?;
+        let number = self.next_backup();
+        let (to, codes) = (self.backup(number), self.codes_backup(number));
+        let copy = |from: File, to: &Path| {
+            let (mut from, mut out) = (from, new_file(to)?);
+            io::copy(&mut from, &mut out)?;
+            out.sync_all()
+        };
+        let both = || {
+            // The vault comes last: only with it, it is a backup.
+            match File::open(self.codes()) {
+                Ok(from) => copy(from, &codes)?,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+            copy(File::open(self.chamber())?, &to)?;
             sync(&self.path.join("backups"))
         };
-        copy().inspect_err(|_| {
-            let _ = std::fs::remove_file(&to); // half a backup is worse than none
+        both().inspect_err(|_| {
+            // Half a backup is worse than none.
+            let _ = std::fs::remove_file(&to);
+            let _ = std::fs::remove_file(&codes);
         })
     }
 
     /// Put the restored chamber in the place of the present one, which is kept
-    /// beside it. At every moment one of the two is in place.
-    pub fn put_restored_in_place(&self) -> io::Result<()> {
-        let old = self.chamber();
+    /// beside it. At every moment one of the two is in place. With `codes`, it is
+    /// the chamber of the codes.
+    pub fn put_restored_in_place(&self, codes: bool) -> io::Result<()> {
+        let (old, new, name) = match codes {
+            true => (self.codes(), self.restored_codes(), "replaced-codes"),
+            false => (self.chamber(), self.restored(), "replaced"),
+        };
         if old.symlink_metadata().is_ok() {
-            let kept = |n: u32| self.path.join(format!("replaced-{n}.db"));
+            let kept = |n: u32| self.path.join(format!("{name}-{n}.db"));
             let free = (1..)
                 .map(kept)
                 .find(|path| path.symlink_metadata().is_err());
@@ -263,7 +357,7 @@ impl Folder {
                 out.sync_all()?;
             }
         }
-        std::fs::rename(self.restored(), &old)?;
+        std::fs::rename(new, &old)?;
         sync(&self.path)
     }
 }

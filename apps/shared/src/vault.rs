@@ -2,6 +2,7 @@
 //! One vault as a person uses it: setting up, locked, open, or in need of a
 //! decision because its file is not the latest one.
 
+mod codes;
 mod coming;
 mod copies;
 mod entries;
@@ -20,6 +21,8 @@ mod words;
 use crate::folder::{Counter, Folder};
 use crate::moving::{Found, Moving};
 use crate::places::Places;
+use codes::Apart;
+pub use codes::{CodeAsk, CodeRow, Codes, CodesLock, LoginFor, NewCode, Wrong};
 pub use finger::Boot;
 use finger::Stored;
 use goreecloud_vault_catalog::ChamberId;
@@ -106,6 +109,8 @@ pub enum Ask {
     Save([String; 4]),
     Remove,
     Passkey(PasskeyAsk),
+    /// One-time codes, which have a lock of their own.
+    Code(CodeAsk),
     /// A browser asks for a website.
     Website(WebsiteAsk),
     /// The picked one becomes a favorite, or no longer is one.
@@ -141,6 +146,8 @@ pub enum Ask {
     Share,
     CopyShared(Give),
     BackUp,
+    /// Write the latest backup into this new file, with everything in it.
+    Pack(PathBuf),
     PickCopy(usize),
     Restore,
     LeaveClosed,
@@ -297,6 +304,8 @@ pub struct Row {
     pub soon: bool,
     /// How many passkeys it has, without those that are put aside.
     pub passkeys: usize,
+    /// It has a one-time code.
+    pub code: bool,
 }
 
 /// A field of an item that is no password, as it is shown.
@@ -433,6 +442,7 @@ pub struct View {
     /// What the picked login will have once the other one is joined to it. Only
     /// while a person decides.
     pub joining: Option<Joining>,
+    pub codes: Codes,
 }
 
 /// The other login of a pair, and what will become of both.
@@ -457,6 +467,8 @@ impl View {
             || self.part.is_some()
             || self.made.is_some()
             || self.shared.is_some()
+            // They can be on any page of a login.
+            || self.codes.lock == CodesLock::Open
             || self.page == Page::Edit
     }
 }
@@ -471,6 +483,8 @@ pub enum Effect {
     /// Seal this so that only a finger gets it back, and ask
     /// [`Ask::FingerSealed`] with the result.
     Seal(DeviceSecret),
+    /// The same for the codes, with a key of their own, for [`CodeAsk::Sealed`].
+    SealCodes(DeviceSecret),
     Website(Website),
 }
 
@@ -520,6 +534,8 @@ pub struct Vault {
     /// Something that cannot be undone was asked for once.
     sure: Option<Sure>,
     this: This,
+    /// The one-time codes. `None` if this app has none.
+    apart: Option<Apart>,
     /// The protected place of this device.
     device_keys: Option<Arc<dyn DeviceKeys>>,
     /// The numbers of all passkeys that work here: with a key of this device, or
@@ -557,6 +573,7 @@ impl Vault {
             backed_up: false,
             sure: None,
             this: This::default(),
+            apart: None,
             device_keys: None,
             usable: BTreeSet::new(),
             view: View {
@@ -585,6 +602,7 @@ impl Vault {
         let effect = self.act(ask);
         self.view.finger = self.finger_now();
         self.view.just_made = self.just_made();
+        self.view.codes = self.codes_now();
         effect
     }
 
@@ -645,6 +663,11 @@ impl Vault {
 
     fn inside(&mut self, ask: Ask, sure: Option<Sure>) -> Effect {
         match ask {
+            // They have to get the same one. If it stopped at closed codes later,
+            // nobody would know which passphrase is theirs.
+            Ask::NewPassphrase if self.view.codes.lock == CodesLock::Shut => {
+                self.view.note = plain("Open your codes first. They get the new passphrase too.");
+            }
             Ask::NewPassphrase => {
                 self.leave_page();
                 self.view.step = 1;
@@ -679,6 +702,7 @@ impl Vault {
             Ask::Save(parts) if self.view.page == Page::Edit => self.save(&parts),
             Ask::Remove => self.remove_picked(sure),
             Ask::Passkey(ask) => self.passkey(ask, sure),
+            Ask::Code(ask) => return self.code(ask),
             Ask::Website(ask) => return self.website(ask),
             Ask::Favorite(on) => self.favorite(on),
             Ask::Hide(on) => self.hide(on),
@@ -702,6 +726,7 @@ impl Vault {
             Ask::Share => self.share(),
             Ask::CopyShared(what) => return self.copy_shared(what),
             Ask::BackUp => self.back_up(),
+            Ask::Pack(path) => self.pack(&path),
             Ask::Setting(setting) => self.set(setting),
             Ask::FingerOn(phrase) => return self.finger_on(&phrase),
             Ask::FingerFirst => return self.finger_first(),
@@ -750,8 +775,12 @@ impl Vault {
         let gone = !self.folder.chamber().exists();
         self.with_secret(secret, recovery, |vault, unlock, wrong| {
             match vault.open(unlock) {
-                Ok(()) if !recovery => vault.passphrase_was_used(),
-                Ok(()) => {}
+                Ok(()) => {
+                    vault.codes_after(unlock, recovery);
+                    if !recovery {
+                        vault.passphrase_was_used();
+                    }
+                }
                 Err(LiveError::Store(StoreError::Stale | StoreError::Unanchored)) => {
                     vault.look_at_copies(unlock);
                 }
@@ -792,6 +821,7 @@ impl Vault {
             ..
         } = self.view;
         self.live = None;
+        self.close_codes();
         self.proposal = None;
         self.unsealed = None;
         self.made = None;

@@ -17,16 +17,19 @@ pub enum Place {
     Favorites,
     /// Its items are on no list and in no search.
     Hidden,
+    /// Its logins have a one-time code, which is in another chamber.
+    Codes,
 }
 
 impl Place {
-    const ALL: [Self; 3] = [Self::Folder, Self::Favorites, Self::Hidden];
+    const ALL: [Self; 4] = [Self::Folder, Self::Favorites, Self::Hidden, Self::Codes];
 
     fn word(self) -> &'static str {
         match self {
             Self::Folder => "folder",
             Self::Favorites => "favorites",
             Self::Hidden => "hidden",
+            Self::Codes => "codes",
         }
     }
 
@@ -36,6 +39,7 @@ impl Place {
             Self::Folder => "Folder",
             Self::Favorites => "Favorites",
             Self::Hidden => "Hidden items",
+            Self::Codes => "With a one-time code",
         }
     }
 

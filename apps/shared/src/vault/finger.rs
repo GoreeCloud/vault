@@ -8,6 +8,7 @@ use goreecloud_vault_chamber::live::LiveError;
 use goreecloud_vault_chamber::quick::{DeviceSecret, QUICK_LOCK, QuickLock};
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{Passphrase, Unlock, UnlockError};
+use std::path::Path;
 use std::sync::Arc;
 
 /// So that nobody forgets the passphrase.
@@ -39,6 +40,10 @@ pub(super) struct Stored {
 }
 
 impl Stored {
+    pub(super) fn read(path: &Path) -> Option<Self> {
+        Self::from_bytes(&std::fs::read(path).unwrap_or_default())
+    }
+
     fn to_bytes(&self) -> Vec<u8> {
         let (count, up) = (self.count.to_le_bytes(), self.up.to_le_bytes());
         [&MAGIC[..], &count, &up, &self.lock.0, &self.sealed].concat()
@@ -62,15 +67,18 @@ impl Vault {
     /// This device can check a finger.
     #[must_use]
     pub fn with_finger(mut self, boot: Boot) -> Self {
-        let bytes = std::fs::read(self.folder.finger()).unwrap_or_default();
-        self.finger = Stored::from_bytes(&bytes);
+        self.finger = Stored::read(&self.folder.finger(false));
         self.boot = Some(boot);
         self.view.finger = self.finger_now();
         self
     }
 
     pub(super) fn finger_now(&self) -> Finger {
-        let (Some(boot), Some(stored)) = (&self.boot, &self.finger) else {
+        self.ready(self.finger.as_ref())
+    }
+
+    pub(super) fn ready(&self, stored: Option<&Stored>) -> Finger {
+        let (Some(boot), Some(stored)) = (&self.boot, stored) else {
             return Finger::Off;
         };
         let since = (boot.up)().checked_sub(stored.up);
@@ -94,7 +102,7 @@ impl Vault {
             }
             Err(error) => Err(error),
         };
-        self.hand_out(made)
+        self.hand_out(made, false)
     }
 
     /// Whoever picks up an open vault must not be able to add a finger of their
@@ -111,7 +119,7 @@ impl Vault {
         match self.live.as_ref().filter(|_| self.just_made()) {
             Some(live) => {
                 let made = QuickLock::new(live.key());
-                self.hand_out(made)
+                self.hand_out(made, false)
             }
             None => {
                 self.view.note = bad("Vault needs your passphrase for this.");
@@ -120,13 +128,22 @@ impl Vault {
         }
     }
 
-    fn hand_out(&mut self, made: Result<(QuickLock, DeviceSecret), UnlockError>) -> Effect {
-        match made {
-            Ok((lock, secret)) => {
+    /// Of the vault, or with `true` of the codes.
+    pub(super) fn hand_out(
+        &mut self,
+        made: Result<(QuickLock, DeviceSecret), UnlockError>,
+        codes: bool,
+    ) -> Effect {
+        match (made, &mut self.apart) {
+            (Ok((lock, secret)), Some(apart)) if codes => {
+                apart.unsealed = Some(lock);
+                Effect::SealCodes(secret)
+            }
+            (Ok((lock, secret)), _) => {
                 self.unsealed = Some(lock);
                 Effect::Seal(secret)
             }
-            Err(error) => {
+            (Err(error), _) => {
                 self.view.note = bad(explain(LiveError::Store(match error {
                     UnlockError::NoMemory => StoreError::NoMemory,
                     _ => StoreError::Refused,
@@ -137,27 +154,30 @@ impl Vault {
     }
 
     pub(super) fn finger_sealed(&mut self, sealed: Vec<u8>) {
-        let (Some(lock), Some(boot)) = (self.unsealed.take(), &self.boot) else {
+        let lock = self.unsealed.take();
+        let Some(stored) = lock.and_then(|lock| self.sealed(lock, sealed)) else {
             return;
         };
-        if !(1..=MAX_SEALED).contains(&sealed.len()) {
-            return;
-        }
-        // The passphrase was checked just before this.
-        self.finger = Some(Stored {
-            count: boot.count,
-            up: (boot.up)(),
-            lock,
-            sealed,
-        });
+        self.finger = Some(stored);
         self.view.page = Page::Settings;
-        self.view.note = match self.store_finger() {
+        self.view.note = match self.store_finger(false) {
             true => good(
                 "Your fingerprint opens Vault now. After a restart, and at least every three \
                  days, Vault asks for the passphrase.",
             ),
             false => bad("That could not be stored, so your fingerprint does not open Vault."),
         };
+    }
+
+    /// The passphrase was checked just before this.
+    pub(super) fn sealed(&self, lock: QuickLock, sealed: Vec<u8>) -> Option<Stored> {
+        let boot = self.boot.as_ref()?;
+        (1..=MAX_SEALED).contains(&sealed.len()).then(|| Stored {
+            count: boot.count,
+            up: (boot.up)(),
+            lock,
+            sealed,
+        })
     }
 
     pub(super) fn finger_off(&mut self, changed: bool) {
@@ -197,28 +217,53 @@ impl Vault {
     }
 
     pub(super) fn passphrase_was_used(&mut self) {
-        let (Some(stored), Some(boot)) = (&mut self.finger, &self.boot) else {
+        let Some(boot) = self.boot.clone() else {
             return;
         };
-        (stored.count, stored.up) = (boot.count, (boot.up)());
-        self.store_finger();
+        // It is one passphrase for both, and somebody just remembered it.
+        for codes in [false, true] {
+            if let Some(stored) = self.stored(codes) {
+                (stored.count, stored.up) = (boot.count, (boot.up)());
+                self.store_finger(codes);
+            }
+        }
+    }
+
+    fn stored(&mut self, codes: bool) -> Option<&mut Stored> {
+        match (codes, &mut self.apart) {
+            (false, _) => self.finger.as_mut(),
+            (true, Some(apart)) => apart.finger.as_mut(),
+            (true, None) => None,
+        }
     }
 
     /// Without its file it ends with this run, so it has to end at once.
-    fn store_finger(&mut self) -> bool {
-        let bytes = self.finger.as_ref().map(Stored::to_bytes);
-        let path = self.folder.finger();
+    pub(super) fn store_finger(&mut self, codes: bool) -> bool {
+        let bytes = self.stored(codes).map(|stored| stored.to_bytes());
+        let path = self.folder.finger(codes);
         let done = bytes.is_some_and(|bytes| self.folder.store(&path, &bytes).is_ok());
-        if !done {
-            self.forget_finger();
+        match (done, codes) {
+            (true, _) => {}
+            (false, true) => self.forget_codes_finger(),
+            (false, false) => self.forget_finger(),
         }
         done
     }
 
+    /// One finger opens either both or nothing.
     pub(super) fn forget_finger(&mut self) {
         self.finger = None;
         self.unsealed = None;
-        let _ = std::fs::remove_file(self.folder.finger());
+        let _ = std::fs::remove_file(self.folder.finger(false));
+        self.forget_codes_finger();
+    }
+
+    pub(super) fn forget_codes_finger(&mut self) {
+        if let Some(apart) = &mut self.apart {
+            apart.finger = None;
+            apart.unsealed = None;
+        }
+        let _ = std::fs::remove_file(self.folder.finger(true));
     }
 }
 

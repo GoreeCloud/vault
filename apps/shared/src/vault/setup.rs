@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Setting up a vault, and giving an open one a new passphrase.
 
-use super::words::{bad, explain, good, plain};
+use super::codes::which;
+use super::words::{bad, explain, good, plain, uncertain};
 use super::{Live, Page, Vault, chamber};
 use goreecloud_vault_chamber::live::LiveError;
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{
-    MIN_PASSPHRASE_CHARS, Passphrase, PassphraseError, Proposal, UnlockError,
+    ChamberKey, MIN_PASSPHRASE_CHARS, Passphrase, PassphraseError, Proposal, UnlockError,
 };
 
 const FORGIVING: &str = "Spaces, dashes and small letters do not matter.";
+
+fn no_key(error: UnlockError) -> LiveError {
+    LiveError::Store(match error {
+        UnlockError::NoMemory => StoreError::NoMemory,
+        _ => StoreError::Refused,
+    })
+}
 
 fn refused(why: PassphraseError) -> String {
     match why {
@@ -21,6 +29,27 @@ fn refused(why: PassphraseError) -> String {
             "One of those characters may not work everywhere. Use another.".into()
         }
     }
+}
+
+/// The codes are ready first, then the vault changes, then the codes do. If
+/// this stops in between, the next opening with the new secret does the rest.
+fn change_both(
+    vault: &mut Live,
+    key: ChamberKey,
+    codes: &mut Live,
+    other: ChamberKey,
+) -> Result<(), LiveError> {
+    let next = codes.prepare_key(other)?;
+    if let Err(error) = vault.change_key(key) {
+        // If nobody knows whether it changed, then what is ready has to stay.
+        if !uncertain(error) {
+            codes.forget_key(next);
+        }
+        return Err(error);
+    }
+    // Whatever happens here, the secrets on the paper are the right ones now.
+    let _ = codes.finish_key(next);
+    Ok(())
 }
 
 impl Vault {
@@ -37,15 +66,28 @@ impl Vault {
         };
         let proposal = match &self.live {
             Some(live) => live.propose(&phrase, false),
-            None => Proposal::new(&phrase).map_err(|error| {
-                LiveError::Store(match error {
-                    UnlockError::NoMemory => StoreError::NoMemory,
-                    _ => StoreError::Refused,
-                })
-            }),
+            None => Proposal::new(&phrase).map_err(no_key),
         };
-        match proposal {
-            Ok(proposal) => {
+        // The codes get the same secrets.
+        let open = self.live.is_some();
+        let codes = self.apart.as_ref().and_then(|apart| match &apart.live {
+            Some(codes) => Some(Ok(codes)),
+            None if open => None, // there are none, or they stay as they are
+            None => Some(Err(())),
+        });
+        let both = proposal.and_then(|proposal| {
+            let beside = match codes {
+                Some(Ok(codes)) => Some(codes.propose_beside(&phrase, &proposal)?),
+                Some(Err(())) => Some(proposal.beside(&phrase).map_err(no_key)?),
+                None => None,
+            };
+            Ok((proposal, beside))
+        });
+        match both {
+            Ok((proposal, beside)) => {
+                if let Some(apart) = &mut self.apart {
+                    apart.proposal = beside;
+                }
                 let text = proposal.recovery_text();
                 let groups = text.split('-').map(|group| group.to_owned().into());
                 self.view.groups = groups.collect();
@@ -103,11 +145,22 @@ impl Vault {
                 bad("That is not the recovery key from your paper. Look at each group again.");
             return;
         };
-        let done = match &mut self.live {
-            Some(live) => live.change_key(key),
-            None => {
+        let beside = self.apart.as_mut().and_then(|apart| {
+            let key = apart.proposal.take()?.confirm(typed)?;
+            Some((key, apart.live.as_mut()))
+        });
+        let done = match (&mut self.live, beside) {
+            (Some(live), Some((other, Some(codes)))) => change_both(live, key, codes, other),
+            (Some(live), _) => live.change_key(key),
+            (None, beside) => {
                 let (path, counter) = (self.folder.chamber(), self.folder.counter());
-                Live::create(&path, key, counter, chamber()).map(drop)
+                let made = Live::create(&path, key, counter, chamber()).map(drop);
+                // Without the second file, this is a vault from before there were
+                // codes. Vault makes the file with the first code then.
+                if let (Ok(()), Some((key, _))) = (&made, beside) {
+                    let _ = Live::create(&self.folder.codes(), key, self.folder.counter(), which(true));
+                }
+                made
             }
         };
         let ready = match self.view.replacing {
@@ -131,6 +184,9 @@ impl Vault {
             // The key on the paper is no longer valid: another one is made.
             2 | 3 => {
                 self.proposal = None;
+                if let Some(apart) = &mut self.apart {
+                    apart.proposal = None;
+                }
                 self.view.groups.clear();
                 self.view.step = 1;
             }
