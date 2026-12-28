@@ -4,8 +4,8 @@
 use goreecloud_vault_app::codes::{Function, Other, Problem, Typed};
 use goreecloud_vault_app::vault::{
     Ask, Asking, Blank, Capture, Code, CodeAsk, CodeRow, Codes, CodesLock, Effect, Finger, Give,
-    Home, Line, LookAt, New as NewPasskey, Page, PasskeyAsk, PasskeyRow, Place, Recipe, Row, Secret, Setting, Tone, Vault, View, Website,
-    WebsiteAsk,
+    Home, Line, LookAt, New as NewPasskey, Page, PasskeyAsk, PasskeyRow, Place, Recipe, Row,
+    Secret, Setting, Tone, Vault, View, Website, WebsiteAsk,
 };
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};

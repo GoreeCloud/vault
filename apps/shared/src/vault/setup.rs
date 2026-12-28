@@ -158,7 +158,12 @@ impl Vault {
                 // Without the second file, this is a vault from before there were
                 // codes. Vault makes the file with the first code then.
                 if let (Ok(()), Some((key, _))) = (&made, beside) {
-                    let _ = Live::create(&self.folder.codes(), key, self.folder.counter(), which(true));
+                    let _ = Live::create(
+                        &self.folder.codes(),
+                        key,
+                        self.folder.counter(),
+                        which(true),
+                    );
                 }
                 made
             }

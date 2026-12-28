@@ -20,7 +20,10 @@ pub(super) fn unless(same: EditError, done: Result<(), EditError>) -> Result<(),
 }
 
 impl Vault {
-    pub(super) fn sort<T>(&mut self, edit: impl FnOnce(&mut Draft) -> Result<T, EditError>) -> bool {
+    pub(super) fn sort<T>(
+        &mut self,
+        edit: impl FnOnce(&mut Draft) -> Result<T, EditError>,
+    ) -> bool {
         let Some(live) = &mut self.live else {
             return false;
         };

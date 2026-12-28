@@ -125,7 +125,8 @@ mod tests {
 
     #[test]
     fn everything_fits_exactly_or_is_refused() {
-        let scratch = Scratch(std::env::temp_dir().join(format!("vault-bundle-{}", std::process::id())));
+        let scratch =
+            Scratch(std::env::temp_dir().join(format!("vault-bundle-{}", std::process::id())));
         std::fs::create_dir(&scratch.0).unwrap();
         let (vault, codes) = (b"SQLite made up".as_slice(), b"another".as_slice());
         let one = scratch.make(&[(Part::Vault, vault)]);
@@ -143,7 +144,18 @@ mod tests {
             assert!(length < 9 || short.is_none(), "{length}");
         }
         assert_eq!(scratch.open(&[&both[..], b"x"].concat()), None);
-        for (at, byte) in [(7, 2), (7, 0), (8, 0), (8, 1), (8, 3), (9, 2), (10, 1), (17, 1), (18, 1), (26, 255)] {
+        for (at, byte) in [
+            (7, 2),
+            (7, 0),
+            (8, 0),
+            (8, 1),
+            (8, 3),
+            (9, 2),
+            (10, 1),
+            (17, 1),
+            (18, 1),
+            (26, 255),
+        ] {
             let mut other = both.clone();
             other[at] = byte;
             assert_eq!(scratch.open(&other), None, "byte {at} as {byte}");

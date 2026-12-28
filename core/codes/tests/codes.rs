@@ -163,7 +163,10 @@ fn whatever_is_unclear_is_refused() {
     assert_eq!(bare(&format!("a%0Ab?secret={KEY}")), hidden);
     let long = "a".repeat(201);
     assert_eq!(bare(&format!("{long}?secret={KEY}")), hidden);
-    assert_eq!(bare(&format!("%20:%20?secret={KEY}")), Some(Problem::NoName));
+    assert_eq!(
+        bare(&format!("%20:%20?secret={KEY}")),
+        Some(Problem::NoName)
+    );
     let hotp = LINK.replace("totp", "hotp") + "&counter=1";
     assert_eq!(problem(&hotp), Some(Problem::Counts));
     // A setting that nobody knows changes nothing, whatever it says.
@@ -221,9 +224,8 @@ fn a_typed_key_may_look_as_websites_print_it() {
 fn the_bytes_have_one_form() {
     let mut code = code(b"0123456789", Function::Sha256, 8, 60).unwrap();
     code.changed = 0x0102;
-    let hex = |code: &Code| -> String {
-        code.to_bytes().iter().map(|b| format!("{b:02x}")).collect()
-    };
+    let hex =
+        |code: &Code| -> String { code.to_bytes().iter().map(|b| format!("{b:02x}")).collect() };
     let start = "474356430101020 83c000201000000000000".replace(' ', "");
     let names = "07004578616d706c65030061 6461".replace(' ', "");
     let key = "0a0030313233343536373839";
@@ -268,17 +270,23 @@ fn the_bytes_have_one_form() {
 
 /// A square code as a picture: so many points for each square.
 fn picture(text: &str, scale: usize, turned: bool) -> (usize, Vec<u8>) {
-    let (mut a, mut b) = (vec![0; Version::MAX.buffer_len()], vec![0; Version::MAX.buffer_len()]);
+    let (mut a, mut b) = (
+        vec![0; Version::MAX.buffer_len()],
+        vec![0; Version::MAX.buffer_len()],
+    );
     let quality = QrCodeEcc::Medium;
     let (from, to) = (Version::MIN, Version::MAX);
     let code =
         QrCode::encode_text(text, &mut a, &mut b, quality, from, to, None::<Mask>, true).unwrap();
     let side = (usize::try_from(code.size()).unwrap() + 8) * scale;
     let at = |v: usize| i32::try_from(v / scale).unwrap() - 4;
-    let points = (0..side * side).map(|n| match code.get_module(at(n % side), at(n / side)) != turned {
-        true => 20,
-        false => 235,
-    });
+    let points =
+        (0..side * side).map(
+            |n| match code.get_module(at(n % side), at(n / side)) != turned {
+                true => 20,
+                false => 235,
+            },
+        );
     (side, points.collect())
 }
 
@@ -302,7 +310,11 @@ fn a_picture_without_one_clear_code_gives_nothing() {
     let many = MOST_POINTS / 2 + 1;
     assert!(find(2, many, &vec![0; 2 * many]).is_none());
     // Two codes side by side: nobody can say which one was meant.
-    let (other_side, other) = picture("https://example.org/another/made/up/address/that/is/long", 4, false);
+    let (other_side, other) = picture(
+        "https://example.org/another/made/up/address/that/is/long",
+        4,
+        false,
+    );
     let high = side.max(other_side);
     let wide = side + other_side;
     let mut both = vec![255; wide * high];
@@ -320,7 +332,9 @@ fn spoiled_pictures_are_survived() {
     let (side, points) = picture(LINK, 4, false);
     let mut random = 1_u64;
     let mut next = || {
-        random = random.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        random = random
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
         random >> 33
     };
     for round in 0..300 {

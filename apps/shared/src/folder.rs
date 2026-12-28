@@ -288,7 +288,11 @@ impl Folder {
     /// The latest backup as one file, to keep it somewhere else.
     pub fn pack(&self, to: &Path) -> io::Result<()> {
         let _ = std::fs::remove_file(to); // left by an interruption
-        let (number, vault) = self.backups().into_iter().next().ok_or(io::ErrorKind::NotFound)?;
+        let (number, vault) = self
+            .backups()
+            .into_iter()
+            .next()
+            .ok_or(io::ErrorKind::NotFound)?;
         let mut parts = vec![(Part::Vault, File::open(vault)?)];
         if let Some(codes) = self.codes_of(number) {
             parts.push((Part::Codes, File::open(codes)?));

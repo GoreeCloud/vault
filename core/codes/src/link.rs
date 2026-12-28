@@ -90,8 +90,12 @@ pub fn read(text: &str) -> Result<Code, Problem> {
         ("http://", Other::Website),
     ];
     let Some(rest) = after(text, "otpauth://") else {
-        let other = others.iter().find(|(start, _)| after(text, start).is_some());
-        return Err(Problem::Other(other.map_or(Other::Unknown, |(_, what)| *what)));
+        let other = others
+            .iter()
+            .find(|(start, _)| after(text, start).is_some());
+        return Err(Problem::Other(
+            other.map_or(Other::Unknown, |(_, what)| *what),
+        ));
     };
     if text.len() > MAX_LINK {
         return Err(Problem::Unclear);

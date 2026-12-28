@@ -232,10 +232,7 @@ impl Code {
         };
         let [service, account, key, login] = [part()?, part()?, part()?, part()?];
         let function = Function::ALL.get(usize::from(function).checked_sub(1)?)?;
-        let names = [
-            str::from_utf8(service).ok()?,
-            str::from_utf8(account).ok()?,
-        ];
+        let names = [str::from_utf8(service).ok()?, str::from_utf8(account).ok()?];
         let seconds = u16::from_le_bytes(*seconds);
         let key = Zeroizing::new(key.to_vec());
         let mut code = Self::new(names, key, *function, digits, seconds).ok()?;

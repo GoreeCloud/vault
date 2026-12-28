@@ -309,7 +309,11 @@ impl<A: Anchor> ChamberStore<A> {
         let mut found = saves(&tx, chamber)?;
         drop(tx); // the file stays locked
         let at = current(&found, &anchor)?;
-        let Stored { slot, sealed, header } = found.swap_remove(at);
+        let Stored {
+            slot,
+            sealed,
+            header,
+        } = found.swap_remove(at);
         let (now, next) = (header, found.pop().filter(|_| finish));
         let (slot, (header, key, body)) = match (envelope::open(unlock, &sealed), next) {
             (Err(EnvelopeError::Unreadable), Some(next)) if follows(&next.header, &now) => {

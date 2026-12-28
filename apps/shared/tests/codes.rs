@@ -19,7 +19,8 @@ const NEW: &str = "quite different made-up words";
 /// Noon in UTC on December 23, 2026.
 const NOON: u64 = 1_798_027_200;
 const MAIL: &str = "otpauth://totp/Example%20Mail:ada@mail.example?secret=JBSWY3DPEHPK3PXPJBSWY3DP&issuer=Example%20Mail";
-const CLUB: &str = "otpauth://totp/Photo%20club:ada?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8";
+const CLUB: &str =
+    "otpauth://totp/Photo%20club:ada?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8";
 
 /// The phone's own place for keys, which outlives the folder.
 #[derive(Default)]
@@ -245,7 +246,9 @@ impl Phone {
 
     fn says(&self, what: LookAt) -> Option<&str> {
         let mut looks = self.view().looks.iter();
-        looks.find(|look| look.what == what).map(|look| &*look.title)
+        looks
+            .find(|look| look.what == what)
+            .map(|look| &*look.title)
     }
 }
 
@@ -279,9 +282,15 @@ fn an_open_vault_does_not_open_the_codes() {
         assert!(phone.view().codes.new.is_none());
     }
     phone.code(CodeAsk::Open(secret("not the right words")));
-    assert_eq!(phone.said(), (Tone::Bad, "That passphrase does not open your codes."));
+    assert_eq!(
+        phone.said(),
+        (Tone::Bad, "That passphrase does not open your codes.")
+    );
     phone.code(CodeAsk::Open(secret("short")));
-    assert_eq!(phone.said(), (Tone::Bad, "That passphrase does not open your codes."));
+    assert_eq!(
+        phone.said(),
+        (Tone::Bad, "That passphrase does not open your codes.")
+    );
     phone.open_codes(PHRASE);
     phone.keep(MAIL, Some("Example Mail"));
     let id = phone.id("Example Mail");
@@ -347,7 +356,10 @@ fn says_what_was_found_before_anything_is_stored() {
     phone.open_codes(PHRASE);
     phone.code(CodeAsk::Read(secret(MAIL)));
     let new = phone.view().codes.new.clone().unwrap();
-    assert_eq!((&*new.row.service, &*new.row.account), ("Example Mail", "ada@mail.example"));
+    assert_eq!(
+        (&*new.row.service, &*new.row.account),
+        ("Example Mail", "ada@mail.example")
+    );
     assert_eq!((new.row.now.len(), new.kept), (6, false));
     let logins: Vec<_> = new.logins.iter().map(|l| (&*l.name, l.fits)).collect();
     let expected = [
@@ -403,9 +415,21 @@ fn whatever_is_no_code_is_named() {
     let (mut phone, _) = Phone::ready();
     phone.open_codes(PHRASE);
     for (text, problem, title) in [
-        ("WIFI:T:WPA;S:Made up;P:made-up;;", Problem::Other(Other::WiFi), "This is a code for a Wi-Fi"),
-        ("https://mail.example", Problem::Other(Other::Website), "This is the address of a website"),
-        ("otpauth://totp/a?secret=1", Problem::Key, "Vault cannot use this code"),
+        (
+            "WIFI:T:WPA;S:Made up;P:made-up;;",
+            Problem::Other(Other::WiFi),
+            "This is a code for a Wi-Fi",
+        ),
+        (
+            "https://mail.example",
+            Problem::Other(Other::Website),
+            "This is the address of a website",
+        ),
+        (
+            "otpauth://totp/a?secret=1",
+            Problem::Key,
+            "Vault cannot use this code",
+        ),
     ] {
         phone.code(CodeAsk::Read(secret(text)));
         let wrong = phone.view().codes.wrong.clone().unwrap();
@@ -474,7 +498,10 @@ fn a_finger_opens_the_codes_with_a_key_of_its_own() {
     phone.start();
     phone.unlock(PHRASE);
     phone.code(CodeAsk::OpenWithFinger(again.clone().into()));
-    assert_eq!((phone.lock(), phone.services()), (CodesLock::Open, vec!["Example Mail"]));
+    assert_eq!(
+        (phone.lock(), phone.services()),
+        (CodesLock::Open, vec!["Example Mail"])
+    );
     phone.ask(Ask::Lock);
     phone.ask(Ask::FingerOpen(secret_of_codes()));
     assert_eq!(phone.view().place, Place::Locked);
@@ -503,7 +530,10 @@ fn the_passphrase_comes_first_for_the_codes_too() {
     }
     assert_eq!(phone.view().codes.finger, Finger::PassphraseFirst);
     phone.code(CodeAsk::OpenWithFinger(secret_of_codes.into()));
-    assert_eq!(phone.said(), (Tone::Bad, "This time the codes need the passphrase."));
+    assert_eq!(
+        phone.said(),
+        (Tone::Bad, "This time the codes need the passphrase.")
+    );
     assert!(kept(phone.open_codes(PHRASE)).is_none(), "it is on already");
     assert_eq!(phone.view().codes.finger, Finger::Ready(vec![6; 60]));
     // Turning it off is for both.
@@ -528,17 +558,31 @@ fn a_vault_from_before_gets_its_second_lock_with_both_secrets() {
     assert_eq!(phone.lock(), CodesLock::Missing);
     assert_eq!(phone.says(LookAt::Backup), Some("There is no backup yet"));
     let other = "0000-0000-0000-0000-0000-0000-0000-0000";
-    for (phrase, paper) in [(NEW, &*paper), (PHRASE, other), (PHRASE, "x"), ("x", &paper)] {
+    for (phrase, paper) in [
+        (NEW, &*paper),
+        (PHRASE, other),
+        (PHRASE, "x"),
+        ("x", &paper),
+    ] {
         phone.code(CodeAsk::Make(secret(phrase), secret(paper)));
-        assert_eq!((phone.lock(), phone.said().0), (CodesLock::Missing, Tone::Bad));
+        assert_eq!(
+            (phone.lock(), phone.said().0),
+            (CodesLock::Missing, Tone::Bad)
+        );
     }
     phone.code(CodeAsk::Make(secret(PHRASE), secret(&paper.to_lowercase())));
-    assert_eq!((phone.lock(), phone.said().0), (CodesLock::Open, Tone::Good));
+    assert_eq!(
+        (phone.lock(), phone.said().0),
+        (CodesLock::Open, Tone::Good)
+    );
     phone.keep(MAIL, Some("Example Mail"));
     phone.ask(Ask::Lock);
     // The paper opens both.
     phone.ask(Ask::Unlock(secret(&paper), true));
-    assert_eq!((phone.lock(), phone.services()), (CodesLock::Open, vec!["Example Mail"]));
+    assert_eq!(
+        (phone.lock(), phone.services()),
+        (CodesLock::Open, vec!["Example Mail"])
+    );
 }
 
 /// The phone stops before the second file is there.
@@ -565,7 +609,10 @@ fn a_new_passphrase_needs_open_codes_and_is_for_both() {
     phone.open_codes(PHRASE);
     phone.ask(Ask::NewPassphrase);
     let new_paper = phone.choose(NEW);
-    assert_eq!((phone.view().place, phone.said().0), (Place::Locked, Tone::Good));
+    assert_eq!(
+        (phone.view().place, phone.said().0),
+        (Place::Locked, Tone::Good)
+    );
     phone.unlock(NEW);
     phone.code(CodeAsk::Open(secret(PHRASE)));
     assert_eq!(phone.lock(), CodesLock::Shut);
@@ -659,7 +706,10 @@ fn a_code_outlives_its_login() {
     phone.ask(Ask::Remove);
     phone.ask(Ask::Remove);
     assert_eq!(phone.view().total, 0, "{:?}", phone.said());
-    assert_eq!((phone.services(), phone.rows()[0].login), (vec!["Example Mail"], None));
+    assert_eq!(
+        (phone.services(), phone.rows()[0].login),
+        (vec!["Example Mail"], None)
+    );
 }
 
 // Backups.
@@ -672,8 +722,16 @@ fn a_backup_is_one_file_with_both() {
     assert_eq!(phone.lock(), CodesLock::Open, "they stay open");
     assert_eq!(phone.services(), ["Example Mail"]);
     assert_eq!(phone.says(LookAt::Backup), None);
-    assert!(phone.view().backups[0].text.ends_with("1 item, and the codes."));
-    assert!(std::fs::read(&file).unwrap().starts_with(b"GCVBACK\x01\x02"));
+    assert!(
+        phone.view().backups[0]
+            .text
+            .ends_with("1 item, and the codes.")
+    );
+    assert!(
+        std::fs::read(&file)
+            .unwrap()
+            .starts_with(b"GCVBACK\x01\x02")
+    );
     // Another code: the backup lacks it, and Vault says so, also when they are closed.
     phone.keep(CLUB, None);
     let newer = Some("Your codes may be newer than the last backup");
@@ -685,8 +743,14 @@ fn a_backup_is_one_file_with_both() {
 
     let mut new = phone.bring(&file);
     new.unlock(PHRASE);
-    assert_eq!(new.said(), (Tone::Good, "Your vault is back, and so are the codes."));
-    assert_eq!((new.lock(), new.marked()), (CodesLock::Shut, vec!["Example Mail"]));
+    assert_eq!(
+        new.said(),
+        (Tone::Good, "Your vault is back, and so are the codes.")
+    );
+    assert_eq!(
+        (new.lock(), new.marked()),
+        (CodesLock::Shut, vec!["Example Mail"])
+    );
     assert_eq!(new.says(LookAt::Backup), None);
     new.open_codes(PHRASE);
     assert_eq!(new.services(), ["Example Mail"]);
@@ -712,7 +776,10 @@ fn a_backup_from_before_has_no_codes() {
     let mut new = old.bring(&old.file("backups/backup-1.db"));
     new.unlock(PHRASE);
     let note = "Your vault is back. There were no codes in this file.";
-    assert_eq!((new.lock(), new.said()), (CodesLock::Missing, (Tone::Good, note)));
+    assert_eq!(
+        (new.lock(), new.said()),
+        (CodesLock::Missing, (Tone::Good, note))
+    );
 }
 
 #[test]
@@ -720,12 +787,19 @@ fn a_file_with_something_missing_is_no_backup() {
     let (mut phone, _) = Phone::with_a_code();
     let file = phone.packed();
     let whole = std::fs::read(&file).unwrap();
-    for bytes in [&whole[..whole.len() - 1], &[&whole[..], b"x"].concat(), &whole[..20]] {
+    for bytes in [
+        &whole[..whole.len() - 1],
+        &[&whole[..], b"x"].concat(),
+        &whole[..20],
+    ] {
         std::fs::write(&file, bytes).unwrap();
         let mut new = Phone::empty();
         new.start();
         new.ask(Ask::Bring(file.clone()));
-        assert_eq!((new.view().place, new.said().0), (Place::SettingUp, Tone::Bad));
+        assert_eq!(
+            (new.view().place, new.said().0),
+            (Place::SettingUp, Tone::Bad)
+        );
         assert!(!new.file("brought.db").exists() && !new.file("brought-codes.db").exists());
     }
 }
@@ -769,7 +843,10 @@ fn an_old_file_of_codes_is_noticed_and_a_person_chooses() {
     phone.code(CodeAsk::PickCopy(9));
     assert_eq!(phone.view().codes.picked_copy, 1);
     phone.code(CodeAsk::Restore);
-    assert_eq!((phone.lock(), phone.said().0), (CodesLock::Open, Tone::Good));
+    assert_eq!(
+        (phone.lock(), phone.said().0),
+        (CodesLock::Open, Tone::Good)
+    );
     assert_eq!(phone.services(), ["Example Mail", "Photo club"]);
     // The old one never opens again, wherever it is put.
     phone.ask(Ask::Lock);
@@ -795,7 +872,10 @@ fn a_lost_file_of_codes_comes_back_from_a_backup() {
     phone.code(CodeAsk::Open(secret(PHRASE)));
     assert_eq!(phone.view().codes.copies.len(), 1);
     phone.code(CodeAsk::Restore);
-    assert_eq!((phone.lock(), phone.services()), (CodesLock::Open, vec!["Example Mail"]));
+    assert_eq!(
+        (phone.lock(), phone.services()),
+        (CodesLock::Open, vec!["Example Mail"])
+    );
 }
 
 /// An older vault came back, but the codes have the passphrase of today.

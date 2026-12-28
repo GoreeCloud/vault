@@ -2,8 +2,8 @@
 //! What to do when the file is not the latest one: compare the copies, and
 //! restore the one that a person chooses.
 
-use super::words::{bad, count, explain, good, plain};
 use super::codes::{codes_in, which};
+use super::words::{bad, count, explain, good, plain};
 use super::{Copy, Line, Place, Vault, chamber};
 use crate::places::Places;
 use crate::when;

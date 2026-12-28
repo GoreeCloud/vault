@@ -206,11 +206,7 @@ fn wrong(problem: Problem) -> Wrong {
             "This code is made in a way that Vault does not know",
             "Nothing was stored. The website may offer another way.",
         ),
-        Problem::Unclear
-        | Problem::Setting
-        | Problem::Key
-        | Problem::NoName
-        | Problem::Name => (
+        Problem::Unclear | Problem::Setting | Problem::Key | Problem::NoName | Problem::Name => (
             "Vault cannot use this code",
             "Something in it is missing, unclear or not allowed. Let the website show a new one, \
              or type the key.",
@@ -567,7 +563,11 @@ impl Vault {
         let codes = contents.items().map(|item| read_code(contents, item));
         let codes: Vec<_> = codes.collect();
         let known = codes.iter().all(Option::is_some);
-        let has: BTreeSet<_> = codes.iter().flatten().filter_map(|c| self.login_of(c)).collect();
+        let has: BTreeSet<_> = codes
+            .iter()
+            .flatten()
+            .filter_map(|c| self.login_of(c))
+            .collect();
         let vault = self.live.iter();
         let logins = vault.flat_map(|live| live.contents().items());
         let said: BTreeSet<_> = logins
@@ -577,12 +577,21 @@ impl Vault {
             self.put(login, Sorted::Codes, true);
         }
         // One that this version cannot read may belong to any login.
-        let places: Vec<_> = self.places.all(Sorted::Codes).iter().map(|(id, _)| *id).collect();
+        let places: Vec<_> = self
+            .places
+            .all(Sorted::Codes)
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
         let gone: Vec<_> = said.difference(&has).copied().filter(|_| known).collect();
         if !gone.is_empty() {
             self.sort(|draft| {
-                let mut links = places.iter().flat_map(|&place| gone.iter().map(move |&item| (place, item)));
-                links.try_for_each(|(place, item)| unless(EditError::NotLinked, draft.unlink(place, item)))
+                let mut links = places
+                    .iter()
+                    .flat_map(|&place| gone.iter().map(move |&item| (place, item)));
+                links.try_for_each(|(place, item)| {
+                    unless(EditError::NotLinked, draft.unlink(place, item))
+                })
             });
         }
     }
@@ -700,7 +709,11 @@ impl Vault {
         });
         let mut logins: Vec<_> = logins.collect();
         logins.sort_by_cached_key(|(points, login)| {
-            (std::cmp::Reverse(*points), login.name.to_lowercase(), login.id)
+            (
+                std::cmp::Reverse(*points),
+                login.name.to_lowercase(),
+                login.id,
+            )
         });
         logins.into_iter().map(|(_, login)| login).collect()
     }
