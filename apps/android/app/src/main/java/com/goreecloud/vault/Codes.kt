@@ -41,12 +41,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 /** On the way to a new code, until Vault says what it found. */
 internal enum class Coding { ADD, SCAN, TYPE, NO_CAMERA }
@@ -309,7 +309,7 @@ internal fun AddingCode(keeper: Keeper, shown: Shown, window: MainActivity) {
     when {
         codes.new?.kept == true -> Kept(keeper, shown, codes.new)
         codes.new != null -> Check(keeper, shown, codes.new)
-        codes.wrong != null -> NoCode(keeper, codes.wrong, window)
+        codes.wrong != null -> NoCode(keeper, codes.wrong)
         codes.lock == "missing" -> SecondLock(keeper, shown)
         else -> when (keeper.coding) {
             Coding.SCAN -> Scan(keeper, window)
@@ -388,7 +388,7 @@ private fun Check(keeper: Keeper, shown: Shown, new: NewCode) = Beneath("Is this
         if (!all && fits.size < new.logins.size) Link(if (fits.isEmpty()) "Choose a login" else "Another login", IN_LINE) { all = true }
         Say("Keep a code only if you asked a website for it just now.", Modifier.padding(top = 16.dp, bottom = 18.dp), 15, 600, colors.warning)
         if (shown.note.isNotEmpty()) Said(shown, Modifier.padding(bottom = 12.dp))
-        Press("Keep it", Modifier.fillMaxWidth()) { keeper.ask("code-keep", "login" to (picked ?: org.json.JSONObject.NULL)) }
+        Press("Keep it", Modifier.fillMaxWidth()) { keeper.ask("code-keep", "login" to (picked ?: JSONObject.NULL)) }
     }
 }
 
@@ -516,7 +516,7 @@ private fun Told(name: String, icon: String, title: String, text: String, keeper
     }
 
 @Composable
-private fun NoCode(keeper: Keeper, wrong: Wrong, window: MainActivity) {
+private fun NoCode(keeper: Keeper, wrong: Wrong) {
     val icon = when (wrong.what) {
         "wifi" -> KINDS.first { it.word == "wifi" }.icon
         "website" -> KINDS[0].icon
