@@ -127,7 +127,7 @@ private fun Digits(code: OneTime, time: Long, size: Int = 27) = FlowRow(
 // Seeing them.
 
 @Composable
-private fun Disc(icon: String, color: Color = LocalColors.current.wheel, size: Dp = 116.dp, modifier: Modifier = Modifier) = Box(
+private fun Disc(icon: String, modifier: Modifier = Modifier, color: Color = LocalColors.current.wheel, size: Dp = 116.dp) = Box(
     modifier.size(size).clip(CircleShape).background(LocalColors.current.tonal), Alignment.Center,
 ) { Icon(icon, color, size * 0.52f, 1.6f) }
 
@@ -412,7 +412,7 @@ private fun Kept(keeper: Keeper, shown: Shown, new: NewCode) = Beneath("Almost d
     val copy = { keeper.ask("code-copy", "id" to new.code.id) }
     Column(Modifier.padding(SIDE, 12.dp)) {
         Column(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-            Disc(DONE, colors.good, 84.dp)
+            Disc(DONE, color = colors.good, size = 84.dp)
             Title("Now give the website this code", size = 24)
             Row(
                 Modifier
