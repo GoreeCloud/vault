@@ -241,15 +241,17 @@ export component Area inherits VerticalLayout {
 /// On or off, over the whole width.
 export component Switch inherits Rectangle {
     in property <string> text;
+    /// A second line that explains it.
+    in property <string> about;
     in property <bool> on;
     callback flipped();
     accessible-role: checkbox;
-    accessible-label: root.text;
+    accessible-label: root.about == "" ? root.text : root.text + ". " + root.about;
     accessible-checkable: true;
     accessible-checked: root.on;
     accessible-action-default => { root.flipped(); }
     forward-focus: keys;
-    height: 52px;
+    height: root.about == "" ? 52px : 72px;
     TouchArea { mouse-cursor: pointer; clicked => { root.flipped(); } }
     keys := FocusScope {
         focus-on-click: false;
@@ -258,7 +260,15 @@ export component Switch inherits Rectangle {
             reject
         }
     }
-    Text { x: 0; text: root.text; color: Theme.text; font-size: 16px; vertical-alignment: center; accessible-role: none; }
+    if root.about == "" : Text { x: 0; text: root.text; color: Theme.text; font-size: 16px; vertical-alignment: center; accessible-role: none; }
+    if root.about != "" : VerticalLayout {
+        x: 0;
+        width: root.width - 72px;
+        alignment: center;
+        spacing: 3px;
+        Text { text: root.text; color: Theme.text; font-size: 17px; font-weight: 650; accessible-role: none; }
+        Text { text: root.about; color: Theme.soft; font-size: 15px; overflow: elide; accessible-role: none; }
+    }
     Rectangle {
         x: root.width - self.width;
         width: 52px;
@@ -273,7 +283,7 @@ export component Switch inherits Rectangle {
             background: root.on ? Theme.on-brand : Theme.surface;
         }
     }
-    Rectangle { y: 0; height: 1px; background: Theme.line; }
+    if root.about == "" : Rectangle { y: 0; height: 1px; background: Theme.line; }
     if keys.has-focus : Rectangle { x: -8px; width: root.width + 16px; border-radius: 12px; border-width: 3px; border-color: Theme.focus; }
 }
 

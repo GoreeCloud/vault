@@ -126,6 +126,8 @@ fn a_whole_day_with_messages() {
         phone.ask(json!({"ask": "recents"}))["hiddenInRecents"],
         false
     );
+    assert_eq!(phone.ask(json!({"ask": "touch"}))["labsDot"], true);
+    assert_eq!(phone.ask(json!({"ask": "labs-dot"}))["labsDot"], false);
     phone.ask(json!({"ask": "remove"}));
     assert_eq!(phone.ask(json!({"ask": "remove"}))["total"], 0);
     assert_eq!(phone.ask(json!({"ask": "lock"}))["place"], "locked");

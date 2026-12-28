@@ -236,6 +236,7 @@ private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity, wide: Bool
             KINDS[0].icon, "Website icons are off",
             "Vault shows the first letter of each login and asks no website for anything. Turning icons on comes later, when Vault can use the internet.",
         )
+        Spot.Labs -> Labs(keeper, shown)
         Spot.Assistant -> Later(
             "M12 3.5L13.8 10.2L20.5 12L13.8 13.8L12 20.5L10.2 13.8L3.5 12L10.2 10.2Z", "AI is off",
             "Nothing is connected, and Vault asks nobody. Connecting an AI server or OpenRouter comes later, when Vault can use the internet.",

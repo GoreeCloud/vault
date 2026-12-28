@@ -3,6 +3,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Aside, At, Guide, Page, State } from "state.slint";
 import { Heading, Look, Pick-row, Press, Status, Words } from "parts.slint";
+import { Labs } from "labs.slint";
 import { Later } from "rows.slint";
 import { Pane } from "places.slint";
 
@@ -75,15 +76,17 @@ export component Backups inherits VerticalLayout {
 
 export component Settings inherits HorizontalLayout {
     in property <bool> narrow;
+    in property <bool> low;
     Pane {
         title: "Settings";
-        names: ["Security", "Your vault", "AI", "This app"];
+        names: ["Security", "Your vault", "AI", "This app", "GoreeCloud Labs"];
         at: State.part;
         narrow: root.narrow;
         foot: "Vault for Linux, preview " + State.version + ". GPL-3.0-only. Made with Slint.";
         go(to) => { State.part = to; }
     }
-    VerticalLayout {
+    if State.part == 4 : Labs { horizontal-stretch: 1; narrow: root.narrow; low: root.low; }
+    if State.part != 4 : VerticalLayout {
         horizontal-stretch: 1;
         padding: root.narrow ? 36px : 48px;
         padding-top: 36px;

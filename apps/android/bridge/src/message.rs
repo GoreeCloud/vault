@@ -200,6 +200,7 @@ enum Message {
         choice: Choice,
     },
     Recents {},
+    LabsDot {},
     FingerFirst,
     FingerOn {
         secret: Secret,
@@ -465,6 +466,7 @@ impl From<Message> for Ask {
                 Self::Setting(Setting::SecretScreenshots(choice.into()))
             }
             Message::Recents {} => Self::Setting(Setting::Recents),
+            Message::LabsDot {} => Self::Setting(Setting::LabsDot),
             Message::FingerFirst => Self::FingerFirst,
             Message::FingerOn { secret } => Self::FingerOn(secret),
             Message::FingerSealed { sealed } => Self::FingerSealed(sealed),
@@ -809,6 +811,7 @@ struct Answer<'a> {
     screenshots: Choice,
     secret_screenshots: Choice,
     hidden_in_recents: bool,
+    labs_dot: bool,
     /// Android must not let anything take a picture of what is shown.
     private: bool,
     /// Put this on the clipboard, and take it away again.
@@ -920,6 +923,7 @@ impl<'a> Answer<'a> {
             screenshots: view.screenshots.into(),
             secret_screenshots: view.secret_screenshots.into(),
             hidden_in_recents: view.hidden_in_recents,
+            labs_dot: view.labs_dot,
             private: view.covered_when_left(),
             copy: match effect {
                 Effect::Copy(text, seconds) => Some(Copied {

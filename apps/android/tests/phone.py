@@ -94,6 +94,10 @@ class Phone:
         parts = [part for node in nodes or self.nodes() for part in (node.get("text"), node.get("content-desc"))]
         return [part for part in parts if part]
 
+    def switches(self):
+        """Every switch on the screen, from top to bottom: whether it is on."""
+        return [node.get("checked") == "true" for node in self.nodes() if node.get("checkable") == "true"]
+
     # What a person does.
 
     def look(self, text, last=False, nodes=None):
@@ -518,6 +522,23 @@ def check(phone):
     with_a_finger(phone, passed)
 
     phone.place("Settings")
+    phone.tap("GoreeCloud Labs")
+    phone.see("Nothing to try right now")
+    passed("Labs has nothing that is on", len(phone.switches()) == 1)
+    passed("new ideas are told about at first", phone.switches() == [True])
+    phone.tap("Tell me about new ones")
+    time.sleep(1)
+    passed("and not once somebody wants that", phone.switches() == [False])
+    phone.stop()
+    phone.start()
+    phone.open(OTHER)
+    phone.see("Your profile", 60)
+    phone.place("Settings")
+    phone.tap("GoreeCloud Labs")
+    phone.see("Nothing to try right now")
+    passed("Vault remembers it", phone.switches() == [False])
+    phone.key("KEYCODE_BACK")
+    phone.see("Settings")
     phone.tap("Support")
     phone.picture("support")
     phone.key("KEYCODE_BACK")
@@ -704,8 +725,17 @@ def walk(phone, name):
     phone.tap("Backups")
     phone.see("Make a backup on this phone")
     phone.picture(f"{name}-backups")
+    back()
+    phone.place("Settings")
+    phone.tap("GoreeCloud Labs")
+    phone.see("Nothing to try right now")
+    phone.picture(f"{name}-labs")
     phone.shell("settings", "put", "system", "font_scale", "1.8")
     time.sleep(2)
+    phone.see("Nothing to try right now")
+    phone.picture(f"{name}-labs-large")
+    back()
+    phone.see("Settings")
     back()
     phone.picture(f"{name}-dashboard-large")
     phone.logins()

@@ -1029,6 +1029,22 @@ fn the_picture_among_recent_apps_has_its_own_setting() {
 }
 
 #[test]
+fn labs_says_what_is_new_until_somebody_turns_that_off() {
+    let (mut desk, _) = Desk::ready();
+    assert!(desk.view().labs_dot);
+    desk.ask(Ask::Setting(Setting::LabsDot));
+    assert!(!desk.view().labs_dot);
+    desk.ask(Ask::Lock);
+    assert!(!desk.view().labs_dot, "locking changes no setting");
+    desk.start();
+    assert!(!desk.view().labs_dot, "it is remembered");
+    assert!(desk.view().hidden_in_recents, "and nothing else changed");
+    std::fs::write(desk.file("settings.txt"), "labs-dot maybe").unwrap();
+    desk.start();
+    assert!(desk.view().labs_dot);
+}
+
+#[test]
 fn a_backup_from_an_old_phone_opens_on_a_new_one() {
     let mut old = Desk::on(Device::Phone);
     let key = old.set_up(PHRASE);

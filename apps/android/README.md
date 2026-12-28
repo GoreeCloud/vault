@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.9 |
-| Last edited | 2026-12-27T01:01:50-06:00 |
+| Internal revision | rev.10 |
+| Last edited | 2026-12-27T17:39:09-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -35,7 +35,8 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
 | An old file | Noticed when an old vault file was put back, or all files of the app. The copies are compared, and a person picks one |
-| Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), whether Android asks Vault for passkeys, clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, support |
+| Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), whether Android asks Vault for passkeys, clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, GoreeCloud Labs, support |
+| GoreeCloud Labs | Says that there is nothing to try yet, and whether the settings may show a dot once there is. Vault has no experiment |
 
 ## Screenshots
 

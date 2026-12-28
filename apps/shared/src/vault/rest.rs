@@ -83,6 +83,7 @@ impl Vault {
             Setting::Screenshots(capture) => view.screenshots = capture,
             Setting::SecretScreenshots(capture) => view.secret_screenshots = capture,
             Setting::Recents => view.hidden_in_recents = !view.hidden_in_recents,
+            Setting::LabsDot => view.labs_dot = !view.labs_dot,
         }
         let word = |capture| match capture {
             Capture::Always => ALWAYS,
@@ -94,12 +95,13 @@ impl Vault {
             clear_after,
             dark,
             hidden_in_recents,
+            labs_dot,
             ..
         } = view;
         let text = format!(
             "lock {lock_after}\nclear {clear_after}\ndark {dark}\n\
              screenshots {all}\nsecret-screenshots {secrets}\n\
-             hidden-in-recents {hidden_in_recents}\n"
+             hidden-in-recents {hidden_in_recents}\nlabs-dot {labs_dot}\n"
         );
         if std::fs::write(self.folder.settings(), text).is_err() {
             self.view.note = bad("The setting works now, but it could not be stored.");
@@ -127,6 +129,7 @@ impl Vault {
                 "dark" => view.dark = value == "true",
                 "screenshots" => view.screenshots = capture(value),
                 "hidden-in-recents" => view.hidden_in_recents = value != "false",
+                "labs-dot" => view.labs_dot = value != "false",
                 "secret-screenshots" => view.secret_screenshots = capture(value),
                 _ => {}
             }

@@ -86,6 +86,7 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
     Action("AI server or OpenRouter", "Nothing is connected, and Vault asks nobody.", "Off", first = true) { keeper.go(Spot.Assistant) }
     Part("This app")
     Action("Appearance", "Light or dark.", if (shown.dark) "Dark" else "Light", first = true) { keeper.ask("appearance") }
+    Action("GoreeCloud Labs", "Try it before it's finished.", "Open") { keeper.go(Spot.Labs) }
     Action("Support", "The setup and the tips again, and reporting a problem.", "Open") { keeper.help = "support" }
 }
 

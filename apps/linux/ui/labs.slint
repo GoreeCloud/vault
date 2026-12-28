@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// What can be tried before it is finished. There is nothing now, so nothing
+// here can be turned on. Whatever comes stays off until somebody wants it, never
+// weakens the protection of a vault, and leaves nothing behind.
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { Heading, Status, Switch, Words } from "parts.slint";
+import { Rule } from "rows.slint";
+
+export component Labs inherits VerticalLayout {
+    in property <bool> narrow;
+    in property <bool> low;
+    property <length> side: root.narrow ? 36px : 48px;
+    alignment: start;
+    Rectangle {
+        height: root.low ? 168px : 212px;
+        background: Theme.door;
+        HorizontalLayout {
+            padding-left: root.side;
+            padding-right: root.side - 8px;
+            spacing: 24px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 6px;
+                Heading { text: "GoreeCloud Labs"; color: Theme.pale; min-width: 100px; }
+                Words { text: "Try it before it's finished"; color: Theme.pale-soft; min-width: 100px; }
+            }
+            VerticalLayout {
+                alignment: center;
+                // On the left it is made, and on the right it is still a drawing.
+                Image { source: @image-url("art/labs.svg"); width: root.low ? 205px : 262px; height: root.low ? 144px : 184px; accessible-role: none; }
+            }
+        }
+    }
+    VerticalLayout {
+        padding: root.side;
+        padding-top: root.low ? 24px : 32px;
+        Words { text: "Nothing to try right now"; font-size: 24px; font-weight: 700; }
+        Rectangle { height: 6px; }
+        Words { text: "New ideas appear here first. Each one stays off until you turn it on."; color: Theme.soft; }
+        Rectangle { height: 24px; }
+        Rule { thick: true; }
+        Switch { text: "Tell me about new ones"; about: "A dot in the settings, no message."; on: State.labs-dot; flipped => { State.change-labs-dot(); } }
+        Rule { }
+        Rectangle { height: 20px; }
+        HorizontalLayout {
+            Words { text: "An update never turns one on, and none of them weakens the protection of your vault."; font-size: 15px; color: Theme.soft; max-width: 640px; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Rectangle { height: 16px; }
+        Status { text: State.note; tone: State.tone; }
+    }
+}

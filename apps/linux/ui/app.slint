@@ -116,7 +116,7 @@ export component App inherits Window {
             if State.page == Page.edit && State.form-kind == "" : Edit { low: root.low; narrow: root.narrow; }
             if State.page == Page.edit && State.form-kind != "" : Item-form { low: root.low; narrow: root.narrow; }
             if State.page == Page.backups : Backups { }
-            if State.page == Page.settings && State.aside == Aside.none : Settings { narrow: root.narrow; }
+            if State.page == Page.settings && State.aside == Aside.none : Settings { narrow: root.narrow; low: root.low; }
             if State.page == Page.settings && State.aside == Aside.support : Support { }
             if State.page == Page.settings && State.aside == Aside.move-in : Move-in { narrow: root.narrow; }
             if State.page == Page.settings && State.aside != Aside.none && State.aside != Aside.support && State.aside != Aside.move-in : Not-yet { }
