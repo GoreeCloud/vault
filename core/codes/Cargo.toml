@@ -1,0 +1,21 @@
+[package]
+name = "goreecloud-vault-codes"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "GPL-3.0-only"
+publish = false
+description = "One-time codes: what one holds, reading one that a website shows, and making it. Synthetic data only."
+
+[workspace]
+
+[dependencies]
+goreecloud-vault-records = { path = "../records" }
+# Finds the code in a picture. It has no unsafe code, and whatever it stumbles over
+# counts as "nothing found".
+rqrr = { version = "=0.11.0", default-features = false }
+totp-rs = { path = "../../engines/mfa/totp-rs", default-features = false, features = ["alloc", "zeroize"] }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+qrcodegen-no-heap = "=1.8.1"

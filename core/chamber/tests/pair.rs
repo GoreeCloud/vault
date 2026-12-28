@@ -70,12 +70,13 @@ fn the_same_secrets_open_both_and_no_key_opens_the_other() {
         assert!(Live::open(&scratch.file(), &unlock, anchor(), chamber()).is_ok());
         assert!(Live::open(&beside_file(&scratch), &unlock, anchor(), second()).is_ok());
     }
-    let wrong = |file, key, id| {
-        let opened = Live::open(file, &Unlock::Key(key), anchor(), id);
+    for (file, key, id) in [
+        (beside_file(&scratch), &key_one, second()),
+        (scratch.file(), &key_two, chamber()),
+    ] {
+        let opened = Live::open(&file, &Unlock::Key(key), anchor(), id);
         assert_eq!(opened.err(), WRONG.err());
-    };
-    wrong(&beside_file(&scratch), &key_one, second());
-    wrong(&scratch.file(), &key_two, chamber());
+    }
     // Nor can one file stand in for the other.
     let unlock = Unlock::Passphrase(&secret);
     let swapped = Live::open(&beside_file(&scratch), &unlock, anchor(), chamber());
