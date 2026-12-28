@@ -186,7 +186,7 @@ fn a_message_that_nobody_understands_changes_nothing() {
 }
 
 #[test]
-fn a_backup_is_brought_back() {
+fn a_backup_without_codes_is_brought_back() {
     let mut old = Phone::ready("old");
     old.add("Home router");
     old.ask(json!({"ask": "back-up"}));
@@ -203,8 +203,12 @@ fn a_backup_is_brought_back() {
     new.ask(json!({"ask": "bring", "path": path}));
     let shown = new.ask(json!({"ask": "unlock", "secret": PHRASE, "recovery": false}));
     assert_eq!(
-        (&shown["note"], &shown["total"]),
-        (&json!("Your vault is back."), &json!(1))
+        (&shown["note"], &shown["total"], &shown["codes"]["lock"]),
+        (
+            &json!("Your vault is back. There were no codes in this file."),
+            &json!(1),
+            &json!("missing")
+        )
     );
 }
 
@@ -605,5 +609,21 @@ fn one_time_codes_have_their_own_lock() {
         (&packed["tone"], &packed["codes"]["lock"]),
         (&json!("good"), &json!("open"))
     );
-    assert!(std::fs::read(file).unwrap().starts_with(b"GCVBACK"));
+    assert!(std::fs::read(&file).unwrap().starts_with(b"GCVBACK"));
+    // A portable backup must bring back both chambers, not just the logins.
+    let mut restored = Phone::new("packed-codes");
+    assert_eq!(
+        restored.ask(json!({"ask": "bring", "path": file}))["brought"],
+        true
+    );
+    let shown = restored.ask(json!({"ask": "unlock", "secret": PHRASE, "recovery": false}));
+    assert_eq!(shown["note"], "Your vault is back, and so are the codes.");
+    assert_eq!(shown["total"], 1);
+    assert_eq!(shown["codes"]["lock"], "shut");
+    assert_eq!(shown["codes"]["rows"], json!([]));
+    let shown = restored.ask(json!({"ask": "codes-open", "secret": PHRASE}));
+    assert_eq!(shown["codes"]["lock"], "open");
+    assert_eq!(shown["codes"]["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(shown["codes"]["rows"][0]["login"], login);
+    assert_eq!(shown["codes"]["rows"][0]["now"], now);
 }

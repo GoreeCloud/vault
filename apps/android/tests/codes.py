@@ -142,8 +142,17 @@ def check(phone):
     def camera():
         phone.tap("Add a code")
         phone.tap("Scan with the camera")
-        phone.see("While using the app", 20)
-        no = next(word for word in ("Don’t allow", "Don't allow", "Deny", "DENY") if phone.look(word))
+        # Android 11 uses uppercase labels; newer versions use sentence case.
+        # Require both the permission grant and denial options before refusing it.
+        end = time.monotonic() + 20
+        while True:
+            words = phone.said()
+            yes = next((word for word in words if word.casefold() == "while using the app"), None)
+            no = next((word for word in words if word.casefold() in ("don’t allow", "don't allow", "deny")), None)
+            if yes and no:
+                break
+            assert time.monotonic() < end, f"camera permission dialog did not appear: {words}"
+            time.sleep(0.5)
         phone.tap(no)
         phone.see("Vault may not use the camera")
         phone.picture("no-camera")
