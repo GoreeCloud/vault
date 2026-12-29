@@ -7,6 +7,7 @@ Usage: moving.py <goreecloud-vault>
 With VAULT_PICTURES=<folder> it also stores what the window looks like. With
 `zbarimg` it reads the code for a Wi-Fi from such a picture, as a camera would.
 """
+import datetime
 import json
 import os
 import pathlib
@@ -59,7 +60,14 @@ def move_in(desk, phrase):
     folder = desk.home / "Made up downloads"
     folder.mkdir()
     export = folder / "bitwarden export.json"
-    shutil.copy(EXPORTS / "bitwarden.json", export)
+    # Keep the card outside the 123-day dashboard warning window, whatever
+    # day CI runs. Reuse these exact synthetic bytes for the duplicate check.
+    fixture = json.loads((EXPORTS / "bitwarden.json").read_text())
+    for item in fixture["items"]:
+        if item.get("card"):
+            item["card"]["expYear"] = str(datetime.date.today().year + 2)
+    export_bytes = json.dumps(fixture).encode("utf-8")
+    export.write_bytes(export_bytes)
     with Chooser():
         desk.press("Choose the file")
         desk.sees("Choose it in the other window")
@@ -120,7 +128,7 @@ def move_in(desk, phrase):
     desk.sees("Home")
 
     # The same file again, with nothing new, and Vault locks while it is open.
-    shutil.copy(EXPORTS / "bitwarden.json", export)
+    export.write_bytes(export_bytes)
     settings(desk, "Your vault")
     desk.press("Move in from another app, Open")
     with Chooser(export):

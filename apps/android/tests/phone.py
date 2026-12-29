@@ -162,11 +162,13 @@ class Phone:
         self.shell("input", "keyevent", name)
         time.sleep(1)
 
-    def type(self, field, text):
+    def type(self, field, text, *, check_mask=True):
         for _ in range(3):
             self.tap(field)
             self.shell("input", "text", text.replace(" ", "%s"))
             time.sleep(0.5)
+            if not check_mask:
+                break  # This field is not masked; another field may be.
             covered = [node.get("text") for node in self.nodes() if re.fullmatch("•+", node.get("text", ""))]
             if not covered or len(covered[-1]) == len(text):
                 break

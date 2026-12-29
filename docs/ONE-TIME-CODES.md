@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.2 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.3 |
+| Last edited | 2026-12-29T03:01:00-06:00 |
 | External edition | Not assigned |
 
 Status: December 27, 2026. Built in the preview for Android, with made-up data only, and tested on an emulator. Linux comes next. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), and approved this way and its drawings on December 27.
@@ -157,7 +157,7 @@ What was tested, and where:
 | `apps/shared/tests/codes.rs` | The lock, the finger, a change that stops anywhere, backups, old files, a vault from before |
 | `apps/android/tests/codes.py` | The real app on a phone that does not exist, whose camera sees a picture of a website |
 
-No real phone, no real camera and no real website was tried yet.
+Hosted Android 11 and 16 runs on December 28 passed the typed-key and incoming-link checks but did not pass the whole suite. The older-vault test retried the unmasked paper field against the masked passphrase length, and a failure left the synthetic codes file removed for later checks. The test now handles the paper field separately and restores its fixture even on failure. Requalification is pending; camera, fingerprint, migration and backup coverage must still pass. No real phone, no real camera and no real website was tried yet.
 
 ## Order
 
