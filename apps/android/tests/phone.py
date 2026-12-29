@@ -581,9 +581,18 @@ def check(phone):
         phone.see("Open your backup")
         phone.picture("brought")
         phone.open(OTHER)
-        phone.see("Your vault is back.", 90)
+        # This test already verified the exported container holds both sealed files.
+        # A successful paired restore has its own full message, not the older
+        # one-file message (which could also mean missing or mismatched codes).
+        phone.see("Your vault is back, and so are the codes.", 90)
         phone.logins()
         passed("a new phone opens a backup from the old one", phone.look("Home router"))
+        phone.place("TOTP")
+        phone.see("Open your codes")
+        phone.type("Passphrase", OTHER)
+        phone.tap("Open the codes")
+        phone.see("There are no codes yet", 60)
+        passed("the restored empty codes chamber has its own lock")
     else:
         phone.stop()
         phone.start()

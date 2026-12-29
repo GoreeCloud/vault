@@ -89,7 +89,7 @@ def check(phone):
     passed("it may not use the camera", not granted or granted[1] == "false")
     phone.start()
     phone.stop()
-    phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt; echo "lock 15" >> files/vault/settings.txt')
+    phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt; echo "lock 15" >> files/vault/settings.txt; echo "clear 60" >> files/vault/settings.txt')
     phone.start()
     phone.begin()
     papers = {PHRASE: phone.paper(PHRASE)}
@@ -185,14 +185,19 @@ def check(phone):
         phone.see("Now give the website this code")
         assert is_right(KEY), phone.said()
         settled("kept")
+        # UI dumps and navigation can consume the default 30-second clipboard window.
+        # Use the supported 60-second setting for this synthetic paste check.
+        copied_at = int(phone.shell("date", "+%s"))
         phone.tap("Copy the code")
         phone.see("Code copied.")
         phone.tap("Done")
         phone.see("Tap a code to copy it.")
-        passed("what was scanned is on the list", is_right(KEY))
         pasted = phone.pasted()
         now = int(phone.shell("date", "+%s"))
-        passed("a copied code can be pasted", pasted in {code(KEY, now - ago) for ago in range(0, 120, 30)})
+        passed("a copied code can be pasted", pasted in {code(KEY, at) for at in range(copied_at - 30, now + 1)})
+        phone.place("TOTP")
+        phone.see("Tap a code to copy it.")
+        passed("what was scanned is on the list", is_right(KEY))
 
     def link():
         def arrives(text):
@@ -262,32 +267,47 @@ def check(phone):
         phone.shell("settings", "put", "system", "font_scale", "1.0")
 
     def older_vault():
-        """The second file is missing, as in a vault from before there were codes."""
-        again()
+        """A fresh synthetic vault with a login, but no codes or prior code links."""
+        # This runs LAST: the app's external counter cannot be rewound by copying
+        # back its files. Opening a fresh codes chamber reconciles login links,
+        # which may advance the main chamber. Never restore a stale fixture over it.
+        phone.shell("pm", "clear", APP)
+        phone.start()
         phone.stop()
-        phone.files("cp -r files/vault files/aside && rm files/vault/codes.db")
-        try:
-            again()
-            phone.place("TOTP")
-            phone.see("There are no codes yet")
-            phone.tap("Add a code")
-            phone.see("A lock for your codes")
-            phone.type("Your passphrase", PHRASE)
-            phone.type("The recovery key from your paper", "0000" * 8, check_mask=False)
-            phone.tap("Make the lock")
-            phone.see("One of the two is not right.", 90)
-            phone.tap("The recovery key from your paper")
-            phone.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * 40)
-            phone.put_keyboard_away()
-            phone.type("The recovery key from your paper", papers[PHRASE].lower(), check_mask=False)
-            phone.picture("older")
-            phone.tap("Make the lock")
-            phone.see("Turn on “two-step sign-in”", 90)
-            passed("a vault from before gets a lock for its codes")
-        finally:
-            # Restore the disposable fixture even when the migration check fails.
-            phone.stop()
-            phone.files("rm -r files/vault && mv files/aside files/vault")
+        phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt')
+        phone.start()
+        phone.begin()
+        paper = phone.paper(PHRASE)
+        phone.check(paper)
+        phone.see("Your vault is ready.", 60)
+        phone.open()
+        phone.through()
+        phone.add("Example Mail", "ada@mail.example")
+        phone.stop()
+        phone.files("rm files/vault/codes.db")
+        again()
+        phone.place("TOTP")
+        phone.see("There are no codes yet")
+        phone.tap("Add a code")
+        phone.see("A lock for your codes")
+        phone.type("Your passphrase", PHRASE)
+        phone.type("The recovery key from your paper", "0000" * 8, check_mask=False)
+        phone.tap("Make the lock")
+        phone.see("One of the two is not right.", 90)
+        phone.tap("The recovery key from your paper")
+        phone.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * 40)
+        phone.put_keyboard_away()
+        phone.type("The recovery key from your paper", paper.lower(), check_mask=False)
+        phone.picture("older")
+        phone.tap("Make the lock")
+        phone.see("Turn on “two-step sign-in”", 90)
+        # Reopen without rolling back either the file or its Android counter.
+        again()
+        phone.logins()
+        phone.see("Example Mail")
+        codes()
+        phone.see("There are no codes yet", 60)
+        passed("a vault from before gets a lock for its codes")
 
     def old_file():
         again()
@@ -444,7 +464,7 @@ def check(phone):
         phone.see("Tap a code to copy it.", 60)
         passed("a new phone gets the codes back", is_right(KEY))
 
-    for run in (typing, camera, link, pictures, older_vault, old_file, finger, new_passphrase, picture, new_phone):
+    for run in (typing, camera, link, pictures, old_file, finger, new_passphrase, picture, new_phone, older_vault):
         part(run)
     crash = phone.shell("logcat", "-d", "-b", "crash")
     if APP in crash:
