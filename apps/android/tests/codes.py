@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """One-time codes on a phone that does not exist. Usage: codes.py <API level>
 
-The camera of this phone sees a picture that lies beside this file. As in
+The camera of this phone sees a positioned test picture that lies beside this file. As in
 `phone.py`: only for a throwaway computer, with made-up accounts and keys.
 """
 import base64
@@ -172,7 +172,7 @@ def check(phone):
         phone.picture("scan")
         back()
         for name, says in (("wifi", "This is a code for a Wi-Fi"), ("website", "Is this right?")):
-            shutil.copy(PICTURES / f"{name}.png", SEEN)
+            shutil.copy(PICTURES / f"camera-{name}.png", SEEN)
             phone.tap("Scan with the camera")
             phone.see(says, 60)
             if name == "wifi":
@@ -454,5 +454,5 @@ def check(phone):
 
 
 if __name__ == "__main__":
-    shutil.copy(PICTURES / "nothing.png", SEEN)
+    shutil.copy(PICTURES / "camera-nothing.png", SEEN)
     main(check, "-camera-back", f"imagefile:{SEEN}")
