@@ -41,14 +41,19 @@ export function preview() {
         (h['sec-fetch-site'] && !['same-origin','none'].includes(h['sec-fetch-site']))) {
       return res.writeHead(403).end();
     }
+    if (h.authorization !== undefined || h.range !== undefined) {
+      return res.writeHead(400, {Connection:'close'}).end();
+    }
     if (!['GET','HEAD'].includes(req.method) || h['transfer-encoding'] || Number(h['content-length'] || 0)) {
-      return res.writeHead(405, {Allow:'GET, HEAD'}).end();
+      return res.writeHead(405, {Connection:'close', Allow:'GET, HEAD'}).end();
     }
     const asset = assets.get(req.url);
     if (!asset) return res.writeHead(404).end();
     res.writeHead(200, {'Content-Type':asset[0], 'Content-Length':asset[1].length});
     res.end(req.method === 'GET' ? asset[1] : undefined);
   });
+  server.maxConnections = 16;
+  server.setTimeout(5000);
   return server;
 }
 

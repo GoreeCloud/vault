@@ -2,14 +2,16 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.52 |
-| Last edited | 2026-12-30T20:30:53-06:00 |
+| Internal revision | rev.53 |
+| Last edited | 2026-12-30T20:34:30-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-30
 
+- Check an Android bridge export in offline Chromium and restore it in the bridge. Test a retry after incomplete backups. The local preview refuses requests with authorization or range headers and limits concurrent connections. Its worker refuses redirects during installation.
+- Check individual piece sizes and the assembled size in the [Open Sync proposal](OPEN-SYNC-EXCHANGE.md).
 - Check the layout of a sample Android backup offline in a browser. Serve only the preview files on loopback. Verify the entire set against the worker's digests before caching it.
 - Reject truncated portable headers, empty parts and inconsistent lengths before creating restore files. Continue to accept older single-vault files through the native restore flow.
 

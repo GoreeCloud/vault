@@ -612,6 +612,31 @@ fn one_time_codes_have_their_own_lock() {
     assert!(std::fs::read(&file).unwrap().starts_with(b"GCVBACK"));
     // A portable backup must bring back both chambers, not just the logins.
     let mut restored = Phone::new("packed-codes");
+    let broken = restored.path.join("incomplete");
+    let bytes = std::fs::read(&file).unwrap();
+    // Only the synthetic export crosses this test boundary. The bridge
+    // and Android app have no runtime dependency on Node or Chromium.
+    if std::env::var("VAULT_WEB_CHECK").as_deref() == Ok("1") {
+        let status = std::process::Command::new("node")
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web"))
+            .arg("bridge-check.mjs")
+            .stdin(std::fs::File::open(&file).unwrap())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    }
+    for end in [7, 8, bytes.len() - 1] {
+        std::fs::write(&broken, &bytes[..end]).unwrap();
+        let refused = restored.ask(json!({"ask": "bring", "path": broken}));
+        assert_eq!(refused["brought"], false);
+        assert_eq!(
+            refused["note"],
+            "The file could not be read. Nothing was changed."
+        );
+        assert!(!restored.path.join("brought.db").exists());
+        assert!(!restored.path.join("brought-codes.db").exists());
+    }
     assert_eq!(
         restored.ask(json!({"ask": "bring", "path": file}))["brought"],
         true

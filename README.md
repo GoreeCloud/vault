@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-30T20:30:53-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-30T20:34:30-06:00 |
 | External edition | Not assigned |
 
 **Your credentials. Your devices. Your control.**
@@ -20,7 +20,15 @@ The apps make every password themselves, so there is no place in them for a real
 
 ## Check a sample Android backup
 
-In `apps/web`, use Node 24.19.0 and run `npm ci --ignore-scripts`, then `npm start`. Open the printed loopback address in a dedicated browser profile. Stop with Ctrl+C. Remove the site's data to clear its offline files. With Playwright Chromium available, run `npm test`.
+In `apps/web`, use Node 24.19.0 and run `npm ci --ignore-scripts`, then `npm start`. Open the printed loopback address in a dedicated browser profile. Stop with Ctrl+C. Remove the site's data to clear its offline files. With Playwright Chromium available, run `npm test`. The tests need Rust 1.99.1 through rustup and a browser that supports sandboxing. They use the same backup writer as Android.
+
+To check a complete round trip on Linux, prepare the web dependencies as above and the locked bridge dependencies. From the repository root, run the following with synthetic data only.
+
+```sh
+VAULT_WEB_CHECK=1 cargo +1.99.1 test --manifest-path apps/android/bridge/Cargo.toml --locked --offline --test messages one_time_codes_have_their_own_lock
+```
+
+The bridge passes its sample export to a local test process. Chromium checks it offline. The bridge then rejects three incomplete files and restores the unchanged original, including the separately locked codes. This exercises the message layer without a physical phone.
 
 The React preview reads only the [portable header](docs/ONE-TIME-CODES.md) and file size. It never opens a chamber or sends the file. Matching lengths cannot establish authenticity or recoverability. The server serves only the app files on this computer. No accounts, sync, live credentials or remote access. Keep the port dedicated to this preview while its worker is installed.
 
