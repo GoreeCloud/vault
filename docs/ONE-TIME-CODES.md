@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-30T20:34:30-06:00 |
+| Internal revision | rev.8 |
+| Last edited | 2026-12-30T20:38:20-06:00 |
 | External edition | Not assigned |
 
 Status: December 27, 2026. Built in the preview for Android, with made-up data only, and tested on an emulator. Linux comes next. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), and approved this way and its drawings on December 27.
@@ -78,6 +78,8 @@ Changing needs the codes to be open first. There is one exception: whoever opens
 ### Backups
 
 Each declared part must be nonempty. The native reader checks the total length before extracting either part and still checks each copy. The browser checks only the version 1 table and file size. Older files need the native app. The [round-trip check](../README.md#check-a-sample-android-backup) uses a synthetic export from the Android bridge. Only the native restore tests whether both chambers open and the code still belongs to the original login.
+
+The phone may already have a sealed second file before anyone adds a code. Its presence says nothing about the number of saved codes. The browser reports only the sections and whether their lengths fit.
 
 A backup becomes one file with both sealed files in it, so that nobody can forget one. It says how many parts it has and how long each is, in this order: `GCVBACK`, the version 1 and the number of parts, then for each part its kind (1 is the vault, 2 are the codes, in this order) and its length in 8 bytes, lowest first, then the parts. Whatever does not fit exactly is refused. Backups from before hold only the vault. They can still be brought back, and Vault says that no codes are in them. On the phone itself, a backup is two files beside each other.
 

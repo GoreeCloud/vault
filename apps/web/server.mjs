@@ -27,7 +27,7 @@ const digests = JSON.stringify([...assets.values()].map(([,body]) =>
 assets.set('/worker.js', ['text/javascript',
   "const paths="+paths+", digests="+digests+", cacheName='vault-preview-"+version+"';\n"+worker]);
 
-export function preview() {
+export function preview({fixtureRead} = {}) {
   const server = createServer({maxHeaderSize: 8192, requestTimeout: 5000}, (req, res) => {
     const h = req.headers;
     res.setHeader('Cache-Control','no-store');
@@ -41,11 +41,16 @@ export function preview() {
         (h['sec-fetch-site'] && !['same-origin','none'].includes(h['sec-fetch-site']))) {
       return res.writeHead(403).end();
     }
-    if (h.authorization !== undefined || h.range !== undefined) {
+    const api = fixtureRead && req.url === '/api/v1/backup-capabilities';
+    if ((!api && h.authorization !== undefined) || h.range !== undefined) {
       return res.writeHead(400, {Connection:'close'}).end();
     }
     if (!['GET','HEAD'].includes(req.method) || h['transfer-encoding'] || Number(h['content-length'] || 0)) {
       return res.writeHead(405, {Connection:'close', Allow:'GET, HEAD'}).end();
+    }
+    if (api) {
+      if (req.method !== 'GET') return res.writeHead(405, {Allow:'GET'}).end();
+      return fixtureRead(req,res).catch(()=>res.destroy());
     }
     const asset = assets.get(req.url);
     if (!asset) return res.writeHead(404).end();

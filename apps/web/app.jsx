@@ -4,8 +4,8 @@ import {createRoot} from 'react-dom/client';
 import {inspect} from './inspect.mjs';
 
 const messages = {
-  paired: 'The file lists both the vault and one-time codes. Both lengths match.',
-  single: 'The vault length matches. This backup has no one-time codes.',
+  paired: 'Both section lengths match. The one-time codes section may be empty.',
+  single: 'The vault length matches. There is no separate section for one-time codes.',
   invalid: 'The file is incomplete or its layout is inconsistent. Keep the original and try a new export.',
   unknown: 'No portable backup header found. Older backups need the original Vault app.',
   version: 'This backup needs a different version of Vault.',
@@ -39,7 +39,7 @@ function App() {
   return <main>
     <header><img src="/vault.svg" alt="" width="48" height="48"/>Vault <small>{offline}</small></header>
     <h1>Check a backup</h1>
-    <p>See whether an Android export includes one-time codes before you restore it.</p>
+    <p>Check whether an Android export has a separate section for one-time codes.</p>
     <strong>Preview · Use sample files only</strong>
     <input hidden type="file" ref={picker} onChange={select}/>
     <div><button disabled={result === 'busy'} onClick={()=>picker.current.click()}>Choose a backup</button>

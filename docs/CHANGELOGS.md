@@ -2,13 +2,16 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.53 |
-| Last edited | 2026-12-30T20:34:30-06:00 |
+| Internal revision | rev.54 |
+| Last edited | 2026-12-30T20:38:20-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-30
+
+- Distinguish a codes section from evidence of saved codes. Exercise three Android export layouts and their truncated copies in offline Chromium.
+- Test an opt-in, read-only backup format endpoint using the Identity reference verifier. The ordinary preview leaves this route disabled.
 
 - Check an Android bridge export in offline Chromium and restore it in the bridge. Test a retry after incomplete backups. The local preview refuses requests with authorization or range headers and limits concurrent connections. Its worker refuses redirects during installation.
 - Check individual piece sizes and the assembled size in the [Open Sync proposal](OPEN-SYNC-EXCHANGE.md).

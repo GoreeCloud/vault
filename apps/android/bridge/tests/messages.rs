@@ -519,11 +519,44 @@ fn a_website_makes_a_passkey_and_uses_it() {
     assert_eq!(saved["website"], json!({"refused": "NotAllowedError"}));
 }
 
+fn check_in_browser(file: &std::path::Path, expected: &str) {
+    let status = std::process::Command::new("node")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web"))
+        .args(["bridge-check.mjs", expected])
+        .stdin(std::fs::File::open(file).unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
 #[test]
 fn one_time_codes_have_their_own_lock() {
+    let browser = std::env::var("VAULT_WEB_CHECK").as_deref() == Ok("1");
     let mut phone = Phone::ready("codes");
     let (_, saved) = phone.add("Example Mail");
     let login = saved["picked"]["id"].clone();
+    if browser {
+        let empty = phone.path.join("empty-codes");
+        phone.ask(json!({"ask": "back-up"}));
+        let result = phone.ask(json!({"ask": "pack", "path": empty}));
+        assert_eq!(result["tone"], "good");
+        // A new phone has a sealed codes chamber even before its first code.
+        assert_eq!(std::fs::read(&empty).unwrap()[8], 2);
+        check_in_browser(&empty, "paired");
+
+        // Pack a copy of the vault by itself, as with an older backup.
+        let legacy = phone.path.join("legacy");
+        let folder = Folder::open(&legacy).unwrap();
+        std::fs::copy(
+            phone.path.join("backups/backup-1.db"),
+            legacy.join("backups/backup-1.db"),
+        )
+        .unwrap();
+        let single = phone.path.join("single");
+        folder.pack(&single).unwrap();
+        assert_eq!(std::fs::read(&single).unwrap()[8], 1);
+        check_in_browser(&single, "single");
+    }
     let link = "otpauth://totp/Example%20Mail:ada?secret=JBSWY3DPEHPK3PXPJBSWY3DP";
     assert_eq!(saved["codes"]["lock"], "shut");
     let shut = phone.ask(json!({"ask": "code-read", "text": link}));
@@ -616,14 +649,8 @@ fn one_time_codes_have_their_own_lock() {
     let bytes = std::fs::read(&file).unwrap();
     // Only the synthetic export crosses this test boundary. The bridge
     // and Android app have no runtime dependency on Node or Chromium.
-    if std::env::var("VAULT_WEB_CHECK").as_deref() == Ok("1") {
-        let status = std::process::Command::new("node")
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web"))
-            .arg("bridge-check.mjs")
-            .stdin(std::fs::File::open(&file).unwrap())
-            .status()
-            .unwrap();
-        assert!(status.success());
+    if browser {
+        check_in_browser(&file, "paired");
         assert_eq!(std::fs::read(&file).unwrap(), bytes);
     }
     for end in [7, 8, bytes.len() - 1] {
