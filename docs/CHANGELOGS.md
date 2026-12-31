@@ -2,13 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.53 |
-| Last edited | 2026-12-30T20:34:30-06:00 |
+| Internal revision | rev.54 |
+| Last edited | 2026-12-30T20:38:34-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-30
+
+- A failed web update discards its newly created cache. Test that the installed version still checks sample backups offline and that unrelated caches survive.
 
 - Check an Android bridge export in offline Chromium and restore it in the bridge. Test a retry after incomplete backups. The local preview refuses requests with authorization or range headers and limits concurrent connections. Its worker refuses redirects during installation.
 - Check individual piece sizes and the assembled size in the [Open Sync proposal](OPEN-SYNC-EXCHANGE.md).
