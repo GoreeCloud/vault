@@ -2,9 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2026-12-30T20:30:53-06:00 |
 | External edition | Not assigned |
+
+The browser reads the version 1 Android export table locally. Its loopback server has no upload or account endpoints. It uses the Linux app icon. Identity, Open Sync, Mesh, Wardveil and GoreeShield have no live connection to the preview.
 
 No integration is live. No secrets, addresses or accounts belong in this file.
 

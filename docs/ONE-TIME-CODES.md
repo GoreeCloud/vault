@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2026-12-29T05:03:00-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2026-12-30T20:30:53-06:00 |
 | External edition | Not assigned |
 
 Status: December 27, 2026. Built in the preview for Android, with made-up data only, and tested on an emulator. Linux comes next. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), and approved this way and its drawings on December 27.
@@ -76,6 +76,8 @@ Both files get new locks and a new key. Two files cannot change in one step, so 
 Changing needs the codes to be open first. There is one exception: whoever opens the vault with the recovery key, while the codes have another one after an older vault was brought back, changes the vault alone. Otherwise somebody who forgot the passphrase of the codes could never change that of the vault. When somebody opens the codes later, Vault says that they still have another passphrase.
 
 ### Backups
+
+Each declared part must be nonempty. The native reader checks the total length before extracting either part and still checks each copy. The browser checks only the version 1 table and file size. Older files need the native app.
 
 A backup becomes one file with both sealed files in it, so that nobody can forget one. It says how many parts it has and how long each is, in this order: `GCVBACK`, the version 1 and the number of parts, then for each part its kind (1 is the vault, 2 are the codes, in this order) and its length in 8 bytes, lowest first, then the parts. Whatever does not fit exactly is refused. Backups from before hold only the vault. They can still be brought back, and Vault says that no codes are in them. On the phone itself, a backup is two files beside each other.
 

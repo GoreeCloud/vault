@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {request} from 'node:http';
+import {chromium} from 'playwright';
+import {preview} from './server.mjs';
+import {inspect} from './inspect.mjs';
+
+function sample(n) {
+  const bytes = Buffer.alloc(9+10*n);
+  bytes.write('GCVBACK');
+  bytes[7]=1;
+  bytes[8]=n;
+  for(let i=0;i<n;i++) {
+    bytes[9+i*9]=i+1;
+    bytes[10+i*9]=1;
+  }
+  return bytes;
+}
+test('portable exports and invalid tables', async () => {
+  const pair=sample(2);
+  const check = bytes => inspect(new Blob([bytes]));
+  assert.equal(await check(sample(1)),'single');
+  assert.equal(await check(pair),'paired');
+  assert.equal(await check(Buffer.from('SQLite format 3')),'unknown');
+  for(let i=0;i<pair.length;i++) assert.equal(await check(pair.subarray(0,i)),'invalid');
+  for(const [offset,value] of [[7,2],[8,0],[8,3],[9,2],[18,1],[26,255],[10,0],[19,0]]) {
+    const bad=Buffer.from(pair);
+    bad[offset]=value;
+    assert.equal(await check(bad),offset===7?'version':'invalid');
+  }
+  assert.equal(await check(Buffer.concat([pair,Buffer.alloc(1)])),'invalid');
+  const reads=[];
+  await inspect({size:pair.length,slice:(a,b)=>{reads.push([a,b]);return new Blob([pair.subarray(a,b)]);}});
+  assert.deepEqual(reads,[[0,9],[9,27]]);
+});
+
+async function serve(t) {
+  const server=preview().listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>server.close());
+  return 'http://127.0.0.1:'+server.address().port;
+}
+test('only the static shell is served',async t=>{
+  const url=await serve(t);
+  const root=await fetch(url);
+  assert.match(root.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.equal(root.headers.get('cache-control'),'no-store');
+  for(const path of ['/package.json','/server.mjs','/?private','/api','/app.js?a']) {
+    assert.equal((await fetch(url+path)).status,404);
+  }
+  assert.equal((await fetch(url,{method:'POST'})).status,405);
+  assert.equal((await fetch(url,{headers:{Origin:'https://example.invalid'}})).status,403);
+  const req=request(url,{headers:{Host:'example.invalid'}});
+  req.end();
+  const [response]=await once(req,'response');
+  response.resume();
+  assert.equal(response.statusCode,403);
+});
+test('offline reload, file selection and reset',async t=>{
+  const url=await serve(t);
+  const browser=await chromium.launch();
+  try {
+    for(const [width,colorScheme] of [[360,'dark'],[1280,'light']]) {
+      const page=await browser.newPage({viewport:{width,height:820},colorScheme});
+      page.setDefaultTimeout(6000);
+      await page.goto(url);
+      await page.getByText('Available offline').waitFor();
+      await page.context().setOffline(true);
+      await page.reload();
+      await page.getByText('Available offline').waitFor();
+      const requests=[];
+      page.on('request',r=>requests.push(r.url()));
+      for(const [n,expected] of [[2,'paired'],[1,'single'],[0,'invalid']]) {
+        await page.locator('input').setInputFiles({name:'sample.bin',mimeType:'application/octet-stream',buffer:sample(n)});
+        await page.locator('output[data-result='+expected+']').waitFor();
+        assert.equal(await page.locator('input').inputValue(),'');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await page.getByText('Clear result').click();
+      }
+      assert.deepEqual(requests,[]);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
+test('an inconsistent shell cannot become an offline version', async t => {
+  const server=preview();
+  // Simulate a different stylesheet arriving after the worker was generated.
+  server.prependListener('request',(req,res)=>{
+    if(req.url !== '/vault.css') return;
+    const end=res.end.bind(res);
+    res.end=bytes=>end(Buffer.alloc(bytes.length,32));
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>server.close());
+  const browser=await chromium.launch();
+  try {
+    const page=await browser.newPage();
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    await page.getByText('Offline access unavailable').waitFor({timeout:6000});
+    assert.equal(await page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.active),false);
+    assert.equal(await page.evaluate(async()=>!!(await caches.match('/'))),false);
+  } finally { await browser.close(); }
+});

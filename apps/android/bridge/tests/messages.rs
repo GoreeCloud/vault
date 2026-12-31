@@ -627,3 +627,25 @@ fn one_time_codes_have_their_own_lock() {
     assert_eq!(shown["codes"]["rows"][0]["login"], login);
     assert_eq!(shown["codes"]["rows"][0]["now"], now);
 }
+
+#[test]
+fn incomplete_portable_backup_keeps_setup_open() {
+    let mut phone = Phone::new("short-backup");
+    std::fs::create_dir_all(&phone.path).unwrap();
+    let file = phone.path.join("sample.bin");
+    for bytes in [
+        b"GCVBACK\x01".as_slice(),
+        b"GCVBACK\x01\x01\x01\x01\0\0\0\0\0\0\0",
+    ] {
+        std::fs::write(&file, bytes).unwrap();
+        let shown = phone.ask(json!({"ask": "bring", "path": file}));
+        assert_eq!(shown["place"], "setting-up");
+        assert_eq!(shown["brought"], false);
+        assert_eq!(
+            shown["note"],
+            "The file could not be read. Nothing was changed."
+        );
+        assert!(!phone.path.join("brought.db").exists());
+        assert!(!phone.path.join("brought-codes.db").exists());
+    }
+}

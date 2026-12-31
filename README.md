@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-30T20:30:53-06:00 |
 | External edition | Not assigned |
 
 **Your credentials. Your devices. Your control.**
@@ -17,6 +17,14 @@ GoreeCloud Vault is a local-first credential management product for passwords, p
 - a catalog of 24 kinds of credentials, an imported library for one-time codes and a reference for generating passwords.
 
 The apps make every password themselves, so there is no place in them for a real one. The command line lets you type one. Type only made-up ones. [A small terminal program](qualification/trial/README.md) lets you try the less common situations by hand. It writes its own sample items.
+
+## Check a sample Android backup
+
+In `apps/web`, use Node 24.19.0 and run `npm ci --ignore-scripts`, then `npm start`. Open the printed loopback address in a dedicated browser profile. Stop with Ctrl+C. Remove the site's data to clear its offline files. With Playwright Chromium available, run `npm test`.
+
+The React preview reads only the [portable header](docs/ONE-TIME-CODES.md) and file size. It never opens a chamber or sends the file. Matching lengths cannot establish authenticity or recoverability. The server serves only the app files on this computer. No accounts, sync, live credentials or remote access. Keep the port dedicated to this preview while its worker is installed.
+
+React, React DOM and Scheduler use MIT licenses. The local development server bundles the interface in memory using esbuild (MIT). Browser tests use Playwright (Apache-2.0). Keep their notices and review dependencies before distribution.
 
 ## Documents
 

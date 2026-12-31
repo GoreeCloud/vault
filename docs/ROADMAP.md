@@ -2,9 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.25 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.26 |
+| Last edited | 2026-12-30T20:30:53-06:00 |
 | External edition | Not assigned |
+
+Next cross-device check — compare a synthetic export from the Android app with the browser result and restore it on a separate test device. Preserve both chambers and require a separate unlock for codes.
 
 No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond the next steps. A stage is done only when its gate is met with evidence.
 

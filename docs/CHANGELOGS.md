@@ -2,11 +2,16 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.51 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.52 |
+| Last edited | 2026-12-30T20:30:53-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
+
+## 2026-12-30
+
+- Check the layout of a sample Android backup offline in a browser. Serve only the preview files on loopback. Verify the entire set against the worker's digests before caching it.
+- Reject truncated portable headers, empty parts and inconsistent lengths before creating restore files. Continue to accept older single-vault files through the native restore flow.
 
 ## 2026-12-27
 
