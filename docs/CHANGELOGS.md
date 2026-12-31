@@ -2,13 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.54 |
-| Last edited | 2026-12-30T20:38:20-06:00 |
+| Internal revision | rev.55 |
+| Last edited | 2026-12-30T20:39:20-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2026-12-30
+
+- A failed web update discards its newly created cache. Test that the installed version still checks sample backups offline and that unrelated caches survive.
 
 - Distinguish a codes section from evidence of saved codes. Exercise three Android export layouts and their truncated copies in offline Chromium.
 - Test an opt-in, read-only backup format endpoint using the Identity reference verifier. The ordinary preview leaves this route disabled.

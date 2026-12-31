@@ -139,3 +139,67 @@ test('an inconsistent shell cannot become an offline version', async t => {
     assert.equal(await page.evaluate(async()=>!!(await caches.match('/'))),false);
   } finally { await browser.close(); }
 });
+
+test('a failed update keeps the installed app usable offline', async t => {
+  const server = preview();
+  let updating = false;
+  let mismatches = 0;
+  // Simulate a new worker and an incomplete rollout on the same origin.
+  server.prependListener('request', (req, res) => {
+    if (!updating) return;
+    const end = res.end.bind(res);
+    if (req.url === '/worker.js') {
+      res.end = text => end(text.replace(/vault-preview-[a-f0-9]{64}/,
+        'vault-preview-' + 'f'.repeat(64)));
+    } else if (req.url === '/vault.css') {
+      res.end = bytes => {
+        mismatches++;
+        return end(Buffer.alloc(bytes.length, 32));
+      };
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const browser = await chromium.launch({chromiumSandbox:true});
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(10000);
+    const base = 'http://127.0.0.1:' + server.address().port;
+    await page.goto(base + '/vault.svg');
+    await page.evaluate(async () => {
+      await caches.open('vault-preview-unrelated');
+      await caches.open('vault-preview-' + '0'.repeat(64));
+    });
+    await page.goto(base);
+    await page.getByText('Available offline').waitFor();
+    await page.reload();
+    await page.waitForFunction(async () => !(await caches.has('vault-preview-' + '0'.repeat(64))));
+    const original = await page.evaluate(() => caches.keys());
+    assert.equal(original.length, 2);
+    assert.ok(original.includes('vault-preview-unrelated'));
+    updating = true;
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      registration.addEventListener('updatefound', () => {
+        const candidate = registration.installing;
+        candidate.addEventListener('statechange', () => {
+          window.candidateState = candidate.state;
+        });
+      }, {once:true});
+      await registration.update();
+    });
+    await page.waitForFunction(() => window.candidateState === 'redundant');
+    assert.ok(mismatches > 0);
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.getByText('Available offline').waitFor();
+    await page.locator('input').setInputFiles({
+      name:'sample.bin', mimeType:'application/octet-stream', buffer:sample(2)
+    });
+    await page.locator('output[data-result=paired]').waitFor();
+    assert.deepEqual(await page.evaluate(() => caches.keys()), original);
+  } finally {
+    await browser.close();
+  }
+});
