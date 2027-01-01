@@ -186,12 +186,13 @@ def main():
         gnome.start("gnome", "gnome-shell", "--headless", "--wayland", "--no-x11", "--unsafe-mode", "--virtual-monitor", "1600x1000")
         gnome.wait(lambda: gnome.ask("1 + 1") == 2, "GNOME does not start", 90)
         # A compositor may answer Eval while its startup animation still
-        # holds the keyboard. Let the overview release it before adding a seat.
+        # holds the keyboard. Wait for its real Wayland socket, then for the
+        # independent client's focus rather than private Shell startup flags.
+        def wayland_sockets():
+            return [path.name for path in gnome.home.glob("wayland-*") if not path.name.endswith(".lock")]
+        sockets = gnome.wait(wayland_sockets, "GNOME did not expose a private Wayland socket", 30)
+        assert len(sockets) == 1, "GNOME exposed more than one private Wayland socket"
         gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
-        gnome.wait(lambda: gnome.ask("!Main.layoutManager._startingUp && !Main.overview.visible") is True,
-                   "GNOME has not left its startup overview", 30)
-        sockets = [path.name for path in gnome.home.glob("wayland-*") if not path.name.endswith(".lock")]
-        assert len(sockets) == 1, "GNOME did not expose one private Wayland socket"
         gnome.plug_in_a_keyboard()
         # Prove that the independent client has actual focus and a GDK keyboard,
         # not just that Mutter has marked its window active. The probe carries
@@ -201,13 +202,18 @@ def main():
                             WAYLAND_DISPLAY=sockets[0], GDK_BACKEND="wayland")
         delivered = False
         for attempt in range(3):
-            gnome.ask("Main.overview.hide(); 1")
-            gnome.use("Keyboard probe")
-            until = time.monotonic() + 8
+            until = time.monotonic() + 12
             while time.monotonic() < until:
+                # Early hide requests can be ignored during Shell startup.
+                # Only inspect the probe's own focus and real Wayland window;
+                # never change the focus/cover checks of the app under test.
+                gnome.ask("Main.overview.hide(); 1")
+                gnome.each("Keyboard probe", "if (!w.has_focus()) w.activate(global.get_current_time());")
                 focus = [line for line in gnome.said("probe").splitlines() if line.startswith("FOCUS ")]
-                if focus and focus[-1] == "FOCUS 1 1 1":
+                if focus and focus[-1] == "FOCUS 1 1 1" and ["Keyboard probe", True, 0] in gnome.windows():
                     break
+                if probe.poll() is not None:
+                    raise AssertionError(f"keyboard probe stopped: {gnome.said('probe')[-1500:]}")
                 time.sleep(0.2)
             else:
                 print(f"Probe attempt {attempt + 1}: no client keyboard focus.", flush=True)
