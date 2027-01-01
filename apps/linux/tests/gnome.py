@@ -33,6 +33,19 @@ window.add(Gtk.Label(label="Somebody types here"))
 window.show_all()
 Gtk.main()
 """
+KEYBOARD_PROBE = """
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+window = Gtk.Window(title="Keyboard probe")
+entry = Gtk.Entry()
+window.add(entry)
+entry.connect("key-press-event", lambda _entry, event: print(
+    "KEY", event.keyval, flush=True) or False)
+window.show_all()
+entry.grab_focus()
+Gtk.main()
+"""
 
 
 def inside():
@@ -161,6 +174,22 @@ def main():
         gnome.wait(lambda: gnome.ask("1 + 1") == 2, "GNOME does not start", 90)
         sockets = [path.name for path in gnome.home.glob("wayland-*") if not path.name.endswith(".lock")]
         gnome.plug_in_a_keyboard()
+        # Verify that the same virtual seat reaches an independent Wayland
+        # client, not merely that the shell accepted an Eval call.
+        probe = gnome.start("probe", "/usr/bin/python3", "-c", KEYBOARD_PROBE,
+                            WAYLAND_DISPLAY=sockets[0], GDK_BACKEND="wayland")
+        gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
+        gnome.use("Keyboard probe")
+        gnome.key(0xFF0D)
+        gnome.key(ord("a"))
+        gnome.wait(lambda: all(f"KEY {value}" in gnome.said("probe")
+                              for value in (0xFF0D, ord("a"))),
+                   "the virtual keyboard does not reach a Wayland GTK client", 15)
+        print("Return and a printable key reached a separate Wayland GTK client.", flush=True)
+        probe.terminate()
+        probe.wait(10)
+        gnome.wait(lambda: "Keyboard probe" not in [window[0] for window in gnome.windows()],
+                   "the keyboard probe did not close", 10)
         vault = gnome.start("vault", program, WAYLAND_DISPLAY=sockets[0])
         gnome.wait(lambda: [VAULT, 0] in [[window[0], window[2]] for window in gnome.windows()], "Vault shows no Wayland window")
         gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
