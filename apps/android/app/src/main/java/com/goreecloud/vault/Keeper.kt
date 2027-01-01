@@ -623,9 +623,11 @@ internal class Keeper(private val app: Application) {
         managingCode = true
         editingCode = false
         ask("code-manage", "id" to id) { answer ->
-            if (!managingCode || answer.codes.managed == null) {
-                managingCode = false
-                ask("code-leave")
+            when {
+                // Nothing was chosen. Another question would clear the reason
+                // before anybody could read it.
+                answer.codes.managed == null -> managingCode = false
+                !managingCode -> ask("code-leave")
             }
         }
     }

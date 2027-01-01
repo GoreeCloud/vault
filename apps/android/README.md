@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.12 |
-| Last edited | 2026-12-31T20:09:23-06:00 |
+| Internal revision | rev.13 |
+| Last edited | 2027-01-01T14:13:06-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -31,7 +31,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Hidden Items | On no list and in no search. Vault shows them after the passphrase or a finger, and covers them again when you go somewhere else |
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
 | Sharing a Wi-Fi | [A code that another phone scans](../../docs/ITEM-KINDS.md#what-they-do), the name and the password to read out, and sending both with another app. The page closes by itself |
-| TOTP | [One-time codes](../../docs/ONE-TIME-CODES.md) behind a lock of their own: a finger or the passphrase once more. A login shows its own code too. A code comes in with the camera, from a picture, from a link or by typing its key. The [management candidate](../../docs/ONE-TIME-CODE-DETAIL.md) adds changing the names and login and explicitly removing one; exact hosted verification is pending |
+| TOTP | [One-time codes](../../docs/ONE-TIME-CODES.md) behind a lock of their own: a finger or the passphrase once more. A login shows its own code too. A code comes in with the camera, from a picture, from a link or by typing its key. [A page for one code](../../docs/ONE-TIME-CODE-DETAIL.md) changes its names and login, or removes it after asking |
 | Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |

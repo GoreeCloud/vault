@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-31T20:09:23-06:00 |
+| Internal revision | rev.8 |
+| Last edited | 2027-01-01T14:13:06-06:00 |
 | External edition | Not assigned |
 
 Status: December 27, 2026. Built in the preview for Android, with made-up data only, and tested on an emulator. Linux comes next. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), and approved this way and its drawings on December 27.
@@ -128,7 +128,7 @@ The reading is done by [rqrr](https://github.com/WanzenBug/rqrr) in Rust, withou
 - A code counts as a secret: the page is covered when Vault is left, and screenshots follow the setting for passwords.
 - A screen reader says the digits one by one, and once how long the code still lasts. It does not count down aloud.
 - Codes need the right time. Vault has no way to ask for it, so the page for support leads to Android's page for it.
-- The [code-management candidate](ONE-TIME-CODE-DETAIL.md) preserves tap-to-copy and adds a separate Manage action; names and links may change, the key stays the same, and removal needs a fresh confirmation. Old backups are not deleted.
+- [A page for one code](ONE-TIME-CODE-DETAIL.md) keeps tap-to-copy and adds a separate Manage action; names and links may change, the key stays the same, and removal needs a fresh confirmation. Old backups are not deleted.
 
 **The command line and assistants** see the passwords only. A code will be a request of its own that a person agrees to each time, like [showing a secret](CREDENTIAL-BROKER.md).
 
@@ -163,8 +163,8 @@ Hosted Android 11 and 16 runs on December 28 passed the typed-key and incoming-l
 ## Order
 
 1. Done: `core/codes`, the second file in `apps/shared`, and the pages on Android.
-2. [A page for one code](ONE-TIME-CODE-DETAIL.md): another name, another login, removing it. Owner approved the drawing; the implementation candidate is in #55, awaiting exact hosted qualification.
-3. Linux.
+2. Done: [a page for one code](ONE-TIME-CODE-DETAIL.md): another name, another login, removing it.
+3. Linux comes next. Its drawings come first.
 4. Moving in.
 
 ## Later

@@ -185,15 +185,33 @@ pub(super) fn codes_in(contents: &Contents) -> String {
     }
 }
 
+/// All versions of a record, in an order that is the same on every device. `None`
+/// if this version of Vault cannot read one of them.
+fn versions(contents: &Contents, item: ItemId) -> Option<Vec<Code>> {
+    let mut values: Vec<_> = contents.values(item).collect();
+    values.sort_by(|a, b| a.payload.cmp(&b.payload));
+    let read = values.into_iter().map(|value| {
+        Code::from_bytes(&value.payload)
+            .ok()
+            .filter(|_| value.kind == RecordKind::Totp)
+    });
+    read.collect()
+}
+
+/// What can be shown and copied. Two devices can have given it other names or
+/// another login. It still makes the same codes, and nobody may be kept out of a
+/// website because of a name.
 fn read_code(contents: &Contents, item: ItemId) -> Option<Code> {
-    let mut values = contents.values(item);
-    let value = values.next()?;
-    if values.next().is_some() {
-        return None; // nobody chose between competing versions
-    }
-    Code::from_bytes(&value.payload)
-        .ok()
-        .filter(|_| value.kind == RecordKind::Totp)
+    let mut all = versions(contents, item)?.into_iter();
+    let first = all.next()?;
+    all.all(|other| other.same_as(&first)).then_some(first)
+}
+
+/// What can be changed or removed: only what nobody has to choose about first.
+fn settled_code(contents: &Contents, item: ItemId) -> Option<Code> {
+    let mut all = versions(contents, item)?;
+    let only = all.pop()?;
+    all.is_empty().then_some(only)
 }
 
 fn row(id: u32, code: &Code, login: Option<u32>, now: u64) -> CodeRow {
@@ -615,11 +633,13 @@ impl Vault {
             return false;
         };
         let contents = live.contents();
-        let codes = contents.items().map(|item| read_code(contents, item));
+        // While nobody chose between two versions, the login of either may be right.
+        let codes = contents.items().map(|item| versions(contents, item));
         let codes: Vec<_> = codes.collect();
         let known = codes.iter().all(Option::is_some);
         let has: BTreeSet<_> = codes
             .iter()
+            .flatten()
             .flatten()
             .filter_map(|code| ItemId::from_bytes(code.login.as_ref()?))
             .collect();
@@ -677,7 +697,7 @@ impl Vault {
             return;
         };
         let Some(live) = &apart.live else { return };
-        if read_code(live.contents(), item).is_none() {
+        if settled_code(live.contents(), item).is_none() {
             self.view.note = bad("This code cannot be managed until its versions are settled.");
             return;
         }
@@ -699,7 +719,7 @@ impl Vault {
         if selected.handle != handle || selected.removing != removing {
             return None;
         }
-        read_code(apart.live.as_ref()?.contents(), selected.item)?;
+        settled_code(apart.live.as_ref()?.contents(), selected.item)?;
         Some(selected.item)
     }
 
@@ -737,7 +757,7 @@ impl Vault {
         let Some(live) = self.apart.as_mut().and_then(|apart| apart.live.as_mut()) else {
             return;
         };
-        let Some(mut code) = read_code(live.contents(), item) else {
+        let Some(mut code) = settled_code(live.contents(), item) else {
             return;
         };
         if let Err(why) = code.rename(service, account) {
@@ -968,7 +988,7 @@ impl Vault {
             (service, row.account.to_lowercase(), row.id)
         });
         codes.managed = apart.selected.as_ref().and_then(|selected| {
-            let code = read_code(contents, selected.item)?;
+            let code = settled_code(contents, selected.item)?;
             let id = apart
                 .numbers
                 .iter()
@@ -1008,30 +1028,66 @@ impl Vault {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_conflicting_or_unreadable_code_has_no_manageable_version() {
-        let code = read("otpauth://totp/Test:ada?secret=JBSWY3DPEHPK3PXPJBSWY3DP").unwrap();
-        let (old, item) = Contents::default()
+    const KEY: &str = "otpauth://totp/Test:ada?secret=JBSWY3DPEHPK3PXPJBSWY3DP";
+
+    fn one(code: &Code) -> (Contents, ItemId) {
+        Contents::default()
             .edit(|draft| draft.add_record(RecordKind::Totp, code.to_bytes()))
-            .unwrap();
-        assert!(read_code(&old, item).is_some());
-        let mut first = code.clone();
-        first.rename("First", "").unwrap();
-        let mut second = code;
-        second.rename("Second", "").unwrap();
-        let (first, ()) = old
-            .edit(|draft| draft.replace_payload(item, first.to_bytes()))
-            .unwrap();
-        let (second, ()) = old
-            .edit(|draft| draft.replace_payload(item, second.to_bytes()))
-            .unwrap();
+            .unwrap()
+    }
+
+    /// What two devices make of the same record while they are apart.
+    fn apart(old: &Contents, item: ItemId, versions: [Zeroizing<Vec<u8>>; 2]) -> Contents {
+        let [first, second] = versions.map(|version| {
+            old.edit(|draft| draft.replace_payload(item, version))
+                .unwrap()
+                .0
+        });
         let both = first.combine(&second).unwrap();
         assert_eq!(both.values(item).count(), 2);
-        assert!(read_code(&both, item).is_none());
+        both
+    }
+
+    #[test]
+    fn two_names_for_one_key_still_show_its_code_but_cannot_be_managed() {
+        let code = read(KEY).unwrap();
+        let (old, item) = one(&code);
+        assert!(read_code(&old, item).is_some() && settled_code(&old, item).is_some());
+        let named = |name: &str, login: u8| {
+            let mut code = code.clone();
+            code.rename(name, "").unwrap();
+            code.login = Some([login; 24]);
+            code.to_bytes()
+        };
+        let both = apart(&old, item, [named("Second", 2), named("First", 1)]);
+        let shown = read_code(&both, item).expect("nobody may lose a code to another name");
+        assert_eq!(shown.at(59).now, code.at(59).now);
+        // Every device shows the same one, in whatever order they met.
+        let other = apart(&old, item, [named("First", 1), named("Second", 2)]);
+        assert_eq!(read_code(&other, item).unwrap().service(), shown.service());
+        // Nobody chose between them, so nothing may be written over them.
+        assert!(settled_code(&both, item).is_none());
+        // Both logins may be the right one, so neither loses its mark.
+        let logins = versions(&both, item).unwrap();
+        let logins: BTreeSet<_> = logins.iter().filter_map(|code| code.login).collect();
+        assert_eq!(logins, BTreeSet::from([[1; 24], [2; 24]]));
+    }
+
+    #[test]
+    fn versions_with_other_keys_or_unreadable_ones_are_never_guessed() {
+        let code = read(KEY).unwrap();
+        let (old, item) = one(&code);
+        let other = read("otpauth://totp/Test:ada?secret=KRSXG5CTMVRXEZLUKRSXG5CT").unwrap();
+        let broken = || Zeroizing::new(vec![0]);
+        for second in [other.to_bytes(), broken()] {
+            let both = apart(&old, item, [code.to_bytes(), second]);
+            assert!(read_code(&both, item).is_none());
+            assert!(settled_code(&both, item).is_none());
+        }
         let (bad, ()) = old
-            .edit(|draft| draft.replace_payload(item, Zeroizing::new(vec![0])))
+            .edit(|draft| draft.replace_payload(item, broken()))
             .unwrap();
-        assert!(read_code(&bad, item).is_none());
+        assert!(read_code(&bad, item).is_none() && versions(&bad, item).is_none());
         assert_eq!(bad.items().count(), 1);
     }
 }
