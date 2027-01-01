@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.56 |
-| Last edited | 2027-01-01T14:14:23-06:00 |
+| Internal revision | rev.57 |
+| Last edited | 2027-01-01T15:43:13-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2027-01-01
 
+- GitHub now checks the browser preview too: the page without a connection, who may ask about backup formats, and a backup that goes from Android's part to the browser and back.
 - Fix, found in the review of the change below and never on `main`: a one-time code with two versions, because two devices had given it different names, was neither shown nor copied. It is shown again when all versions make the same codes. Changing or removing it is still refused, and the phone now leaves the reason on the screen. No app combines copies of several devices yet, so nobody could have met this.
 
 ## 2026-12-31

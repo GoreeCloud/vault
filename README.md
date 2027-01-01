@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2026-12-30T20:38:20-06:00 |
+| Internal revision | rev.8 |
+| Last edited | 2027-01-01T15:43:13-06:00 |
 | External edition | Not assigned |
 
 **Your credentials. Your devices. Your control.**
@@ -28,7 +28,7 @@ To check a complete round trip on Linux, prepare the web dependencies as above a
 VAULT_WEB_CHECK=1 cargo +1.99.1 test --manifest-path apps/android/bridge/Cargo.toml --locked --offline --test messages one_time_codes_have_their_own_lock
 ```
 
-The bridge sends three sample exports to sandboxed Chromium over local standard input. The offline check covers a vault by itself, a new vault with an empty codes chamber and a vault with a linked code. It also refuses truncated copies of all three. The header cannot tell how many codes are inside. The bridge then rejects three incomplete files and restores the unchanged original, including the separately locked codes. This exercises the message layer without a physical phone.
+The bridge sends three sample exports to sandboxed Chromium over local standard input. The offline check covers a vault by itself, a new vault with an empty codes chamber and a vault with a linked code. It also refuses truncated copies of all three. The header cannot tell how many codes are inside. The bridge then rejects three incomplete files and restores the unchanged original, including the separately locked codes. This exercises the message layer without a physical phone. GitHub runs these checks for every change.
 
 The React preview reads only the [portable header](docs/ONE-TIME-CODES.md) and file size. It never opens a chamber or sends the file. Matching lengths cannot establish authenticity or recoverability. The server serves only the app files on this computer. No accounts, sync, live credentials or remote access. Keep the port dedicated to this preview while its worker is installed.
 
