@@ -2,9 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.22 |
-| Last edited | 2027-01-01T14:13:06-06:00 |
+| Internal revision | rev.23 |
+| Last edited | 2027-01-01T14:14:23-06:00 |
 | External edition | Not assigned |
+
+For the browser preview, verify installation, offline launch, updates and rollback on a phone and desktop. Keep account pages and user data out of the shell cache. Remote use requires reviewed HTTPS, authentication, authorization and recovery.
 
 None of this can be used yet. What exists is in [implemented features](IMPLEMENTED%20FEATURES.md), and the order and gates are in [the roadmap](ROADMAP.md). Everything that Vault is meant to become is compared with what exists in [the whole of Vault](SCOPE.md). A model or a trial program for something does not make it a feature.
 

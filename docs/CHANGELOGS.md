@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.53 |
-| Last edited | 2027-01-01T14:13:06-06:00 |
+| Internal revision | rev.56 |
+| Last edited | 2027-01-01T14:14:23-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
@@ -15,6 +15,18 @@ There is no release, package or deployment. Everything below uses made-up data. 
 ## 2026-12-31
 
 - [Manage a one-time code](ONE-TIME-CODE-DETAIL.md) in the Android preview, with the owner-approved drawings. Change a service, account or linked visible login without replacing the seed or its settings. Removal needs a fresh selection and confirmation, preserves other codes and passwords, and warns about earlier backups and the website's two-step sign-in. The separate code lock, counter, format and backup transaction are unchanged; login markers are reconciled from the protected codes chamber after interruption. No additional permission, dependency, network or CLI/assistant operation. Synthetic tests and emulated phones only; independent and physical qualification remain pending.
+
+## 2026-12-30
+
+- A failed web update discards its newly created cache. Test that the installed version still checks sample backups offline and that unrelated caches survive.
+
+- Distinguish a codes section from evidence of saved codes. Exercise three Android export layouts and their truncated copies in offline Chromium.
+- Test an opt-in, read-only backup format endpoint using the Identity reference verifier. The ordinary preview leaves this route disabled.
+
+- Check an Android bridge export in offline Chromium and restore it in the bridge. Test a retry after incomplete backups. The local preview refuses requests with authorization or range headers and limits concurrent connections. Its worker refuses redirects during installation.
+- Check individual piece sizes and the assembled size in the [Open Sync proposal](OPEN-SYNC-EXCHANGE.md).
+- Check the layout of a sample Android backup offline in a browser. Serve only the preview files on loopback. Verify the entire set against the worker's digests before caching it.
+- Reject truncated portable headers, empty parts and inconsistent lengths before creating restore files. Continue to accept older single-vault files through the native restore flow.
 
 ## 2026-12-27
 

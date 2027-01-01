@@ -56,7 +56,14 @@ fn assemble(records: &Records, place: &str) -> Option<Vec<u8>> {
         let belongs = head[..24] == first[..24]
             && head[24..28] == (number as u32).to_be_bytes()
             && head[28..] == first[28..];
-        if !belongs {
+        // Only the final piece can be short. A count bound alone still
+        // permits excess bytes in the final record.
+        if !belongs
+            || data.is_empty()
+            || data.len() > DATA
+            || (number + 1 < count && data.len() != DATA)
+            || data.len() > MAX_SEALED - copy.len()
+        {
             return None;
         }
         copy.extend_from_slice(data);
@@ -92,6 +99,9 @@ pub fn removal(records: &Records, unwanted: &[Vec<u8>]) -> Vec<Mutation> {
 /// What must still be written for this copy to be on the server. Empty if it is
 /// there. `None` if this is not a sealed copy.
 pub fn missing(records: &Records, copy: &[u8]) -> Option<Vec<Mutation>> {
+    if copy.len() > MAX_SEALED {
+        return None;
+    }
     let header = Header::parse(copy)?;
     let stored = ['a', 'b'].map(|side| assemble(records, &place(&header, side)));
     if stored.iter().flatten().any(|found| found == copy) {
@@ -262,8 +272,10 @@ mod tests {
         let place = format!("{}.a", "07".repeat(16));
         let second = format!("{place}.1");
         type Change = fn(&mut Vec<u8>);
-        let changes: [Change; 5] = [
+        let changes: [Change; 7] = [
             |c| c.clear(),
+            |c| c.truncate(HEAD + DATA - 1),
+            |c| c.push(0),
             |c| c.truncate(HEAD - 1),
             |c| c[0] ^= 1,
             |c| c[27] ^= 1,
@@ -272,6 +284,14 @@ mod tests {
         for change in changes {
             let mut bad = good.clone();
             change(&mut bad.get_mut(&second).unwrap().1);
+            assert!(!whole(&bad));
+        }
+        for length in [HEAD, HEAD + DATA + 1] {
+            let mut bad = good.clone();
+            bad.get_mut(&format!("{place}.2"))
+                .unwrap()
+                .1
+                .resize(length, 0);
             assert!(!whole(&bad));
         }
         let mut bad = good.clone();

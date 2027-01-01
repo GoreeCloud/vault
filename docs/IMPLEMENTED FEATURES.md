@@ -2,9 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.47 |
-| Last edited | 2027-01-01T14:13:06-06:00 |
+| Internal revision | rev.48 |
+| Last edited | 2027-01-01T14:14:23-06:00 |
 | External edition | Not assigned |
+
+Branch-only test evidence, outside the main feature list. The [local web preview](../README.md#check-a-sample-android-backup) distinguishes one and two parts by reading at most 27 bytes. Chromium exercised offline reload with synthetic files. Android bridge tests cover refusal during setup. The browser checks three bridge-generated exports and refuses a truncated copy of each. A separate loopback test reads format support with synthetic Identity tokens. No physical device qualification or live sign-in.
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
 

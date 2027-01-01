@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-24T06:52:54-06:00 |
+| Internal revision | rev.7 |
+| Last edited | 2026-12-30T20:38:20-06:00 |
 | External edition | Not assigned |
 
 **Your credentials. Your devices. Your control.**
@@ -17,6 +17,22 @@ GoreeCloud Vault is a local-first credential management product for passwords, p
 - a catalog of 24 kinds of credentials, an imported library for one-time codes and a reference for generating passwords.
 
 The apps make every password themselves, so there is no place in them for a real one. The command line lets you type one. Type only made-up ones. [A small terminal program](qualification/trial/README.md) lets you try the less common situations by hand. It writes its own sample items.
+
+## Check a sample Android backup
+
+In `apps/web`, use Node 24.19.0 and run `npm ci --ignore-scripts`, then `npm start`. Open the printed loopback address in a dedicated browser profile. Stop with Ctrl+C. Remove the site's data to clear its offline files. With Playwright Chromium available, run `npm test`. The tests need Rust 1.99.1 through rustup and a browser that supports sandboxing. They use the same backup writer as Android.
+
+To check a complete round trip on Linux, prepare the web dependencies as above and the locked bridge dependencies. From the repository root, run the following with synthetic data only.
+
+```sh
+VAULT_WEB_CHECK=1 cargo +1.99.1 test --manifest-path apps/android/bridge/Cargo.toml --locked --offline --test messages one_time_codes_have_their_own_lock
+```
+
+The bridge sends three sample exports to sandboxed Chromium over local standard input. The offline check covers a vault by itself, a new vault with an empty codes chamber and a vault with a linked code. It also refuses truncated copies of all three. The header cannot tell how many codes are inside. The bridge then rejects three incomplete files and restores the unchanged original, including the separately locked codes. This exercises the message layer without a physical phone.
+
+The React preview reads only the [portable header](docs/ONE-TIME-CODES.md) and file size. It never opens a chamber or sends the file. Matching lengths cannot establish authenticity or recoverability. The server serves only the app files on this computer. No accounts, sync, live credentials or remote access. Keep the port dedicated to this preview while its worker is installed.
+
+React, React DOM and Scheduler use MIT licenses. The local development server bundles the interface in memory using esbuild (MIT). Browser tests use Playwright (Apache-2.0). Keep their notices and review dependencies before distribution.
 
 ## Documents
 
