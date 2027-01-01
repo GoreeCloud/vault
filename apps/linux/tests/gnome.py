@@ -104,12 +104,21 @@ class Session:
 
     def plug_in_a_keyboard(self):
         """Without one, Wayland does not tell a program that it was left."""
-        self.ask("global.vaultKeys = imports.gi.Clutter.get_default_backend().get_default_seat()"
-                 ".create_virtual_device(imports.gi.Clutter.InputDeviceType.KEYBOARD_DEVICE); 1")
+        made = self.ask("global.vaultKeys = imports.gi.Clutter.get_default_backend().get_default_seat()"
+                        ".create_virtual_device(imports.gi.Clutter.InputDeviceType.KEYBOARD_DEVICE); "
+                        "global.vaultKeys != null")
+        assert made is True, "GNOME did not create its virtual keyboard"
 
     def key(self, code):
-        for how in ("PRESSED", "RELEASED"):
-            self.ask(f"global.vaultKeys.notify_keyval(imports.gi.GLib.get_monotonic_time(), {code}, imports.gi.Clutter.KeyState.{how}); 1")
+        # A successful D-Bus call merely queues input in the compositor. Give
+        # the headless Wayland seat a chance to deliver the press before the
+        # release; do not silently count a failed Eval as a sent key.
+        for how, settle in (("PRESSED", 0.15), ("RELEASED", 0.05)):
+            delivered = self.ask(
+                f"global.vaultKeys.notify_keyval(imports.gi.GLib.get_monotonic_time(), {code}, "
+                f"imports.gi.Clutter.KeyState.{how}); 1")
+            assert delivered == 1, f"GNOME refused the virtual key event ({how})"
+            time.sleep(settle)
 
     def type(self, text):
         for c in text:
@@ -168,6 +177,9 @@ def main():
             nonlocal presses
             if presses < 3 and cover(gnome.picture("gnome-1-in-front"), beside) > 0.9:
                 presses += 1
+                # Confirm the Wayland window is still in front before sending
+                # another real Return. The picture still has to change.
+                gnome.use(VAULT)
                 gnome.key(0xFF0D)  # Begin
             until = time.monotonic() + 10
             while time.monotonic() < until:
