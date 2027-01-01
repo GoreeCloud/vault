@@ -225,9 +225,9 @@ class Desk:
         time.sleep(0.02)
 
     def type(self, text):
-        names = {" ": "space", "-": "minus", ".": "period"}
+        names = {" ": "space", "-": "minus", ".": "period", "@": "at"}
         for c in text:
-            self.key(names.get(c, c), shift=c.isupper())
+            self.key(names.get(c, c), shift=c.isupper() or c == "@")
         time.sleep(0.1)
 
     # The mouse

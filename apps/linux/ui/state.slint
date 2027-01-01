@@ -28,6 +28,12 @@ export struct Amount { name: string, count: int, kind: int }
 export struct Folder { id: int, name: string, about: string }
 export struct Offer { text: string, on: bool, icon: int }
 export struct Line { title: string, text: string }
+/// The pages of the one-time codes.
+export enum CodesPage { none, shut, old, older, empty, list, one, edit, remove, add, type, found, kept, wrong }
+/// `next` is the code after this one. `part` is how much of its time is left.
+export struct Code { id: int, service: string, account: string, name: string, letter: string, now: string, next: string, left: int, part: float, spoken: string }
+/// A login that a code could belong to.
+export struct LoginFor { id: int, name: string, user: string, on: bool }
 
 /// What the window shows and what a person did. The Rust side fills the first
 /// and listens to the second; no screen decides anything.
@@ -137,6 +143,36 @@ export global State {
     /// The file that is still there. Empty without one.
     in property <string> export-name;
 
+    in property <CodesPage> codes-page;
+    in property <[Code]> codes;
+    /// How many there are, while they are open.
+    in property <int> code-count;
+    in property <string> codes-more;
+    in property <[Line]> code-copies;
+    in property <int> code-copy;
+    /// The one that a page is about: new, or chosen from the list.
+    in property <Code> code;
+    in property <string> code-login;
+    in property <int> code-login-id: -1;
+    in property <[LoginFor]> code-logins;
+    in property <string> code-logins-more;
+    /// It belongs to no login.
+    in property <bool> code-alone;
+    in property <bool> code-chosen;
+    in property <string> code-wrong-title;
+    in property <string> code-wrong-text;
+    /// The codes of the login that is picked, or that they are closed.
+    in property <[Code]> login-codes;
+    in property <bool> login-code-shut;
+    in-out property <string> code-service;
+    in-out property <string> code-account;
+    in-out property <string> code-key;
+    /// 0 is the usual: 6 digits, 30 seconds and SHA-1.
+    in-out property <int> code-digits;
+    in-out property <int> code-seconds;
+    in-out property <int> code-function;
+    in-out property <string> find-login;
+
     in-out property <string> form-name;
     in-out property <string> form-user;
     in-out property <string> form-site;
@@ -194,6 +230,32 @@ export global State {
     callback choose-file();
     callback bring-in(bool);
     callback delete-export();
+    callback open-codes(string);
+    callback make-codes(string, string);
+    callback pick-code-copy(int);
+    callback restore-codes();
+    callback list-codes();
+    callback add-code();
+    callback type-code();
+    callback read-typed();
+    callback choose-picture();
+    callback paste-code();
+    /// -1 is the one that is new.
+    callback copy-code(int);
+    callback manage-code(int);
+    callback edit-code(bool);
+    callback near-login(string);
+    /// -1 is none.
+    callback choose-login(int);
+    callback keep-code();
+    callback save-code();
+    /// Ask whether it should be removed, or do not ask any more.
+    callback ask-removal(bool);
+    callback remove-code();
+    callback show-login-code();
+    callback manage-from-login(int);
+    callback open-linked();
+    callback keep-recovery-codes();
     callback back-up();
     callback pick-copy(int);
     callback restore();

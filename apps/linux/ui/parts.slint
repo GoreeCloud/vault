@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Theme } from "theme.slint";
 
-export enum Look { primary, tonal, link, danger, amber, pale, night }
+/// `stop` is for what cannot be taken back.
+export enum Look { primary, tonal, link, danger, amber, pale, night, stop }
 
 export struct Cell { ch: string, number: string, kind: int }
 
@@ -53,9 +54,9 @@ export component Press inherits Rectangle {
     in property <length> side: 18px;
     out property <bool> focused: keys.has-focus;
     callback clicked();
-    property <color> ink: look == Look.primary ? Theme.on-brand : look == Look.amber ? Theme.night
+    property <color> ink: look == Look.primary ? Theme.on-brand : look == Look.stop ? Theme.surface : look == Look.amber ? Theme.night
         : look == Look.pale ? #C9D6FF : look == Look.night ? Theme.pale : look == Look.link ? Theme.link : look == Look.danger ? Theme.negative : Theme.text;
-    property <color> fill: look == Look.primary ? Theme.brand : look == Look.amber ? Theme.amber
+    property <color> fill: look == Look.primary ? Theme.brand : look == Look.stop ? Theme.negative : look == Look.amber ? Theme.amber
         : look == Look.tonal ? Theme.tonal : look == Look.night ? (ta.has-hover ? #41558F : #33457A) : look == Look.pale ? (ta.has-hover ? #FFFFFF1C : transparent) : ta.has-hover ? Theme.tonal : transparent;
 
     accessible-role: button;

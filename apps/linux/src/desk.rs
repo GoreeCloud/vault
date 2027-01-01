@@ -2,6 +2,7 @@
 //! Where somebody is in an open vault: the places of the sidebar, the search and
 //! what is open in front of them. Vault is asked for everything that it decides.
 
+use crate::codes;
 use crate::export::{self, Export};
 use crate::places::{self, KINDS, Narrow, ONLY, Place as Listed, SINCE};
 use crate::window::{
@@ -66,7 +67,7 @@ fn now() -> u64 {
     since.map_or(0, |time| time.as_secs())
 }
 
-fn tone(tone: Tone) -> i32 {
+pub fn tone(tone: Tone) -> i32 {
     match tone {
         Tone::Plain => 0,
         Tone::Good => 1,
@@ -159,6 +160,7 @@ impl Desk {
         state.set_search_text(SharedString::default());
         state.set_aside(Aside::None);
         state.set_menu(Menu::None);
+        codes::leave(app);
     }
 
     fn visit(&mut self, app: &App, at: At) {
@@ -730,6 +732,25 @@ pub fn end() {
     with(|desk| *desk = Desk::default());
 }
 
+/// Go to one of the places, or to something in the vault, from the page of a code.
+pub fn visit(app: &App, at: At) {
+    with(|desk| desk.visit(app, at));
+}
+
+pub fn open(app: &App, id: u32) {
+    with(|desk| {
+        if desk.row(id).is_some() {
+            desk.ask(Ask::Go(vault::Page::Passwords));
+            desk.go_home(app, id);
+            desk.ask(Ask::Pick(id));
+        }
+    });
+}
+
+pub fn make(kind: Kind) {
+    with(|desk| desk.make(kind));
+}
+
 /// What is in front of the page changed, and Vault does not have to know.
 fn refill(app: &App) {
     with(|desk| desk.fill(app));
@@ -863,7 +884,7 @@ pub fn connect(app: &App, asks: &Sender<Ask>) {
         let weak = weak.clone();
         // It takes as long as somebody looks for the file.
         std::thread::spawn(move || {
-            let path = export::choose();
+            let path = export::choose("Choose the export");
             let _ = weak.upgrade_in_event_loop(move |app| chosen(&app, path));
         });
     });
