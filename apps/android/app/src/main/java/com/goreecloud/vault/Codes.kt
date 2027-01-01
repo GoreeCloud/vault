@@ -343,8 +343,23 @@ private fun CodeDetail(keeper: Keeper, shown: Shown, selected: ManagedCode) = Be
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).clearAndSetSemantics {}, Arrangement.spacedBy(8.dp)) {
-                Digits(code, time, 32)
-                Say("${code.left(time)} seconds left", color = colors.soft)
+                // Keep the action buttons below this card still when the next
+                // code arrives. At large text sizes FlowRow would add a line
+                // five seconds before rollover, moving a person's tap target.
+                Say(apart(code.at(time)), size = 32, weight = 600, mono = true)
+                val hurry = code.left(time) <= HURRY && time < code.until
+                val waiting = apart("0".repeat(code.next.length))
+                Say(
+                    "then ${if (hurry) apart(code.next) else waiting}",
+                    size = 15, weight = 600, mono = true,
+                    color = if (hurry) colors.soft else Color.Transparent,
+                )
+                Box {
+                    // Reserve the longest countdown even if the number of
+                    // digits changes. The parent supplies the accessible text.
+                    Say("${code.seconds} seconds left", color = Color.Transparent, mono = true)
+                    Say("${code.left(time)} seconds left", color = colors.soft, mono = true)
+                }
             }
             Ring(code, time, 42.dp)
         }

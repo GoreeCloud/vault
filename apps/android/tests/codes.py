@@ -234,6 +234,27 @@ def check(phone):
         phone.see("Turn on “two-step sign-in”")
         passed("a broken link does nothing")
 
+    def steady_detail_actions():
+        """At 1.8 text scale, the next-code line must not move an action."""
+        positions = {}
+        end = time.monotonic() + 100
+        while len(positions) < 2 and time.monotonic() < end:
+            before = int(phone.shell("date", "+%s"))
+            nodes = phone.nodes()
+            after = int(phone.shell("date", "+%s"))
+            if before <= after and before // 30 == after // 30:
+                low, high = before % 30, after % 30
+                phase = "normal" if high < 25 else "next" if low >= 25 else None
+                if phase and phase not in positions:
+                    edit = phone.look("Edit code", nodes=nodes)
+                    remove = phone.look("Remove code", nodes=nodes)
+                    assert edit and remove, f"management actions not visible: {phone.said(nodes)}"
+                    positions[phase] = (edit[:2], remove[:2])
+            time.sleep(0.15)
+        assert set(positions) == {"normal", "next"}, "could not read both countdown phases"
+        passed("large text actions stay still when the next code appears",
+               positions["normal"] == positions["next"])
+
     def pictures():
         again()
         phone.logins()
@@ -256,7 +277,8 @@ def check(phone):
             phone.see("One-time code")
             settled(f"{name}-code-detail")
             phone.tap("Edit code")
-            phone.see("Edit code")
+            phone.see("Service")
+            phone.see("Account (optional)")
             phone.picture(f"{name}-code-edit")
             phone.tap("Cancel")
             phone.see("Copy code")
@@ -284,7 +306,10 @@ def check(phone):
         phone.tap("Manage code: Example Mail")
         phone.see("One-time code")
         phone.picture("code-detail-large")
+        steady_detail_actions()
         phone.tap("Edit code")
+        phone.see("Service")
+        phone.see("Account (optional)")
         phone.find("Linked login")
         phone.picture("code-edit-large")
         phone.tap("Cancel")
