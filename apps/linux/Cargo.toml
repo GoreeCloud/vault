@@ -14,12 +14,14 @@ path = "src/main.rs"
 [workspace]
 
 [dependencies]
-arboard = { version = "=3.6.1", default-features = false, features = ["wayland-data-control"] }
+arboard = { version = "=3.6.1", default-features = false, features = ["image-data", "wayland-data-control"] }
 # The one that Slint uses. Slint has no name for the usual fixed-width typeface.
 fontique = "=0.12.0"
 goreecloud-vault-app = { path = "../shared" }
 goreecloud-vault-passwords = { path = "../../core/passwords" }
 goreecloud-vault-records = { path = "../../core/records" }
+# Reads the picture of a square code. Slint and the clipboard use the same one.
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
 percent-encoding = "=2.3.2"
 rustix = { version = "=1.1.7", features = ["process"] }
 # "unstable-winit-030" says when another window comes to the front. Slint may change
@@ -28,6 +30,10 @@ slint = { version = "=1.19.0", default-features = false, features = ["std", "com
 # Asks the desktop for a file. Slint uses the same one for screen readers.
 zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+
+# The tests draw a square code.
+[dev-dependencies]
+qrcodegen-no-heap = "=1.8.1"
 
 [build-dependencies]
 slint-build = "=1.19.0"

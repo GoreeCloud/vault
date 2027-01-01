@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2027-01-01T14:13:06-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2027-01-01T16:26:56-06:00 |
 | External edition | Not assigned |
 
 **Owner approved the drawing and implementation on December 31, 2026. Built in the preview for Android with made-up data, and tested on emulated phones with Android 11 and 16. No real phone was tried.** The next step after [the Android one-time codes preview](ONE-TIME-CODES.md#order) is changing the name, its login and removing a code. This follows the merged synthetic preview in [#54](https://github.com/GoreeCloud/vault/pull/54). The separate chamber, lock and backup contract stay the same.
@@ -46,4 +46,4 @@ Synthetic accounts and disposable storage only. No production qualification is i
 | Android | APIs 30 and 36, light/dark, large text, focus order and semantic labels, keyboard/Back, old migration and camera suites still pass; compare screenshots with the approved drawing |
 | Existing boundaries | CLI and Linux previews unchanged, no network permission, no new dependency; exact-head protected CI and independent review before promotion |
 
-Implementation: shared selection and mutation commands, protected chamber transactions, bridge and Android pages, and synthetic positive/negative tests. The author compared the screenshots of the emulated phones with the approved drawing on January 1, 2027, in light and dark and with large text. One thing differs: the logins are a list on the same page, as when a code is added, and not a page of their own. Linux and moving in remain separate. Physical phone, real screen reader, independent security and release gates remain outstanding.
+Implementation: shared selection and mutation commands, protected chamber transactions, bridge and Android pages, and synthetic positive/negative tests. The author compared the screenshots of the emulated phones with the approved drawing on January 1, 2027, in light and dark and with large text. One thing differs: the logins are a list on the same page, as when a code is added, and not a page of their own. Linux has the same page since January 1, 2027, from drawings of its own. Moving in remains separate. Physical phone, real screen reader, independent security and release gates remain outstanding.

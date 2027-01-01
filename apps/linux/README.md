@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.11 |
-| Last edited | 2026-12-27T17:39:09-06:00 |
+| Internal revision | rev.12 |
+| Last edited | 2027-01-01T16:26:56-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -30,7 +30,8 @@ It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folde
 | Setting up | [A welcome](../../docs/SETUP-AND-TIPS.md#on-linux), a passphrase, a recovery key to write down, and a check that it was written down correctly. Then three choices that can be skipped: when it locks, who may look at it, and what goes in first |
 | Tips | Three, each once and at the real button. Support shows them again |
 | Locked | Opening with the passphrase, or with the recovery key and then a new passphrase |
-| Sidebar | Dashboard, Logins, Send and Generator, then TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings. Send, TOTP and Collections only say that they come later |
+| Sidebar | Dashboard, Logins, Send and Generator, then TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings. Send and Collections only say that they come later |
+| TOTP | [One-time codes](../../docs/ONE-TIME-CODES.md) behind a lock of their own: the passphrase once more. A login shows its own code too. A code comes from a picture, from what you copied, or by typing its key. There is no camera. Each code has a page to change its names and login, or to remove it after asking |
 | Dashboard | What needs a look, favorites, what changed lately, a button that adds something, and the profile |
 | Lists | A list, and beside it what is picked. Copy, show with numbered characters, change, hide, remove, and the star of a favorite |
 | Search | From anywhere with Ctrl and F, and narrowed down by type, folder, state or age. Never in secrets, and never in what is hidden |
@@ -72,7 +73,7 @@ What desktops offer, as of December 23, 2026:
 
 - [`apps/shared`](../shared) decides everything, without a window, for this app and [the one for Android](../android/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
 - `ui/` describes the window in [Slint](https://slint.dev), one of the three approved frameworks for Linux. The colors come from Vault's icon, and the corner sizes and status colors from GoreeCloud UI.
-- `src/window.rs` carries clicks one way and the view the other. `src/desk.rs` knows where somebody is, and `src/places.rs` what each place lists. `src/guide.rs` remembers how far somebody is with the setup and the tips. The vault works on a thread of its own, so the window does not freeze while a passphrase is checked.
+- `src/window.rs` carries clicks one way and the view the other. `src/desk.rs` knows where somebody is, and `src/places.rs` what each place lists. `src/codes.rs` knows which page of the one-time codes is open, and `src/picture.rs` reads a square code. `src/guide.rs` remembers how far somebody is with the setup and the tips. The vault works on a thread of its own, so the window does not freeze while a passphrase is checked.
 - `ui/art/app-icon.svg` is the approved icon, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
 
 ## Tests
@@ -82,7 +83,7 @@ cargo +1.99.1 test --locked --manifest-path ../shared/Cargo.toml
 cargo +1.99.1 build --locked && python3 -I -B tests/window.py target/debug/goreecloud-vault
 ```
 
-The first uses what both apps share, without a window. The second starts the real window on a screen that nobody sees and uses it with the keyboard and with what a screen reader is told. It needs `Xvfb`, `dbus-run-session`, `at-spi2-core` and the Python bindings for Atspi and GTK 3. With `VAULT_PICTURES=<folder>` it stores pictures of the window.
+The first uses what both apps share, without a window. The second starts the real window on a screen that nobody sees and uses it with the keyboard and with what a screen reader is told. It needs `Xvfb`, `dbus-run-session`, `at-spi2-core` and the Python bindings for Atspi and GTK 3. With `VAULT_PICTURES=<folder>` it stores pictures of the window. `tests/moving.py` and `tests/codes.py` do the same for moving in, sharing a Wi-Fi and one-time codes.
 
 ```sh
 python3 -I -B tests/gnome.py target/debug/goreecloud-vault
@@ -94,6 +95,8 @@ This opens the window in a GNOME session on Wayland, without a monitor, types so
 
 - **Passwords stay in memory.** Vault's own parts clear what they no longer need, but the window toolkit and the clipboard keep copies that nobody can clear. Other programs of yours cannot read the memory of Vault, and a crash leaves no copy of it. Whoever is the administrator can, and Linux may write it to the swap file.
 - **The clipboard is open to every program.** Vault asks clipboard histories not to keep a password. They decide.
+- **A picture of a square code is a secret, too.** Vault reads it and keeps nothing of it, but it does not delete the screenshot or what was copied.
+- On GNOME, copying and pasting go through the part of the desktop for older programs. Where that is turned off, Vault says that it cannot see what was copied. Nobody tried pasting a picture there yet.
 - On Wayland the cover needs a keyboard. Without one, as on a tablet, the window toolkit does not learn that another window is in use, and Vault is not covered.
 - The window has the frame of the desktop, not GoreeCloud's own window controls.
 - No person has used it on a real computer yet, or with a real screen reader. The checks ran on X11 without a window manager, and in a GNOME 46 session on Wayland without a monitor. No other desktop and no second screen was tried.

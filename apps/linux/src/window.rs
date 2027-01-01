@@ -2,9 +2,12 @@
 //! Between the window and the vault: clicks go one way, the view comes back.
 
 use crate::clipboard::Copier;
+use crate::codes;
 use crate::desk;
 use crate::guide::{Hole, Memory, Progress, veil};
-use goreecloud_vault_app::vault::{self, Ask, Capture, Effect, Give, Setting, Vault, View};
+use goreecloud_vault_app::vault::{
+    self, Ask, Capture, CodesLock, Effect, Give, Setting, Vault, View,
+};
 use goreecloud_vault_passwords::Kinds;
 use slint::winit_030::winit::event::{ElementState, WindowEvent};
 use slint::winit_030::winit::keyboard::Key;
@@ -176,6 +179,7 @@ fn show(app: &App, view: &View, form: u32) {
         state.set_form_note(fill(|p| &p.note));
     }
     desk::show(app, view);
+    codes::show(app, view);
     offer_tip(app);
 }
 
@@ -245,7 +249,6 @@ fn connect(app: &App, asks: &Sender<Ask>) {
     on!(on_wrote_it_down, send, Ask::WroteItDown);
     on!(on_typed, send, |text| Ask::Typed(typed(text)));
     on!(on_back_a_step, send, Ask::BackAStep);
-    on!(on_new_passphrase, send, Ask::NewPassphrase);
     on!(on_go, send, |page| Ask::Go(match page {
         Page::Passwords => vault::Page::Passwords,
         Page::Edit => vault::Page::Edit,
@@ -355,6 +358,7 @@ fn watch_front(app: &App) {
                 slint::Timer::single_shot(UNCOVER, move || set(&weak, front.get()));
             } else {
                 set(&weak, false);
+                codes::look_away();
             }
         }
         EventResult::Propagate
@@ -406,6 +410,7 @@ pub fn run(mut vault: Vault, memory: Memory) -> Result<(), String> {
     let (asks, asked) = channel();
     connect(&app, &asks);
     desk::connect(&app, &asks);
+    codes::connect(&app, &asks);
     drop(asks); // the window holds the only senders
     let window = app.as_weak();
     let worker = std::thread::spawn(move || {
@@ -427,6 +432,16 @@ pub fn run(mut vault: Vault, memory: Memory) -> Result<(), String> {
             let view = vault.view().clone();
             // Sharing a Wi-Fi ends by itself, while nobody does anything.
             if quiet && view.place == was && view.shared.is_some() == sharing {
+                // The codes change by themselves, too, and only they are sent.
+                let codes = view.codes;
+                let open = codes.lock == CodesLock::Open;
+                if open
+                    && window
+                        .upgrade_in_event_loop(move |app| codes::tick(&app, codes))
+                        .is_err()
+                {
+                    return; // the window was closed
+                }
                 continue;
             }
             let shown = std::mem::replace(&mut form, view.form);
@@ -439,6 +454,7 @@ pub fn run(mut vault: Vault, memory: Memory) -> Result<(), String> {
     });
     let ended = app.run();
     desk::end();
+    codes::end();
     drop(app);
     let worked = worker.join();
     ended.map_err(failed)?;

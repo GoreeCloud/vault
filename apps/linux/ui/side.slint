@@ -82,7 +82,7 @@ export component Side inherits Rectangle {
             Destination { low: root.low; to: At.send; text: "Send"; icon: @image-url("art/send.svg"); }
             Destination { low: root.low; to: At.generator; text: "Generator"; icon: @image-url("art/generator.svg"); }
             VerticalLayout { padding: 6px; padding-top: root.low ? 6px : 8px; padding-bottom: root.low ? 6px : 8px; Rectangle { height: 1px; background: #3A4C80; } }
-            Destination { low: root.low; to: At.totp; text: "TOTP"; icon: @image-url("art/totp.svg"); }
+            Destination { low: root.low; to: At.totp; text: "TOTP"; icon: @image-url("art/totp.svg"); count: State.code-count; }
             Destination { low: root.low; to: At.favorites; text: "Favorites"; icon: @image-url("art/favorites.svg"); count: State.favorite-count; }
             Destination { low: root.low; to: At.types; text: "Types"; icon: @image-url("art/types.svg"); }
             Destination { low: root.low; to: At.folders; text: "Folders"; icon: @image-url("art/folders.svg"); count: State.folders.length; }

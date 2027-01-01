@@ -2,10 +2,11 @@
 // A list, and beside it what is picked. The search is the same under a header.
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { At, Guide, Menu, Part, State } from "state.slint";
+import { At, Code, Guide, Menu, Part, State } from "state.slint";
 import { Characters, Field, Heading, Look as Style, Press, Stars, Status, Words } from "parts.slint";
 import { Rule, Said, Tile } from "rows.slint";
 import { Profile } from "dash.slint";
+import { Turn } from "codes.slint";
 
 component Entry-row inherits Rectangle {
     in property <string> name;
@@ -247,6 +248,34 @@ component Secret inherits VerticalLayout {
     }
 }
 
+/// The code of a login, while the codes are open.
+component Login-code inherits VerticalLayout {
+    in property <Code> code;
+    vertical-stretch: 0;
+    Rule { }
+    HorizontalLayout {
+        min-height: 72px;
+        spacing: 12px;
+        Text { width: 130px; text: State.login-codes.length > 1 ? root.code.name : "TOTP"; color: Theme.soft; font-size: 15px; font-weight: 600; wrap: word-wrap; vertical-alignment: center; }
+        Text {
+            horizontal-stretch: 1;
+            text: root.code.now;
+            accessible-label: root.code.spoken;
+            color: Theme.text;
+            font-family: Theme.mono;
+            font-size: 25px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        VerticalLayout { alignment: center; Turn { size: 32px; part: root.code.part; soon: root.code.left <= 5; } }
+        HorizontalLayout {
+            spacing: 0px;
+            Little { text: "Copy"; spoken: "Copy the one-time code"; clicked => { State.copy-code(root.code.id); } }
+            VerticalLayout { alignment: center; Press { spoken: "Manage code: " + root.code.name; icon: @image-url("art/more.svg"); look: Style.link; side: 11px; clicked => { State.manage-from-login(root.code.id); } } }
+        }
+    }
+}
+
 component Details inherits VerticalLayout {
     in property <bool> narrow;
     padding: root.narrow ? 32px : 40px;
@@ -269,6 +298,13 @@ component Details inherits VerticalLayout {
     if State.secret != "" : Secret { }
     if State.can-share && State.secret == "" : Fact { first: true; label: "Password"; text: "None"; soft: true; VerticalLayout { alignment: center; Press { text: "Share"; spoken: "Share this Wi-Fi"; icon: @image-url("art/share.svg"); clicked => { State.share(); } } } }
     if State.picked.login && State.secret == "" : Fact { first: true; label: "Password"; text: "This login has none."; soft: true; }
+    if State.login-code-shut : Fact {
+        label: "TOTP";
+        text: "Has a lock of its own";
+        soft: true;
+        VerticalLayout { alignment: center; Press { text: "Show"; spoken: "Show the one-time code"; clicked => { State.show-login-code(); } } }
+    }
+    for code in State.login-codes : Login-code { code: code; }
     if State.picked.login : Fact { label: "User name"; text: State.picked.user == "" ? "None" : State.picked.user; soft: State.picked.user == ""; if State.picked.user != "" : Little { text: "Copy"; spoken: "Copy the user name"; clicked => { State.copy-user(); } } }
     if State.picked.login : Fact { label: "Website"; text: State.picked.site == "" ? "None" : State.picked.site; soft: State.picked.site == ""; if State.picked.site != "" : Little { text: "Copy"; spoken: "Copy the website"; clicked => { State.copy-site(); } } }
     if State.picked.passkeys != "" : Fact { label: "Passkeys"; text: State.picked.passkeys; }
