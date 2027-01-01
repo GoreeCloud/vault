@@ -352,6 +352,7 @@ def check(phone):
         phone.tap("Remove code")
         phone.see("Remove code?")
         phone.key("KEYCODE_HOME")
+        phone.wait_until_stopped()
         phone.start()
         phone.see("Tap a code to copy it.", 60)
         phone.tap("Manage code: Renamed club")

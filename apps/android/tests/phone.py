@@ -23,6 +23,18 @@ PHRASE, OTHER = "made-up words for a test", "quite different made-up words"
 PIN = "1357"
 
 
+def main_activity_states(dump):
+    """Read lifecycle states only from the preview's MainActivity history records."""
+    states = []
+    for page in re.split(r"(?m)^\s*\* Hist #\d+: ", dump)[1:]:
+        header = page.splitlines()[0]
+        if not re.search(r"\b" + re.escape(APP) + r"/(?:com\.goreecloud\.vault)?\.MainActivity\b", header):
+            continue
+        match = re.search(r"\b(?:mState|state)=([A-Z_]+)\b", page)
+        states.append(match.group(1) if match else "UNKNOWN")
+    return states
+
+
 class Phone:
     def __init__(self, api, more=()):
         self.api, self.pictures = api, HERE / f"pictures/{api}"
@@ -185,14 +197,23 @@ class Phone:
         self.shell("am", "start", "-W", "-n", f"{APP}/com.goreecloud.vault.MainActivity")
         time.sleep(1.5)
 
-    def wait_until_stopped(self, seconds=20):
-        """Android tells a page that it is out of sight only when it has time for that."""
-        end = time.time() + seconds
-        while time.time() < end:
-            pages = self.shell("dumpsys", "activity", "activities").split("* Hist")
-            if any(f"{APP}/" in page and re.search("state=STOPPED", page, re.I) for page in pages):
+    def wait_until_stopped(self, seconds=30):
+        """Only come back after Android has really stopped Vault's main activity."""
+        end = time.monotonic() + seconds
+        previous = False
+        states = []
+        while time.monotonic() < end:
+            dump = self.shell("dumpsys", "activity", "activities")
+            states = main_activity_states(dump)
+            stopped = bool(states) and all(state == "STOPPED" for state in states)
+            # Do not let a different activity, a stopping transition, or a
+            # timeout stand in for actually leaving. Confirm the settled state.
+            if stopped and previous:
+                print("Vault's main activity is stopped.", flush=True)
                 return
+            previous = stopped
             time.sleep(0.5)
+        raise AssertionError(f"Vault's main activity did not stop after Home: {states}")
 
     def stop(self):
         self.shell("am", "force-stop", APP)
