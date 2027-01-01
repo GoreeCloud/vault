@@ -85,10 +85,17 @@ fn named(row: &CodeRow) -> String {
 /// next one can count already.
 fn code(row: &CodeRow, time: u64) -> Code {
     let lasts = u64::from(row.seconds).max(1);
-    let (text, next, until) = match time < row.until {
-        true => (&row.now, Some(&row.next), row.until),
-        false => (&row.next, None, row.until + lasts),
-    };
+    let next_until = row.until.saturating_add(lasts);
+    // The view only holds two intervals; a clock change or a suspended
+    // desktop can put the current time outside both of them.
+    let (text, next, until): (&str, Option<&str>, u64) =
+        if time < row.until.saturating_sub(lasts) || time >= next_until {
+            ("", None, time)
+        } else if time < row.until {
+            (&row.now, Some(&row.next), row.until)
+        } else {
+            (&row.next, None, next_until)
+        };
     let left = until.saturating_sub(time).min(lasts);
     let digits: Vec<_> = text.chars().map(String::from).collect();
     let letter = row.service.trim().chars().next();
@@ -106,11 +113,15 @@ fn code(row: &CodeRow, time: u64) -> Code {
         part: left as f32 / lasts as f32,
         // One digit after the other. How long it lasts is said roughly: nobody
         // wants to hear it count.
-        spoken: slint::format!(
-            "{}. About {} seconds left.",
-            digits.join(" "),
-            left.div_ceil(10) * 10
-        ),
+        spoken: if text.is_empty() {
+            "Waiting for the current code.".into()
+        } else {
+            slint::format!(
+                "{}. About {} seconds left.",
+                digits.join(" "),
+                left.div_ceil(10) * 10
+            )
+        },
     }
 }
 
@@ -315,12 +326,18 @@ impl Pane {
         state.set_codes_page(self.page());
     }
 
-    fn go(&mut self, app: &App, step: Step) {
+    fn change_step(&mut self, step: Step, clear_typed: impl FnOnce()) {
         self.turn += 1;
-        self.step = step;
-        if step == Step::Type {
-            forget_key(&State::get(app));
+        // Cancel must discard typed input now, not only when the form opens
+        // again. Keep invalid input only while correcting the same form.
+        if self.step == Step::Type || step == Step::Type {
+            clear_typed();
         }
+        self.step = step;
+    }
+
+    fn go(&mut self, app: &App, step: Step) {
+        self.change_step(step, || forget_key(&State::get(app)));
         let codes = &self.codes;
         if codes.new.is_some() || codes.wrong.is_some() || codes.managed.is_some() {
             self.ask(CodeAsk::Leave); // the answer shows the page
@@ -691,12 +708,33 @@ mod tests {
         // Vault has not looked yet. Nobody gets a code that is over.
         assert_eq!(at(1_000), ("654 321".into(), String::new(), 30));
         assert_eq!(at(1_029), ("654 321".into(), String::new(), 1));
-        // A clock that was set back shows no more than a whole turn.
-        assert_eq!(at(10).2, 30);
+        // No cached digits outside either interval, even after a clock jump.
+        for time in [10, 969, 1_030, 10_000] {
+            assert_eq!(at(time), (String::new(), String::new(), 0));
+            assert_eq!(code(&row, time).spoken, "Waiting for the current code.");
+        }
         let code = code(&row, 982);
         assert_eq!(code.spoken, "1 2 3 4 5 6. About 20 seconds left.");
         assert_eq!(code.name, "Mail, ada");
         assert!((code.part - 0.6).abs() < 0.001);
+    }
+
+    #[test]
+    fn entering_or_cancelling_the_typed_form_discards_its_key() {
+        use std::cell::Cell;
+        let mut pane = Pane::default();
+        let clears = Cell::new(0);
+        let clear = || clears.set(clears.get() + 1);
+        pane.change_step(Step::Add, clear);
+        assert_eq!(clears.get(), 0);
+        pane.change_step(Step::Type, clear);
+        assert_eq!(clears.get(), 1);
+        for target in [Step::Add, Step::List] {
+            let typed = RefCell::new(String::from("synthetic key"));
+            pane.change_step(target, || typed.borrow_mut().clear());
+            assert!(typed.borrow().is_empty());
+            pane.change_step(Step::Type, clear);
+        }
     }
 
     #[test]
