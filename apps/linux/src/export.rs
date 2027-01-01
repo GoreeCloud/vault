@@ -75,11 +75,11 @@ fn path(address: &str) -> Option<PathBuf> {
 }
 
 /// Wait until somebody chose a file, or `None` if they changed their mind.
-pub fn choose() -> Result<Option<PathBuf>, &'static str> {
-    ask().map_err(|_| NO_CHOOSER)
+pub fn choose(what: &str) -> Result<Option<PathBuf>, &'static str> {
+    ask(what).map_err(|_| NO_CHOOSER)
 }
 
-fn ask() -> zbus::Result<Option<PathBuf>> {
+fn ask(what: &str) -> zbus::Result<Option<PathBuf>> {
     static NUMBER: AtomicU32 = AtomicU32::new(0);
     let bus = Connection::session()?;
     let number = NUMBER.fetch_add(1, Ordering::Relaxed);
@@ -100,7 +100,7 @@ fn ask() -> zbus::Result<Option<PathBuf>> {
         ("handle_token", Value::from(token.as_str())),
         ("modal", Value::from(true)),
     ]);
-    let _: OwnedObjectPath = chooser.call("OpenFile", &("", "Choose the export", options))?;
+    let _: OwnedObjectPath = chooser.call("OpenFile", &("", what, options))?;
     let Some(answer) = answers.next() else {
         return Ok(None);
     };

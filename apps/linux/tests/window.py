@@ -325,7 +325,7 @@ def places(desk, phrase):
     desk.sees("Password copied. Vault clears the clipboard after 15 seconds.")
     assert len(clipboard()) == 20
     desk.picture("40-dashboard-dark")
-    for place, says in (("Send", "Sending comes later"), ("TOTP", "One-time codes come later"), ("Collections", "Sharing comes later")):
+    for place, says in (("Send", "Sending comes later"), ("TOTP", "Open your codes"), ("Collections", "Sharing comes later")):
         desk.press(place)
         desk.sees(says)
     desk.picture("41-later-dark")

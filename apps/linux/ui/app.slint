@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Amount, Aside, At, Blank, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State } from "state.slint";
+import { Amount, Aside, At, Blank, Code, CodesPage, Folder, Glance, Guide, Line, LoginFor, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State } from "state.slint";
 import { Cell } from "parts.slint";
 import { Door } from "door.slint";
 import { Check, Locked, Old-file, Paper, Phrase } from "outside.slint";
@@ -15,11 +15,12 @@ import { Later, Said } from "rows.slint";
 import { Edit } from "edit.slint";
 import { Found, Move-in, Moved } from "moving.slint";
 import { Share } from "share.slint";
+import { Codes } from "codes.slint";
 import { Backups, Not-yet, Screenshots, Settings, Support } from "more.slint";
 import { Inside, Welcome } from "guide.slint";
 import { Tip } from "tips.slint";
 
-export { Amount, Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State, Theme }
+export { Amount, Aside, At, Blank, Cell, Code, CodesPage, Folder, Glance, Guide, Line, LoginFor, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State, Theme }
 
 export component App inherits Window {
     title: "Vault (preview)";
@@ -109,9 +110,9 @@ export component App inherits Window {
                 if State.at == At.hidden : Hidden-door { }
                 if State.at == At.generator : Generator { narrow: root.narrow; low: root.low; }
                 if State.at == At.send : Later { icon: @image-url("art/send.svg"); title: "Sending comes later"; text: "Vault cannot use the internet yet, so nothing can leave this computer. Sending gets a design of its own first."; }
-                if State.at == At.totp : Later { icon: @image-url("art/totp.svg"); title: "One-time codes come later"; text: "Vault will show the codes of your logins here. The part that makes them is still being checked."; }
+                if State.at == At.totp : Codes { narrow: root.narrow; low: root.low; }
                 if State.at == At.collections : Later { icon: @image-url("art/collections.svg"); title: "Sharing comes later"; text: "A collection shares things with other people. That needs Vault on more than one device first. Folders sort things for you alone."; }
-                if State.note != "" && (State.at == At.dashboard || State.at == At.folders) : Said { room: parent.width; y: parent.height - self.height - 24px; }
+                if State.note != "" && (State.at == At.dashboard || State.at == At.folders || (State.at == At.totp && (State.codes-page == CodesPage.list || State.codes-page == CodesPage.empty))) : Said { room: parent.width; y: parent.height - self.height - 24px; }
             }
             if State.page == Page.edit && State.form-kind == "" : Edit { low: root.low; narrow: root.narrow; }
             if State.page == Page.edit && State.form-kind != "" : Item-form { low: root.low; narrow: root.narrow; }

@@ -6,9 +6,11 @@
 #![deny(unsafe_code)]
 
 mod clipboard;
+mod codes;
 mod desk;
 mod export;
 mod guide;
+mod picture;
 mod places;
 mod window;
 
@@ -54,6 +56,7 @@ fn start() -> Result<(), String> {
             .map_or(0, |t| t.as_secs())
     };
     let vault = Vault::new(Folder::open(&folder)?, Arc::new(clock), Device::Computer);
+    let vault = vault.with_codes();
     window::run(vault, guide::Memory(folder.join("guide.txt")))
 }
 

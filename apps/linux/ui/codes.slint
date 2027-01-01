@@ -1,0 +1,657 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The one-time codes: their lock, the list, one of them, and a new one.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Code, CodesPage, State } from "state.slint";
+import { Field, Heading, Look, Pick-row, Press, Status, Words } from "parts.slint";
+import { Rule, Tile, Way } from "rows.slint";
+import { Way-back } from "moving.slint";
+
+/// How much of its time a code has left. It empties once around.
+export component Turn inherits Rectangle {
+    in property <length> size;
+    in property <float> part;
+    in property <bool> soon;
+    property <length> thick: root.size * 0.12;
+    property <brush> ink: root.soon ? Theme.warning : Theme.brand;
+    width: root.size;
+    height: root.size;
+    accessible-role: none;
+    Rectangle { width: root.size; height: self.width; border-radius: self.width / 2; border-width: root.thick; border-color: root.part >= 0.999 ? root.ink : Theme.line; }
+    if root.part > 0.001 && root.part < 0.999 : Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: root.ink;
+        stroke-width: root.thick;
+        stroke-line-cap: round;
+        // Slint keeps the whole line inside, so this is the middle of it.
+        MoveTo { x: 50; y: 0; }
+        ArcTo { x: 50 + 50 * sin(root.part * 360deg); y: 50 - 50 * cos(root.part * 360deg); radius-x: 50; radius-y: 50; sweep: true; large-arc: root.part > 0.5; }
+    }
+}
+
+/// A page under the list, with the way back to where somebody came from.
+component Sheet inherits VerticalLayout {
+    in property <bool> narrow;
+    in property <bool> low;
+    in property <string> back: "TOTP";
+    in property <string> title;
+    callback left();
+    ScrollView {
+        vertical-stretch: 1;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, sheet.preferred-height);
+        sheet := VerticalLayout {
+            x: 0;
+            width: parent.visible-width;
+            alignment: start;
+            padding: root.narrow ? 36px : 48px;
+            padding-top: root.low ? 20px : 28px;
+            padding-bottom: 20px;
+            if root.back != "" : Way-back { text: root.back; spoken: "Back to " + root.back; clicked => { root.left(); } }
+            Heading { text: root.title; overflow: elide; wrap: no-wrap; min-width: 60px; accessible-live-region: polite; }
+            Rectangle { height: root.low ? 16px : 24px; }
+            @children
+        }
+    }
+}
+
+/// One thing in the middle of the page.
+component Middle inherits VerticalLayout {
+    in property <bool> low;
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    alignment: center;
+    padding-bottom: root.low ? 12px : 32px;
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            width: 420px;
+            spacing: 12px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: root.low ? 92px : 116px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Theme.tonal;
+                    Image { source: root.icon; width: 56px; height: 56px; colorize: Theme.brand; accessible-role: none; }
+                }
+            }
+            Rectangle { height: 2px; }
+            Words { text: root.title; font-size: 30px; font-weight: 700; horizontal-alignment: center; accessible-live-region: polite; }
+            Words { text: root.text; color: Theme.soft; font-size: 16px; horizontal-alignment: center; }
+            Rectangle { height: 2px; }
+            @children
+        }
+    }
+}
+
+component Main inherits Press { look: Look.primary; size: 17px; side: 26px; height: 52px; }
+component Other inherits Press { size: 17px; side: 26px; height: 52px; }
+
+component Shut inherits Middle {
+    icon: @image-url("art/totp.svg");
+    title: "Open your codes";
+    text: "Your passwords are open. The codes have a lock of their own, and stay open until Vault locks.";
+    phrase := Field {
+        label: "Your passphrase, once more";
+        kind: InputType.password;
+        tall: 52px;
+        enabled: !State.busy;
+        init => { self.take-focus(); }
+        accepted => { open(); }
+    }
+    function open() {
+        if (phrase.text != "") { State.open-codes(phrase.text); phrase.text = ""; }
+    }
+    Main { text: State.busy ? "One moment" : "Open the codes"; enabled: !State.busy; clicked => { open(); } }
+    Status { text: State.note; tone: State.tone; min-height: 22px; horizontal-alignment: center; }
+}
+
+/// As for the vault itself: Vault never goes on with an old file by itself.
+component Old inherits Sheet {
+    // There is nowhere to go back to: the codes stay shut until somebody chose.
+    back: "";
+    title: "These are not your latest codes";
+    HorizontalLayout {
+        VerticalLayout {
+            max-width: 680px;
+            horizontal-stretch: 1;
+            spacing: 18px;
+            Words { text: "An old file may have been put back, or it is gone. Vault stopped, so nothing was overwritten. Choose the copy to go on with."; }
+            VerticalLayout {
+                accessible-role: list;
+                accessible-label: "Copies";
+                Rule { thick: true; }
+                for copy[i] in State.code-copies : Pick-row {
+                    title: copy.title;
+                    text: copy.text;
+                    index: i;
+                    count: State.code-copies.length;
+                    on: i == State.code-copy;
+                    clicked => { State.pick-code-copy(i); }
+                }
+            }
+            HorizontalLayout { alignment: start; Main { text: State.busy ? "One moment" : "Restore this copy"; enabled: !State.busy; clicked => { State.restore-codes(); } } }
+            Status { text: State.note; tone: State.tone; min-height: 22px; }
+        }
+        Rectangle { horizontal-stretch: 0; }
+    }
+}
+
+/// For a vault that is older than its codes.
+component Older inherits Sheet {
+    title: "A lock for your codes";
+    left => { State.list-codes(); }
+    function make() { State.make-codes(phrase.text, paper.text); }
+    HorizontalLayout {
+        VerticalLayout {
+            max-width: 620px;
+            horizontal-stretch: 1;
+            spacing: 18px;
+            Words { text: "This vault is from an earlier preview. Before the first code, Vault makes a second lock for the codes. The same passphrase and the same paper open it."; }
+            phrase := Field { label: "Your passphrase"; kind: InputType.password; tall: 52px; enabled: !State.busy; init => { self.take-focus(); } edited => { State.touched(); } }
+            paper := Field { label: "The recovery key from your paper"; font: Theme.mono; tall: 52px; enabled: !State.busy; accepted => { make(); } edited => { State.touched(); } }
+            Words { text: "Eight groups of four. Spaces, dashes and small letters do not matter."; font-size: 15px; color: Theme.soft; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Main { text: State.busy ? "One moment" : "Make the lock"; enabled: !State.busy; clicked => { make(); } }
+                Other { text: "Cancel"; enabled: !State.busy; clicked => { State.list-codes(); } }
+            }
+            Status { text: State.note; tone: State.tone; min-height: 22px; }
+        }
+        Rectangle { horizontal-stretch: 0; }
+    }
+}
+
+/// A code in the list. Most of it copies the code, and its last button leads to its page.
+component Code-row inherits HorizontalLayout {
+    in property <Code> code;
+    spacing: 4px;
+    copies := Rectangle {
+        horizontal-stretch: 1;
+        function copy() { State.copy-code(root.code.id); }
+        accessible-role: button;
+        accessible-label: "Copy the code: " + root.code.name + ". " + root.code.spoken;
+        accessible-action-default => { copy(); }
+        forward-focus: keys;
+        over := TouchArea { mouse-cursor: pointer; clicked => { copies.copy(); } }
+        keys := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if (event.text == " " || event.text == Key.Return) { copies.copy(); return accept; }
+                reject
+            }
+        }
+        Rectangle { x: -8px; width: parent.width + 12px; y: 4px; height: parent.height - 8px; border-radius: 14px; background: over.has-hover ? Theme.tonal.with-alpha(0.6) : transparent; }
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout { alignment: center; Tile { kind: 0; letter: root.code.letter; } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.code.name; color: Theme.soft; font-size: 15px; overflow: elide; min-width: 40px; accessible-role: none; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    Text { text: root.code.now; color: Theme.text; font-family: Theme.mono; font-size: 26px; font-weight: 600; accessible-role: none; }
+                    if root.code.left <= 5 && root.code.next != "" : Text { text: "then " + root.code.next; color: Theme.soft; font-family: Theme.mono; font-size: 15px; vertical-alignment: center; accessible-role: none; }
+                }
+            }
+            VerticalLayout { alignment: center; Turn { size: 32px; part: root.code.part; soon: root.code.left <= 5; } }
+        }
+        if keys.has-focus : Rectangle { x: -8px; width: parent.width + 12px; border-radius: 14px; border-width: 3px; border-color: Theme.focus; }
+    }
+    VerticalLayout { alignment: center; Press { spoken: "Manage code: " + root.code.name; icon: @image-url("art/more.svg"); look: Look.link; side: 11px; clicked => { State.manage-code(root.code.id); } } }
+}
+
+component All inherits VerticalLayout {
+    in property <bool> narrow;
+    padding: root.narrow ? 36px : 48px;
+    padding-top: 36px;
+    padding-bottom: 20px;
+    HorizontalLayout {
+        Heading { text: "TOTP"; horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; Press { text: "Add a code"; look: Look.primary; clicked => { State.add-code(); } } }
+    }
+    Rectangle { height: 8px; }
+    Words { text: "Click a code to copy it. A new one comes when the ring is empty." + State.codes-more; color: Theme.soft; font-size: 16px; }
+    Rectangle { height: 20px; }
+    Rule { thick: true; }
+    Rectangle {
+        vertical-stretch: 1;
+        // Wider than its lines, so that what goes around one is not cut off.
+        view := ScrollView {
+            property <length> edge: 12px;
+            property <length> gap: 40px;
+            property <length> each: (self.visible-width - 2 * self.edge - self.gap) / 2;
+            property <length> tall: 83px;
+            x: -self.edge;
+            width: parent.width + 2 * self.edge;
+            height: parent.height;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, ceil(State.codes.length / 2) * self.tall);
+            for code[i] in State.codes : VerticalLayout {
+                x: view.edge + mod(i, 2) * (view.each + view.gap);
+                y: floor(i / 2) * view.tall;
+                width: view.each;
+                height: view.tall;
+                Code-row { vertical-stretch: 1; code: code; }
+                Rule { }
+            }
+        }
+    }
+}
+
+/// The code of this moment, large.
+component Large inherits Rectangle {
+    in property <bool> copies: true;
+    property <Code> code: State.code;
+    vertical-stretch: 0;
+    border-radius: 24px;
+    background: Theme.canvas;
+    VerticalLayout {
+        padding: 28px;
+        padding-top: 24px;
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+                Text { text: root.code.now; accessible-label: root.code.spoken; color: Theme.text; font-family: Theme.mono; font-size: 42px; font-weight: 600; }
+                // The line stays, so that nothing below it moves.
+                Text { text: root.code.left + (root.code.left == 1 ? " second left" : " seconds left") + (root.code.left <= 5 && root.code.next != "" ? ", then " + root.code.next : ""); color: Theme.soft; font-size: 16px; accessible-role: none; }
+            }
+            VerticalLayout { alignment: center; Turn { size: 54px; part: root.code.part; soon: root.code.left <= 5; } }
+        }
+        if root.copies : Rectangle { height: 22px; }
+        if root.copies : Main { text: "Copy the code"; clicked => { State.copy-code(root.code.id); } }
+    }
+}
+
+component Line inherits VerticalLayout {
+    in property <string> label;
+    in property <string> text;
+    vertical-stretch: 0;
+    HorizontalLayout {
+        min-height: 64px;
+        spacing: 12px;
+        Text { width: 120px; text: root.label; color: Theme.soft; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+        Text { text: root.text; color: Theme.text; font-size: 17px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; min-width: 60px; }
+        @children
+    }
+    Rule { }
+}
+
+component One inherits Sheet {
+    title: State.code.service;
+    left => { State.list-codes(); }
+    HorizontalLayout {
+        spacing: root.narrow ? 36px : 56px;
+        VerticalLayout { alignment: start; width: root.narrow ? 340px : 400px; Large { } }
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+            Rule { thick: true; }
+            Line { label: "Account"; text: State.code.account == "" ? "None" : State.code.account; }
+            Line {
+                label: "Linked login";
+                text: State.code-login;
+                if State.code-login-id >= 0 : VerticalLayout { alignment: center; Press { text: "Open"; spoken: "Open the login " + State.code-login; look: Look.link; side: 12px; clicked => { State.open-linked(); } } }
+            }
+            Rectangle { height: 22px; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Other { text: "Edit code"; clicked => { State.edit-code(true); } }
+                Press { text: "Remove code"; look: Look.danger; size: 17px; side: 20px; height: 52px; clicked => { State.ask-removal(true); } }
+            }
+            Rectangle { height: 12px; }
+            Status { text: State.note; tone: State.tone; min-height: 22px; }
+        }
+    }
+}
+
+/// Which login a code belongs to. Few are offered, and typing finds the others.
+component Logins inherits VerticalLayout {
+    in property <string> title;
+    in property <bool> narrow;
+    alignment: start;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    HorizontalLayout {
+        spacing: 16px;
+        padding-bottom: 10px;
+        Words { text: root.title; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; wrap: no-wrap; overflow: elide; min-width: 40px; }
+        Rectangle {
+            width: root.narrow ? 170px : 220px;
+            Field {
+                label: "Find a login";
+                placeholder: "Find a login";
+                show-label: false;
+                tall: 44px;
+                size: 16px;
+                indent: 44px;
+                text <=> State.find-login;
+                edited(text) => { State.near-login(text); }
+            }
+            Image { x: 13px; source: @image-url("art/search.svg"); width: 22px; height: 22px; colorize: Theme.soft; accessible-role: none; }
+        }
+    }
+    Rule { thick: true; }
+    VerticalLayout {
+        accessible-role: list;
+        accessible-label: root.title;
+        for login[i] in State.code-logins : Pick-row {
+            title: login.name;
+            text: login.user == "" ? "No user name" : login.user;
+            index: i;
+            count: State.code-logins.length + 1;
+            on: login.on;
+            clicked => { State.choose-login(login.id); }
+        }
+        Pick-row {
+            title: "No login";
+            text: "It stands by itself";
+            index: State.code-logins.length;
+            count: State.code-logins.length + 1;
+            on: State.code-alone;
+            clicked => { State.choose-login(-1); }
+        }
+    }
+    if State.code-logins-more != "" : VerticalLayout { padding-top: 12px; Words { text: State.code-logins-more; font-size: 15px; color: Theme.soft; } }
+}
+
+component Edit-code inherits Sheet {
+    back: State.code.service;
+    title: "Edit code";
+    left => { State.edit-code(false); }
+    HorizontalLayout {
+        spacing: root.narrow ? 36px : 56px;
+        VerticalLayout {
+            alignment: start;
+            width: root.narrow ? 340px : 400px;
+            spacing: 18px;
+            Field { label: "Service"; tall: 52px; text <=> State.code-service; init => { self.take-over(); } accepted => { State.save-code(); } edited => { State.touched(); } }
+            Field { label: "Account (optional)"; tall: 52px; text <=> State.code-account; accepted => { State.save-code(); } edited => { State.touched(); } }
+            Words { text: "The key and code settings stay the same."; font-size: 15px; color: Theme.soft; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Main { text: "Save changes"; clicked => { State.save-code(); } }
+                Other { text: "Cancel"; clicked => { State.edit-code(false); } }
+            }
+            Status { text: State.note != "" ? State.note : State.code-chosen ? "" : "Choose a login, or No login, before saving."; tone: State.note != "" ? State.tone : 0; min-height: 22px; }
+        }
+        Logins { narrow: root.narrow; title: "Linked login"; }
+    }
+}
+
+component Remove-code inherits Sheet {
+    back: State.code.service;
+    title: "Remove code?";
+    left => { State.ask-removal(false); }
+    HorizontalLayout {
+        VerticalLayout {
+            max-width: 620px;
+            horizontal-stretch: 1;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 16px;
+                Tile { width: 56px; height: 56px; kind: 0; letter: State.code.letter; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Words { text: State.code.service; font-size: 21px; font-weight: 700; min-width: 60px; }
+                    if State.code.account != "" : Words { text: State.code.account; font-size: 15px; color: Theme.soft; min-width: 60px; }
+                }
+            }
+            Words { text: "This removes the code from Vault. It does not turn off two-step sign-in at the website."; font-size: 18px; }
+            Words { text: "Earlier backups may still contain this code."; font-weight: 600; color: Theme.warning; }
+            Words { text: "Your password and other codes stay as they are."; font-size: 16px; color: Theme.soft; }
+            Rectangle { height: 6px; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Press { text: "Remove code"; spoken: "Confirm removal of code"; look: Look.stop; size: 17px; side: 26px; height: 52px; clicked => { State.remove-code(); } }
+                // Return should not remove anything by itself.
+                Other { text: "Cancel"; init => { self.focus(); } clicked => { State.ask-removal(false); } }
+            }
+            Status { text: State.note; tone: State.tone; min-height: 22px; }
+        }
+        Rectangle { horizontal-stretch: 0; }
+    }
+}
+
+component Source inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    callback clicked();
+    Way {
+        min-height: 88px;
+        title: root.title;
+        text: root.text;
+        leads: true;
+        clicked => { root.clicked(); }
+        Rectangle {
+            width: 52px;
+            height: 52px;
+            border-radius: 16px;
+            background: Theme.tonal;
+            Image { source: root.icon; width: 28px; height: 28px; colorize: Theme.brand; accessible-role: none; }
+        }
+    }
+    Rule { }
+}
+
+component Add inherits Sheet {
+    title: "Add a code";
+    left => { State.list-codes(); }
+    HorizontalLayout {
+        VerticalLayout {
+            max-width: 780px;
+            horizontal-stretch: 1;
+            Words { text: "Turn on “two-step sign-in” on the website. It then shows a square code, and a key to type."; font-size: 16px; color: Theme.soft; }
+            Rectangle { height: 20px; }
+            Rule { thick: true; }
+            Source { icon: @image-url("art/picture.svg"); title: "Choose a picture"; text: "A screenshot or a photo of the square code. Vault sees only that file."; clicked => { State.choose-picture(); } }
+            Source { icon: @image-url("art/paste.svg"); title: "Paste what you copied"; text: "A picture of the square code, or its link. Vault looks only when you click here."; clicked => { State.paste-code(); } }
+            Source { icon: @image-url("art/keys.svg"); title: "Type the key"; text: "If there is no square code."; clicked => { State.type-code(); } }
+            Rectangle { height: 20px; }
+            Words { text: "If the website is open on this computer, take a screenshot of the square code and paste it here. Delete the screenshot afterwards: whoever has it can make your codes."; font-size: 16px; color: Theme.soft; }
+            Rectangle { height: 14px; }
+            Words { text: "This is a preview. Use made-up data only."; font-size: 15px; font-weight: 600; color: Theme.warning; }
+            Rectangle { height: 14px; }
+            Status { text: State.choosing ? "Looking for the square code" : State.note; tone: State.tone; min-height: 22px; }
+        }
+        Rectangle { horizontal-stretch: 0; }
+    }
+}
+
+/// One of a few, beside each other.
+component Option inherits VerticalLayout {
+    in property <string> name;
+    in property <[string]> all;
+    in property <bool> narrow;
+    in-out property <int> at;
+    vertical-stretch: 0;
+    HorizontalLayout {
+        height: 76px;
+        spacing: 12px;
+        Words { text: root.name; font-weight: 650; font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                border-radius: 15px;
+                background: Theme.canvas;
+                HorizontalLayout {
+                    accessible-role: list;
+                    accessible-label: root.name;
+                    padding: 4px;
+                    spacing: 4px;
+                    for one[i] in root.all : pill := Rectangle {
+                        property <bool> on: i == root.at;
+                        function pick() { root.at = i; State.touched(); }
+                        accessible-role: list-item;
+                        accessible-label: root.name + ", " + one;
+                        accessible-item-selectable: true;
+                        accessible-item-selected: self.on;
+                        accessible-item-index: i;
+                        accessible-item-count: root.all.length;
+                        accessible-action-default => { pick(); }
+                        forward-focus: keys;
+                        height: 38px;
+                        border-radius: 11px;
+                        background: pill.on ? Theme.brand : over.has-hover ? Theme.tonal : transparent;
+                        over := TouchArea { mouse-cursor: pointer; clicked => { pill.pick(); } }
+                        keys := FocusScope {
+                            focus-on-click: false;
+                            key-pressed(event) => {
+                                if (event.text == " " || event.text == Key.Return) { pill.pick(); return accept; }
+                                reject
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: root.narrow ? 9px : 13px;
+                            padding-right: self.padding-left;
+                            Text { text: one; color: pill.on ? Theme.on-brand : Theme.text; font-size: root.narrow ? 14px : 15px; font-weight: 650; vertical-alignment: center; accessible-role: none; }
+                        }
+                        if keys.has-focus : Rectangle { x: -3px; y: -3px; width: pill.width + 6px; height: pill.height + 6px; border-radius: 14px; border-width: 3px; border-color: Theme.focus; }
+                    }
+                }
+            }
+        }
+    }
+    Rule { }
+}
+
+component Type-key inherits Sheet {
+    back: "Add a code";
+    title: "Type the key";
+    left => { State.add-code(); }
+    HorizontalLayout {
+        spacing: root.narrow ? 36px : 56px;
+        VerticalLayout {
+            alignment: start;
+            width: root.narrow ? 340px : 400px;
+            spacing: root.low ? 13px : 18px;
+            Field { label: "Service"; tall: 52px; text <=> State.code-service; init => { self.take-focus(); } accepted => { State.read-typed(); } edited => { State.touched(); } }
+            Field { label: "Account (optional)"; tall: 52px; text <=> State.code-account; accepted => { State.read-typed(); } edited => { State.touched(); } }
+            VerticalLayout {
+                spacing: 8px;
+                Field { label: "Key from the website"; font: Theme.mono; tall: 52px; text <=> State.code-key; accepted => { State.read-typed(); } edited => { State.touched(); } }
+                Words { text: "Spaces and small letters do not matter."; font-size: 15px; color: Theme.soft; }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Main { text: "Go on"; clicked => { State.read-typed(); } }
+                Other { text: "Cancel"; clicked => { State.add-code(); } }
+            }
+            Status { text: State.note; tone: State.tone; min-height: 40px; }
+        }
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+            Words { text: "Only if the website says so"; font-size: 18px; font-weight: 700; }
+            Rectangle { height: 10px; }
+            Rule { thick: true; }
+            Option { narrow: root.narrow; name: "Digits"; all: ["6", "7", "8"]; at <=> State.code-digits; }
+            Option { narrow: root.narrow; name: "Seconds"; all: ["30", "60"]; at <=> State.code-seconds; }
+            Option { narrow: root.narrow; name: "Function"; all: ["SHA-1", "SHA-256", "SHA-512"]; at <=> State.code-function; }
+        }
+    }
+}
+
+/// What was read. Whoever made the code chose the names in it, so somebody has to look.
+component Found-code inherits Sheet {
+    back: "Add a code";
+    title: "Is this right?";
+    left => { State.add-code(); }
+    HorizontalLayout {
+        spacing: root.narrow ? 36px : 56px;
+        VerticalLayout {
+            alignment: start;
+            width: root.narrow ? 340px : 400px;
+            spacing: root.low ? 14px : 18px;
+            VerticalLayout {
+                spacing: 3px;
+                Words { text: State.code.service; font-size: 24px; font-weight: 700; min-width: 60px; }
+                if State.code.account != "" : Words { text: State.code.account; font-size: 16px; color: Theme.soft; min-width: 60px; }
+            }
+            Large { copies: false; }
+            Words { text: "Keep a code only if you asked a website for it just now."; font-size: 15px; font-weight: 600; color: Theme.warning; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Main { text: "Keep it"; init => { self.focus(); } clicked => { State.keep-code(); } }
+                Other { text: "Cancel"; clicked => { State.list-codes(); } }
+            }
+            Status { text: State.note; tone: State.tone; min-height: 22px; }
+        }
+        Logins { narrow: root.narrow; title: "Which login is it for?"; }
+    }
+}
+
+component Kept inherits Sheet {
+    title: "Now give the website this code";
+    left => { State.list-codes(); }
+    HorizontalLayout {
+        spacing: root.narrow ? 36px : 56px;
+        VerticalLayout { alignment: start; width: root.narrow ? 340px : 400px; Large { } }
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+            Words { text: "The website turns two-step on only after that. If it says no, wait for the next code."; font-size: 18px; }
+            Rectangle { height: 24px; }
+            Words { text: "In case you lose your devices"; font-size: 18px; font-weight: 700; }
+            Rectangle { height: 8px; }
+            Rule { thick: true; }
+            Source { icon: @image-url("art/kind-codes.svg"); title: "Keep the recovery codes too"; text: "Most websites show some now. Each works once."; clicked => { State.keep-recovery-codes(); } }
+            Rectangle { height: 20px; }
+            HorizontalLayout { alignment: start; Other { text: "Done"; clicked => { State.list-codes(); } } }
+            Rectangle { height: 12px; }
+            Status { text: State.note; tone: State.tone; min-height: 22px; }
+        }
+    }
+}
+
+export component Codes inherits Rectangle {
+    in property <bool> narrow;
+    in property <bool> low;
+    property <CodesPage> page: State.codes-page;
+    if root.page == CodesPage.shut : Shut { low: root.low; }
+    if root.page == CodesPage.old : Old { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.older : Older { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.empty : Middle {
+        low: root.low;
+        icon: @image-url("art/totp.svg");
+        title: "There are no codes yet";
+        text: "Many websites ask for a code after the password. Vault makes these codes, without the internet.";
+        Main { text: "Add a code"; clicked => { State.add-code(); } }
+    }
+    if root.page == CodesPage.list : All { narrow: root.narrow; }
+    if root.page == CodesPage.one : One { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.edit : Edit-code { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.remove : Remove-code { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.add : Add { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.type : Type-key { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.found : Found-code { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.kept : Kept { narrow: root.narrow; low: root.low; }
+    if root.page == CodesPage.wrong : Middle {
+        low: root.low;
+        icon: @image-url("art/warning.svg");
+        title: State.code-wrong-title;
+        text: State.code-wrong-text;
+        Main { text: "Choose another way"; clicked => { State.add-code(); } }
+        Other { text: "Type the key"; clicked => { State.type-code(); } }
+    }
+}

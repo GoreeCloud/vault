@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.53 |
-| Last edited | 2027-01-01T14:13:06-06:00 |
+| Internal revision | rev.54 |
+| Last edited | 2027-01-01T16:26:56-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2027-01-01
 
+- Show one-time codes in the preview for Linux, as the owner approved the drawings. They open with the passphrase, once more. A code comes from a picture, from what somebody copied, or by typing its key, and there is no camera. A login shows its own code. A code can be changed and removed as on Android. Two things are different from the drawings: a page for an old file of the codes was added, with the words of Android, and changing the passphrase leads to the codes first if they are closed. Reading PNG and JPEG uses the `image` library, which the window toolkit brought along already.
 - Fix, found in the review of the change below and never on `main`: a one-time code with two versions, because two devices had given it different names, was neither shown nor copied. It is shown again when all versions make the same codes. Changing or removing it is still refused, and the phone now leaves the reason on the screen. No app combines copies of several devices yet, so nobody could have met this.
 
 ## 2026-12-31

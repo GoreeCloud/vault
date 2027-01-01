@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2027-01-01T14:13:06-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2027-01-01T16:26:56-06:00 |
 | External edition | Not assigned |
 
-Status: December 27, 2026. Built in the preview for Android, with made-up data only, and tested on an emulator. Linux comes next. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), and approved this way and its drawings on December 27.
+Status: January 1, 2027. Built in the previews for Android and Linux, with made-up data only. Tested on an emulator and on a screen that nobody sees. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), approved this way and its drawings for Android on December 27, and those for Linux on January 1, 2027.
 
 ## In short
 
@@ -116,6 +116,14 @@ Nearly every website uses SHA-1, 6 digits and 30 seconds. SHA-1 is safe for this
 | A link `otpauth://`, from a browser on the phone | Android offers Vault for such links. Nothing is stored until a person agrees |
 | Typing the key | Spaces and small letters do not matter |
 
+**On Linux** there is no camera yet. Three ways are left:
+
+| Way | What it needs |
+| --- | --- |
+| A picture | The desktop's own window for choosing a file. Vault sees only the chosen one: PNG or JPEG, at most 64 MiB. One with more points is made smaller |
+| What was copied | A picture of the square code, such as a screenshot, or its link. Vault looks at the clipboard only when somebody clicks there, and never by itself |
+| Typing the key | As on Android |
+
 Then Vault shows what it found, with the code of this moment, and a person says to which login it belongs. After that it shows the code large, because the website now asks for it, and offers to keep the website's recovery codes too.
 
 **Whatever is read is foreign.** A code on a website can carry a wrong name. So Vault shows the name, and refuses another kind of code, a setting that comes twice and an unknown function. A setting that Vault does not know, such as the address of a picture, is left out and never followed. A code for a Wi-Fi or a website is named as what it is.
@@ -129,6 +137,13 @@ The reading is done by [rqrr](https://github.com/WanzenBug/rqrr) in Rust, withou
 - A screen reader says the digits one by one, and once how long the code still lasts. It does not count down aloud.
 - Codes need the right time. Vault has no way to ask for it, so the page for support leads to Android's page for it.
 - [A page for one code](ONE-TIME-CODE-DETAIL.md) keeps tap-to-copy and adds a separate Manage action; names and links may change, the key stays the same, and removal needs a fresh confirmation. Old backups are not deleted.
+
+**Different on Linux:**
+
+- The codes open with the passphrase, because this app has no fingerprint. Somebody who came from a login returns to it afterwards.
+- The sidebar says how many codes there are only while they are open.
+- A page for one code stays while another window is in front, because that is where the website is. Vault is covered meanwhile. Only the question about removing a code is taken back.
+- Few logins are offered at once, and typing a part of a name finds the others.
 
 **The command line and assistants** see the passwords only. A code will be a request of its own that a person agrees to each time, like [showing a secret](CREDENTIAL-BROKER.md).
 
@@ -156,6 +171,8 @@ What was tested, and where:
 | `qualification/codes` | Compares 3,000 codes with those that Python works out by itself |
 | `core/chamber/tests/pair.rs` | Two chambers with the same secrets, stopped at each point of a change |
 | `apps/shared/tests/codes.rs` | The lock, the finger, a change that stops anywhere, backups, old files, a vault from before |
+| `apps/linux`, in Rust | Which page each state has, when the next code counts, and pictures: dark ones, clear ones, too large ones, and files that are none |
+| `apps/linux/tests/codes.py` | The real window on X11 with the keyboard and what a screen reader is told: each page above, with codes that Python works out by itself |
 | `apps/android/tests/codes.py` | The real app on a phone that does not exist, whose camera sees a picture of a website |
 
 Hosted Android 11 and 16 runs on December 28 passed the typed-key and incoming-link checks but did not pass the whole suite. The older-vault test retried the unmasked paper field against the masked passphrase length, and a failure left the synthetic codes file removed for later checks. The test now handles the paper field separately and restores its fixture even on failure. On December 29 the Android 11 run then passed older-vault migration, rollback, fingerprint isolation and passphrase change. The synthetic camera screenshot showed the Wi-Fi QR cut off at the right edge; the camera decoder did not recognize it. The camera-only fixture now places the same QR modules, reduced by an integer factor of two, inside the observed viewfinder, as if the page were held further away and moved into view. The original pictures remain unchanged for the picture-picker check. The camera acceptance and exact-code checks are unchanged. The general Android 16 backup test still waited for the old one-file success message, although the earlier export check verifies two sealed parts. The test now requires the paired-restore success message, a restored login, and a separately unlocked empty codes chamber; a missing or mismatched codes file cannot satisfy this test. Hosted verification is still needed; no camera or backup qualification is claimed. The next hosted run decoded and classified both camera pictures on Android 11 and 16. Android 16 still failed the clipboard paste check. The synthetic test now selects the supported 60-second clipboard setting, pastes before the additional list check, and compares against the code at copy time. The former migration fixture copied the old main chamber back after reconciliation had advanced its separate Android counter; subsequent tests correctly refused that stale chamber. Migration now uses a fresh synthetic vault as the final test and checks that the original login and empty codes chamber survive reopening. Both explicit old-code rollback and wrong recovery-key checks remain. Further hosted verification was completed on December 29 at exact revision `a3855cb50670777634dc871ff4f653d5599e22ba`. [Android run 52515787532](https://github.com/GoreeCloud/vault/actions/runs/52515787532) passed all eight jobs including both camera/code and both general app suites; [MFA qualification run 52515787518](https://github.com/GoreeCloud/vault/actions/runs/52515787518) passed, including 3,000 codes compared with Python. Linux, moving-in, simulated TPM, and command-line runs also passed at this revision. This is synthetic hosted evidence only. No real phone, no real camera and no real website was tried yet.
@@ -164,7 +181,7 @@ Hosted Android 11 and 16 runs on December 28 passed the typed-key and incoming-l
 
 1. Done: `core/codes`, the second file in `apps/shared`, and the pages on Android.
 2. Done: [a page for one code](ONE-TIME-CODE-DETAIL.md): another name, another login, removing it.
-3. Linux comes next. Its drawings come first.
+3. Done: the pages on Linux, with everything above except the camera.
 4. Moving in.
 
 ## Later

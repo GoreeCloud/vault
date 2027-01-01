@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2027-01-01T16:26:56-06:00 |
 | External edition | Not assigned |
 
 No integration is live. No secrets, addresses or accounts belong in this file.
@@ -56,7 +56,8 @@ Exact versions and checksums are in each `Cargo.lock`. The Linux preview brings 
 | `qrcodegen-no-heap` 1.8.1 | Drawing the code for a Wi-Fi. No memory of its own, no unsafe code, MIT | `apps/shared` |
 | `zbus` 5.19.0 | Asking the desktop for a file. Slint uses it too | `apps/linux` |
 | `percent-encoding` 2.3.2 | Reading the address of that file. Slint uses it too | `apps/linux` |
-| `arboard` 3.6.1 | The clipboard | `apps/linux` |
+| `arboard` 3.6.1 | The clipboard, also for the picture of a square code | `apps/linux` |
+| `image` 0.25.10 | Reading such a picture, PNG and JPEG only. Slint uses the same one. MIT or Apache-2.0 | `apps/linux` |
 | `jiff` 1.1.1 | Dates in the time zone of the device | `apps/shared` |
 | Jetpack Compose 1.13.1 and AndroidX Activity 1.13.1, under Apache-2.0 | The screens on Android, and describing them to screen readers | `apps/android` |
 | `p256` 0.14.0, `sha2` 0.11.3, `base64ct` 1.8.3 | [Passkeys](PASSKEYS.md#libraries) | `core/passkeys` |
