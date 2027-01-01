@@ -283,7 +283,7 @@ def check(phone):
     phone.key("KEYCODE_HOME")
     shortcut("SEARCH")
     phone.see("Open it, and the search is ready.")
-    phone.key("KEYCODE_HOME")
+    phone.go_home()
     phone.wait_until_stopped()
     phone.start()
     passed("it is forgotten when somebody leaves", phone.look("Your vault is locked") and not phone.look("Open it, and"))

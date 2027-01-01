@@ -2,11 +2,19 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.51 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.53 |
+| Last edited | 2027-01-01T14:13:06-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
+
+## 2027-01-01
+
+- Fix, found in the review of the change below and never on `main`: a one-time code with two versions, because two devices had given it different names, was neither shown nor copied. It is shown again when all versions make the same codes. Changing or removing it is still refused, and the phone now leaves the reason on the screen. No app combines copies of several devices yet, so nobody could have met this.
+
+## 2026-12-31
+
+- [Manage a one-time code](ONE-TIME-CODE-DETAIL.md) in the Android preview, with the owner-approved drawings. Change a service, account or linked visible login without replacing the seed or its settings. Removal needs a fresh selection and confirmation, preserves other codes and passwords, and warns about earlier backups and the website's two-step sign-in. The separate code lock, counter, format and backup transaction are unchanged; login markers are reconciled from the protected codes chamber after interruption. No additional permission, dependency, network or CLI/assistant operation. Synthetic tests and emulated phones only; independent and physical qualification remain pending.
 
 ## 2026-12-27
 

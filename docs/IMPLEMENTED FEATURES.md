@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.45 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.47 |
+| Last edited | 2027-01-01T14:13:06-06:00 |
 | External edition | Not assigned |
 
 Nothing here may hold a real password. "Implemented" means that the code is on `main` and its tests pass on GitHub's Linux runners. There are preview apps for Android and Linux and a preview of a command line, but no release or deployment. What is missing is in [planned features](PLANNED%20FEATURES.md).
@@ -31,7 +31,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | Setting up with choices, and tips at the real buttons, on Linux | [`apps/linux`](SETUP-AND-TIPS.md#on-linux) | Part of the preview |
 | Adding a device | [`core/chamber`](ADDING-DEVICES.md) | Tested proposal |
 | Catalog of 24 kinds of credentials, references to them, review of permissions | `core/catalog` | In memory, without any secrets |
-| [One-time codes](ONE-TIME-CODES.md) with a lock of their own, by camera, picture, link or typing | `core/codes`, `core/chamber`, `apps/shared`, `apps/android` | Part of the preview for Android, made-up data. No real phone or website was tried. A code cannot be changed or removed yet |
+| [One-time codes](ONE-TIME-CODES.md) with a lock of their own, by camera, picture, link or typing | `core/codes`, `core/chamber`, `apps/shared`, `apps/android` | Part of the preview for Android, made-up data. No real phone or website was tried. [Its name and login can be changed, and it can be removed](ONE-TIME-CODE-DETAIL.md). Two versions from two devices cannot be settled yet |
 | Trying a chamber by hand | [`qualification/trial`](../qualification/trial/README.md) | Test only. Accepts no real items |
 | Carrying copies through Open Sync | [`qualification/open-sync`](OPEN-SYNC-EXCHANGE.md) | Tested proposal, private instance only |
 | Using Keyring's counter service | [`qualification/keyring-counter`](../qualification/keyring-counter/README.md) | Tested with a simulated TPM only |

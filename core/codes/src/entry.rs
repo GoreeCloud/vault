@@ -126,6 +126,17 @@ impl Code {
         })
     }
 
+    /// Change the names without reading or replacing the key and settings.
+    pub fn rename(&mut self, service: &str, account: &str) -> Result<(), Problem> {
+        let (service, account) = (name(service)?, name(account)?);
+        if service.is_empty() {
+            return Err(Problem::NoName);
+        }
+        self.service = service.into();
+        self.account = account.into();
+        Ok(())
+    }
+
     pub fn service(&self) -> &str {
         &self.service
     }

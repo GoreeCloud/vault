@@ -22,7 +22,7 @@ use crate::folder::{Counter, Folder};
 use crate::moving::{Found, Moving};
 use crate::places::Places;
 use codes::Apart;
-pub use codes::{CodeAsk, CodeRow, Codes, CodesLock, LoginFor, NewCode, Wrong};
+pub use codes::{CodeAsk, CodeRow, Codes, CodesLock, LoginFor, ManagedCode, NewCode, Wrong};
 pub use finger::Boot;
 use finger::Stored;
 use goreecloud_vault_catalog::ChamberId;

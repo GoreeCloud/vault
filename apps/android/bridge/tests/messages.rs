@@ -520,6 +520,53 @@ fn a_website_makes_a_passkey_and_uses_it() {
 }
 
 #[test]
+fn managing_one_code_needs_the_second_lock_and_fresh_confirmation() {
+    let mut phone = Phone::ready("manage-code");
+    let (_, saved) = phone.add("Example Mail");
+    let login = saved["picked"]["id"].clone();
+    let link = "otpauth://totp/Example%20Mail:ada?secret=JBSWY3DPEHPK3PXPJBSWY3DP";
+    phone.ask(json!({"ask": "codes-open", "secret": PHRASE}));
+    phone.ask(json!({"ask": "code-read", "text": link}));
+    let kept = phone.ask(json!({"ask": "code-keep", "login": login}));
+    let id = kept["codes"]["rows"][0]["id"].clone();
+    phone.ask(json!({"ask": "code-leave"}));
+    let detail = phone.ask(json!({"ask": "code-manage", "id": id}));
+    let selected = &detail["codes"]["managed"];
+    let handle = selected["handle"].clone();
+    let now = selected["code"]["now"].clone();
+    assert_eq!(selected["removing"], false);
+    assert!(selected["code"].get("key").is_none());
+    assert!(!detail.to_string().contains("JBSWY3DPEHPK3PXPJBSWY3DP"));
+    let invalid = phone.ask(json!({"ask": "code-remove", "handle": handle}));
+    assert_eq!(invalid["codes"]["rows"].as_array().unwrap().len(), 1);
+    let saved = phone.ask(json!({"ask": "code-edit", "handle": handle, "service": "Renamed", "account": "ada", "login": null}));
+    assert!(saved["codes"]["managed"].is_null());
+    assert_eq!(saved["codes"]["rows"][0]["service"], "Renamed");
+    assert_eq!(saved["codes"]["rows"][0]["now"], now);
+    assert_eq!(saved["rows"][0]["code"], false);
+    let detail = phone.ask(json!({"ask": "code-manage", "id": id}));
+    let handle = detail["codes"]["managed"]["handle"].clone();
+    let confirmation = phone.ask(json!({"ask": "code-prepare-remove", "handle": handle}));
+    assert_eq!(confirmation["codes"]["managed"]["removing"], true);
+    let confirmed = confirmation["codes"]["managed"]["handle"].clone();
+    assert_ne!(confirmed, handle);
+    phone.ask(json!({"ask": "lock"}));
+    let open = phone.ask(json!({"ask": "unlock", "secret": PHRASE, "recovery": false}));
+    assert_eq!(open["codes"]["lock"], "shut");
+    let refused = phone.ask(json!({"ask": "code-remove", "handle": confirmed}));
+    assert!(refused["codes"]["managed"].is_null());
+    let open = phone.ask(json!({"ask": "codes-open", "secret": PHRASE}));
+    assert_eq!(open["codes"]["rows"][0]["service"], "Renamed");
+    let detail = phone.ask(json!({"ask": "code-manage", "id": id}));
+    let handle = detail["codes"]["managed"]["handle"].clone();
+    let confirmation = phone.ask(json!({"ask": "code-prepare-remove", "handle": handle}));
+    let removed = phone
+        .ask(json!({"ask": "code-remove", "handle": confirmation["codes"]["managed"]["handle"]}));
+    assert_eq!(removed["codes"]["rows"], json!([]));
+    assert_eq!(removed["rows"].as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn one_time_codes_have_their_own_lock() {
     let mut phone = Phone::ready("codes");
     let (_, saved) = phone.add("Example Mail");

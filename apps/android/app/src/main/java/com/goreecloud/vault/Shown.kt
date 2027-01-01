@@ -37,6 +37,7 @@ internal data class OneTime(
 internal data class LoginFor(val id: Int, val name: String, val user: String, val fits: Boolean)
 
 internal data class NewCode(val code: OneTime, val logins: List<LoginFor>, val kept: Boolean)
+internal data class ManagedCode(val handle: String, val code: OneTime, val logins: List<LoginFor>, val removing: Boolean, val linked: Boolean)
 
 /** Something that is no one-time code. */
 internal data class Wrong(val what: String, val title: String, val text: String)
@@ -49,6 +50,7 @@ internal data class Codes(
     val rows: List<OneTime>,
     val unreadable: Int,
     val new: NewCode?,
+    val managed: ManagedCode?,
     val wrong: Wrong?,
     val copies: List<Line>,
     val pickedCopy: Int,
@@ -272,6 +274,15 @@ internal data class Shown(
                         getJSONObject(it).run { LoginFor(getInt("id"), getString("name"), getString("user"), getBoolean("fits")) }
                     },
                     getBoolean("kept"),
+                )
+            },
+            optJSONObject("managed")?.run {
+                ManagedCode(
+                    getString("handle"), getJSONObject("code").oneTime(),
+                    getJSONArray("logins").each {
+                        getJSONObject(it).run { LoginFor(getInt("id"), getString("name"), getString("user"), getBoolean("fits")) }
+                    },
+                    getBoolean("removing"), getBoolean("linked"),
                 )
             },
             optJSONObject("wrong")?.run { Wrong(getString("what"), getString("title"), getString("text")) },

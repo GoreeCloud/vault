@@ -234,6 +234,27 @@ def check(phone):
         phone.see("Turn on “two-step sign-in”")
         passed("a broken link does nothing")
 
+    def steady_detail_actions():
+        """At 1.8 text scale, the next-code line must not move an action."""
+        positions = {}
+        end = time.monotonic() + 100
+        while len(positions) < 2 and time.monotonic() < end:
+            before = int(phone.shell("date", "+%s"))
+            nodes = phone.nodes()
+            after = int(phone.shell("date", "+%s"))
+            if before <= after and before // 30 == after // 30:
+                low, high = before % 30, after % 30
+                phase = "normal" if high < 25 else "next" if low >= 25 else None
+                if phase and phase not in positions:
+                    edit = phone.look("Edit code", nodes=nodes)
+                    remove = phone.look("Remove code", nodes=nodes)
+                    assert edit and remove, f"management actions not visible: {phone.said(nodes)}"
+                    positions[phase] = (edit[:2], remove[:2])
+            time.sleep(0.15)
+        assert set(positions) == {"normal", "next"}, "could not read both countdown phases"
+        passed("large text actions stay still when the next code appears",
+               positions["normal"] == positions["next"])
+
     def pictures():
         again()
         phone.logins()
@@ -252,6 +273,22 @@ def check(phone):
             phone.place("TOTP")
             phone.see("Tap a code to copy it.")
             settled(f"{name}-list")
+            phone.tap("Manage code: Example Mail")
+            phone.see("One-time code")
+            settled(f"{name}-code-detail")
+            phone.tap("Edit code")
+            phone.see("Service")
+            phone.see("Account (optional)")
+            phone.picture(f"{name}-code-edit")
+            phone.tap("Cancel")
+            phone.see("Copy code")
+            phone.tap("Remove code")
+            phone.see("Remove code?")
+            phone.picture(f"{name}-code-remove")
+            phone.tap("Cancel")
+            phone.see("Copy code")
+            back()
+            phone.see("Tap a code to copy it.")
             end = time.time() + 45
             while int(phone.shell("date", "+%s")) % 30 != 26 and time.time() < end:
                 time.sleep(0.2)
@@ -266,6 +303,21 @@ def check(phone):
         phone.place("TOTP")
         phone.see("Tap a code to copy it.")
         phone.picture("list-large")
+        phone.tap("Manage code: Example Mail")
+        phone.see("One-time code")
+        phone.picture("code-detail-large")
+        steady_detail_actions()
+        phone.tap("Edit code")
+        phone.see("Service")
+        phone.see("Account (optional)")
+        phone.find("Linked login")
+        phone.picture("code-edit-large")
+        phone.tap("Cancel")
+        phone.tap("Remove code")
+        phone.see("Remove code?")
+        phone.picture("code-remove-large")
+        phone.tap("Cancel")
+        back()
         phone.tap("Add a code")
         phone.picture("add-large")
         phone.tap("Type the key")
@@ -273,6 +325,52 @@ def check(phone):
         phone.scroll()
         phone.picture("type-large")
         phone.shell("settings", "put", "system", "font_scale", "1.0")
+
+    def manage():
+        again()
+        codes()
+        phone.see("Tap a code to copy it.", 60)
+        phone.tap("Manage code: Photo club")
+        phone.see("Copy code")
+        passed("the detail gives the same code", is_right(CLUB, 8))
+        phone.tap("Edit code")
+        phone.tap("Service")
+        phone.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * 40)
+        phone.put_keyboard_away()
+        phone.type("Service", "Renamed club", check_mask=False)
+        phone.tap("Garden camera")
+        phone.tap("Save changes")
+        phone.see("Tap a code to copy it.", 60)
+        phone.tap("Manage code: Renamed club")
+        phone.see("Garden camera")
+        passed("the new name and login keep the same code", is_right(CLUB, 8))
+        phone.tap("Remove code")
+        phone.see("Earlier backups may still contain this code.")
+        back()
+        phone.see("Copy code")
+        passed("Back cancels removal", is_right(CLUB, 8))
+        phone.tap("Remove code")
+        phone.see("Remove code?")
+        phone.go_home()
+        phone.wait_until_stopped()
+        phone.start()
+        phone.see("Tap a code to copy it.", 60)
+        phone.tap("Manage code: Renamed club")
+        phone.see("Copy code")
+        passed("leaving Vault cancels confirmation", not phone.look("Remove code?"))
+        passed("the detail has no destructive confirmation", not phone.look("Confirm removal of code"))
+        phone.tap("Remove code")
+        phone.see("Remove code?")
+        phone.see("Earlier backups may still contain this code.")
+        # Unlike the detail link, only the confirmation button has this
+        # accessible name. Never tap a stale coordinate from the old page.
+        phone.tap("Confirm removal of code")
+        phone.see("Tap a code to copy it.", 60)
+        passed("removing one code leaves the other", not phone.look("Manage code: Renamed club") and is_right(KEY))
+        phone.logins()
+        phone.tap("Garden camera")
+        phone.see("Garden camera")
+        passed("removing a code does not remove its login", not phone.look("One-time code"))
 
     def older_vault():
         """A fresh synthetic vault with a login, but no codes or prior code links."""
@@ -472,7 +570,7 @@ def check(phone):
         phone.see("Tap a code to copy it.", 60)
         passed("a new phone gets the codes back", is_right(KEY))
 
-    for run in (typing, camera, link, pictures, old_file, finger, new_passphrase, picture, new_phone, older_vault):
+    for run in (typing, camera, link, pictures, manage, old_file, finger, new_passphrase, picture, new_phone, older_vault):
         part(run)
     crash = phone.shell("logcat", "-d", "-b", "crash")
     if APP in crash:

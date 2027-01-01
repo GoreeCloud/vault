@@ -137,6 +137,11 @@ internal class Keeper(private val app: Application) {
     var coding by mutableStateOf<Coding?>(null)
         private set
 
+    var managingCode by mutableStateOf(false)
+        private set
+    var editingCode by mutableStateOf(false)
+        private set
+
     /** The codes have to be open before the passphrase changes. */
     var changing by mutableStateOf(false)
         private set
@@ -209,7 +214,8 @@ internal class Keeper(private val app: Application) {
                 when {
                     !quiet || closed || new.place != shown?.place -> accept(new)
                     // Only time went by. Nothing else on the screen has to move.
-                    new.codes.rows != shown?.codes?.rows || new.codes.new != shown?.codes?.new -> shown = shown?.copy(codes = new.codes)
+                    new.codes.rows != shown?.codes?.rows || new.codes.new != shown?.codes?.new ||
+                        new.codes.managed != shown?.codes?.managed -> shown = shown?.copy(codes = new.codes)
                 }
                 then(new)
             }
@@ -218,6 +224,10 @@ internal class Keeper(private val app: Application) {
 
     private fun accept(new: Shown) {
         front?.protect(new)
+        if (!new.open || new.codes.lock != "open" || (shown?.codes?.managed != null && new.codes.managed == null)) {
+            managingCode = false
+            editingCode = false
+        }
         if (shown?.open != true && new.open) main.postDelayed(clock, 5_000)
         if (!new.open) {
             main.removeCallbacks(clock)
@@ -271,6 +281,8 @@ internal class Keeper(private val app: Application) {
         sidebar = false
         profile = false
         coding = null
+        managingCode = false
+        editingCode = false
         changing = false
         filters = only
         export = null
@@ -469,6 +481,12 @@ internal class Keeper(private val app: Application) {
         val now = shown ?: return
         if (!now.open) return
         covered = true
+        if (managingCode) {
+            managingCode = false
+            editingCode = false
+            shown = shown?.copy(codes = now.codes.copy(managed = null))
+            ask("code-leave")
+        }
         ask("touch", quiet = true)
         later(LOCK, now.lockAfter * 60 + 1)
     }
@@ -597,6 +615,38 @@ internal class Keeper(private val app: Application) {
             codes.new?.kept == true -> leaveCode(null)
             codes.new != null || codes.wrong != null -> leaveCode()
             else -> code(if (coding == Coding.ADD) null else Coding.ADD)
+        }
+    }
+
+    fun manageCode(id: Int) {
+        if (covered || busy || shown?.codes?.lock != "open") return
+        managingCode = true
+        editingCode = false
+        ask("code-manage", "id" to id) { answer ->
+            when {
+                // Nothing was chosen. Another question would clear the reason
+                // before anybody could read it.
+                answer.codes.managed == null -> managingCode = false
+                !managingCode -> ask("code-leave")
+            }
+        }
+    }
+
+    fun editManagedCode(on: Boolean) {
+        if (managingCode && !covered) editingCode = on
+    }
+
+    fun managedCodeBefore() {
+        val selected = shown?.codes?.managed ?: return
+        when {
+            busy -> return
+            selected.removing -> ask("code-cancel-remove", "handle" to selected.handle)
+            editingCode -> editManagedCode(false)
+            else -> {
+                managingCode = false
+                editingCode = false
+                ask("code-leave")
+            }
         }
     }
 

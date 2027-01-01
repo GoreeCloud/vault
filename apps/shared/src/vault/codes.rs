@@ -41,6 +41,17 @@ pub enum CodeAsk {
     Leave,
     /// Copy the code of this moment: of a row, or of the one that is new.
     Copy(Option<u32>),
+    /// Select one current item; it gets a handle for this selection only.
+    Manage(u32),
+    Edit {
+        handle: String,
+        service: String,
+        account: String,
+        login: Option<u32>,
+    },
+    PrepareRemove(String),
+    CancelRemove(String),
+    Remove(String),
     PickCopy(usize),
     /// Bring back the picked copy.
     Restore,
@@ -91,6 +102,16 @@ pub struct NewCode {
     pub kept: bool,
 }
 
+/// The selected item, without its seed or settings.
+#[derive(Clone, Default, Eq, PartialEq)]
+pub struct ManagedCode {
+    pub handle: String,
+    pub row: CodeRow,
+    pub logins: Vec<LoginFor>,
+    pub removing: bool,
+    pub linked: bool,
+}
+
 /// Something that is no one-time code.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Wrong {
@@ -108,6 +129,7 @@ pub struct Codes {
     /// How many this version cannot read.
     pub unreadable: usize,
     pub new: Option<NewCode>,
+    pub managed: Option<ManagedCode>,
     pub wrong: Option<Wrong>,
     /// Their file is not the latest one, so a person has to choose.
     pub copies: Vec<Line>,
@@ -133,6 +155,19 @@ pub(super) struct Apart {
     /// Read or typed, with the number that it was stored under.
     new: Option<(Code, Option<u32>)>,
     wrong: Option<Problem>,
+    selected: Option<Selection>,
+}
+
+struct Selection {
+    item: ItemId,
+    handle: String,
+    removing: bool,
+}
+
+fn selection_handle() -> Option<String> {
+    let mut random = [0; 16];
+    getrandom::fill(&mut random).ok()?;
+    Some(u128::from_le_bytes(random).to_string())
 }
 
 /// The chamber of the passwords, or with `true` that of the codes.
@@ -150,12 +185,33 @@ pub(super) fn codes_in(contents: &Contents) -> String {
     }
 }
 
+/// All versions of a record, in an order that is the same on every device. `None`
+/// if this version of Vault cannot read one of them.
+fn versions(contents: &Contents, item: ItemId) -> Option<Vec<Code>> {
+    let mut values: Vec<_> = contents.values(item).collect();
+    values.sort_by(|a, b| a.payload.cmp(&b.payload));
+    let read = values.into_iter().map(|value| {
+        Code::from_bytes(&value.payload)
+            .ok()
+            .filter(|_| value.kind == RecordKind::Totp)
+    });
+    read.collect()
+}
+
+/// What can be shown and copied. Two devices can have given it other names or
+/// another login. It still makes the same codes, and nobody may be kept out of a
+/// website because of a name.
 fn read_code(contents: &Contents, item: ItemId) -> Option<Code> {
-    let values = contents.values(item);
-    let value = values.min_by(|a, b| a.payload.cmp(&b.payload))?;
-    Code::from_bytes(&value.payload)
-        .ok()
-        .filter(|_| value.kind == RecordKind::Totp)
+    let mut all = versions(contents, item)?.into_iter();
+    let first = all.next()?;
+    all.all(|other| other.same_as(&first)).then_some(first)
+}
+
+/// What can be changed or removed: only what nobody has to choose about first.
+fn settled_code(contents: &Contents, item: ItemId) -> Option<Code> {
+    let mut all = versions(contents, item)?;
+    let only = all.pop()?;
+    all.is_empty().then_some(only)
 }
 
 fn row(id: u32, code: &Code, login: Option<u32>, now: u64) -> CodeRow {
@@ -247,6 +303,9 @@ impl Vault {
         let Some(apart) = &mut self.apart else {
             return Effect::None;
         };
+        if matches!(&ask, CodeAsk::Read(_) | CodeAsk::Type(_) | CodeAsk::Keep(_)) {
+            apart.selected = None;
+        }
         match (ask, apart.live.is_some()) {
             (CodeAsk::Open(phrase), false) => return self.open_codes_with(&phrase),
             (CodeAsk::OpenWithFinger(secret), false) => self.open_codes_with_finger(&secret),
@@ -261,6 +320,21 @@ impl Vault {
                 Err(why) => self.view.note = bad(slip(why)),
             },
             (CodeAsk::Keep(login), true) => self.keep_code(login),
+            (CodeAsk::Manage(id), true) => self.manage_code(id),
+            (
+                CodeAsk::Edit {
+                    handle,
+                    service,
+                    account,
+                    login,
+                },
+                true,
+            ) => {
+                self.edit_code(&handle, &service, &account, login);
+            }
+            (CodeAsk::PrepareRemove(handle), true) => self.prepare_code_removal(&handle, true),
+            (CodeAsk::CancelRemove(handle), true) => self.prepare_code_removal(&handle, false),
+            (CodeAsk::Remove(handle), true) => self.remove_code(&handle),
             (CodeAsk::Leave, _) => self.leave_code(),
             (CodeAsk::Copy(id), true) => return self.copy_code(id),
             (CodeAsk::PickCopy(at), false) if at < apart.copies.len() => apart.picked_copy = at,
@@ -272,7 +346,7 @@ impl Vault {
 
     pub(super) fn leave_code(&mut self) {
         if let Some(apart) = &mut self.apart {
-            (apart.new, apart.wrong) = (None, None);
+            (apart.new, apart.wrong, apart.selected) = (None, None, None);
         }
     }
 
@@ -554,18 +628,20 @@ impl Vault {
 
     /// A login says that it has a code, and nothing more. If that is not so, because
     /// something was interrupted, then the codes are right.
-    fn mark_logins(&mut self) {
+    fn mark_logins(&mut self) -> bool {
         let Some(live) = self.apart.as_ref().and_then(|apart| apart.live.as_ref()) else {
-            return;
+            return false;
         };
         let contents = live.contents();
-        let codes = contents.items().map(|item| read_code(contents, item));
+        // While nobody chose between two versions, the login of either may be right.
+        let codes = contents.items().map(|item| versions(contents, item));
         let codes: Vec<_> = codes.collect();
         let known = codes.iter().all(Option::is_some);
         let has: BTreeSet<_> = codes
             .iter()
             .flatten()
-            .filter_map(|c| self.login_of(c))
+            .flatten()
+            .filter_map(|code| ItemId::from_bytes(code.login.as_ref()?))
             .collect();
         let vault = self.live.iter();
         let logins = vault.flat_map(|live| live.contents().items());
@@ -573,7 +649,9 @@ impl Vault {
             .filter(|&item| self.places.is_in(item, Sorted::Codes))
             .collect();
         for &login in has.difference(&said) {
-            self.put(login, Sorted::Codes, true);
+            if self.read(login).is_ok() && !self.put(login, Sorted::Codes, true) {
+                return false;
+            }
         }
         // One that this version cannot read may belong to any login.
         let places: Vec<_> = self
@@ -584,7 +662,7 @@ impl Vault {
             .collect();
         let gone: Vec<_> = said.difference(&has).copied().filter(|_| known).collect();
         if !gone.is_empty() {
-            self.sort(|draft| {
+            return self.sort(|draft| {
                 let mut links = places
                     .iter()
                     .flat_map(|&place| gone.iter().map(move |&item| (place, item)));
@@ -593,13 +671,143 @@ impl Vault {
                 })
             });
         }
+        true
+    }
+
+    /// A new association must be an unambiguous visible password record.
+    fn eligible_login(&self, item: ItemId) -> bool {
+        let Some(live) = &self.live else { return false };
+        live.contents().values(item).count() == 1
+            && !self.places.is_place(item)
+            && !self.places.is_in(item, Sorted::Hidden)
+            && self.read(item).is_ok()
+    }
+
+    fn login_number(&self, id: u32) -> Option<ItemId> {
+        self.numbers
+            .get(id as usize)
+            .copied()
+            .filter(|&item| self.eligible_login(item))
+    }
+
+    fn manage_code(&mut self, id: u32) {
+        let Some(apart) = &mut self.apart else { return };
+        (apart.new, apart.wrong, apart.selected) = (None, None, None);
+        let Some(item) = apart.numbers.get(id as usize).copied() else {
+            return;
+        };
+        let Some(live) = &apart.live else { return };
+        if settled_code(live.contents(), item).is_none() {
+            self.view.note = bad("This code cannot be managed until its versions are settled.");
+            return;
+        }
+        let Some(handle) = selection_handle() else {
+            self.view.note = bad("Vault cannot choose a selection right now.");
+            return;
+        };
+        apart.selected = Some(Selection {
+            item,
+            handle,
+            removing: false,
+        });
+    }
+
+    /// A handle is valid only for this selection with the second chamber open.
+    fn selection(&self, handle: &str, removing: bool) -> Option<ItemId> {
+        let apart = self.apart.as_ref()?;
+        let selected = apart.selected.as_ref()?;
+        if selected.handle != handle || selected.removing != removing {
+            return None;
+        }
+        settled_code(apart.live.as_ref()?.contents(), selected.item)?;
+        Some(selected.item)
+    }
+
+    fn prepare_code_removal(&mut self, handle: &str, removing: bool) {
+        if self.selection(handle, !removing).is_none() {
+            return;
+        }
+        let Some(apart) = &mut self.apart else { return };
+        let Some(new_handle) = selection_handle() else {
+            apart.selected = None;
+            self.view.note = bad("Vault cannot choose a selection right now.");
+            return;
+        };
+        if let Some(selected) = apart.selected.as_mut() {
+            selected.handle = new_handle;
+            selected.removing = removing;
+        }
+    }
+
+    fn edit_code(&mut self, handle: &str, service: &str, account: &str, login: Option<u32>) {
+        let Some(item) = self.selection(handle, false) else {
+            self.view.note = bad("That selection is no longer open.");
+            return;
+        };
+        let login = match login {
+            Some(id) => match self.login_number(id) {
+                Some(item) => Some(item),
+                None => {
+                    self.view.note = bad("Choose a login that is on the lists.");
+                    return;
+                }
+            },
+            None => None,
+        };
+        let Some(live) = self.apart.as_mut().and_then(|apart| apart.live.as_mut()) else {
+            return;
+        };
+        let Some(mut code) = settled_code(live.contents(), item) else {
+            return;
+        };
+        if let Err(why) = code.rename(service, account) {
+            self.view.note = bad(slip(why));
+            return;
+        }
+        code.changed = (self.clock)();
+        code.login = login.map(ItemId::to_bytes);
+        let payload = code.to_bytes();
+        let result = live.change(|draft| draft.replace_payload(item, payload));
+        self.code_changed(result, "Code saved.");
+    }
+
+    fn remove_code(&mut self, handle: &str) {
+        let Some(item) = self.selection(handle, true) else {
+            self.view.note = bad("That removal is no longer confirmed.");
+            return;
+        };
+        let Some(live) = self.apart.as_mut().and_then(|apart| apart.live.as_mut()) else {
+            return;
+        };
+        let result = live.change(|draft| draft.retire_record(item));
+        self.code_changed(result, "Code removed. Your password is unchanged.");
+    }
+
+    fn code_changed(&mut self, result: Result<(), LiveError>, message: &'static str) {
+        // A write (including a refused write) consumes the selection.
+        self.leave_code();
+        match result {
+            Ok(()) => {
+                self.compare_codes();
+                if self.mark_logins() {
+                    self.list();
+                    self.view.note = good(message);
+                } else if self.live.is_some() {
+                    self.list();
+                    self.view.note = bad(
+                        "The code changed, but the login marks could not be updated. Open the codes again to reconcile them.",
+                    );
+                }
+            }
+            Err(error) => self.failed(error),
+        }
     }
 
     fn keep_code(&mut self, login: Option<u32>) {
         let now = (self.clock)();
         let login = match login {
-            Some(id) => match self.numbers.get(id as usize) {
-                Some(&item) if self.read(item).is_ok() => Some(item),
+            Some(id) => match self.login_number(id) {
+                Some(item) => Some(item),
                 _ => return, // it is gone
             },
             None => None,
@@ -614,7 +822,15 @@ impl Vault {
             return;
         };
         let contents = live.contents();
-        let same = |item| read_code(contents, item).is_some_and(|other| other.same_as(code));
+        // A conflicting record cannot be managed, but none of its readable
+        // versions should be admitted again as a duplicate.
+        let same = |item| {
+            contents
+                .values(item)
+                .filter(|value| value.kind == RecordKind::Totp)
+                .filter_map(|value| Code::from_bytes(&value.payload).ok())
+                .any(|other| other.same_as(code))
+        };
         if contents.items().any(same) {
             self.view.note = plain("You have this code already.");
             return;
@@ -689,9 +905,7 @@ impl Vault {
             a.chars().count() > 2 && b.chars().count() > 2 && (a.contains(b) || b.contains(a))
         };
         let numbers = self.numbers.iter().zip(0..);
-        let seen = numbers.filter(|(item, _)| {
-            !self.places.is_place(**item) && !self.places.is_in(**item, Sorted::Hidden)
-        });
+        let seen = numbers.filter(|(item, _)| self.eligible_login(**item));
         let logins = seen.filter_map(|(&item, id)| {
             let entry = self.read(item).ok()?;
             let [name, user, site] =
@@ -773,6 +987,28 @@ impl Vault {
             let service = row.service.to_lowercase();
             (service, row.account.to_lowercase(), row.id)
         });
+        codes.managed = apart.selected.as_ref().and_then(|selected| {
+            let code = settled_code(contents, selected.item)?;
+            let id = apart
+                .numbers
+                .iter()
+                .position(|&known| known == selected.item)?;
+            let id = u32::try_from(id).ok()?;
+            Some(ManagedCode {
+                handle: selected.handle.clone(),
+                row: row(
+                    id,
+                    &code,
+                    self.login_of(&code)
+                        .filter(|&item| self.eligible_login(item))
+                        .and_then(number),
+                    now,
+                ),
+                logins: self.logins_for(&code),
+                removing: selected.removing,
+                linked: code.login.is_some(),
+            })
+        });
         codes.new = apart.new.as_ref().map(|(code, stored)| {
             let login = self.login_of(code).and_then(number);
             NewCode {
@@ -785,5 +1021,73 @@ impl Vault {
             }
         });
         codes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: &str = "otpauth://totp/Test:ada?secret=JBSWY3DPEHPK3PXPJBSWY3DP";
+
+    fn one(code: &Code) -> (Contents, ItemId) {
+        Contents::default()
+            .edit(|draft| draft.add_record(RecordKind::Totp, code.to_bytes()))
+            .unwrap()
+    }
+
+    /// What two devices make of the same record while they are apart.
+    fn apart(old: &Contents, item: ItemId, versions: [Zeroizing<Vec<u8>>; 2]) -> Contents {
+        let [first, second] = versions.map(|version| {
+            old.edit(|draft| draft.replace_payload(item, version))
+                .unwrap()
+                .0
+        });
+        let both = first.combine(&second).unwrap();
+        assert_eq!(both.values(item).count(), 2);
+        both
+    }
+
+    #[test]
+    fn two_names_for_one_key_still_show_its_code_but_cannot_be_managed() {
+        let code = read(KEY).unwrap();
+        let (old, item) = one(&code);
+        assert!(read_code(&old, item).is_some() && settled_code(&old, item).is_some());
+        let named = |name: &str, login: u8| {
+            let mut code = code.clone();
+            code.rename(name, "").unwrap();
+            code.login = Some([login; 24]);
+            code.to_bytes()
+        };
+        let both = apart(&old, item, [named("Second", 2), named("First", 1)]);
+        let shown = read_code(&both, item).expect("nobody may lose a code to another name");
+        assert_eq!(shown.at(59).now, code.at(59).now);
+        // Every device shows the same one, in whatever order they met.
+        let other = apart(&old, item, [named("First", 1), named("Second", 2)]);
+        assert_eq!(read_code(&other, item).unwrap().service(), shown.service());
+        // Nobody chose between them, so nothing may be written over them.
+        assert!(settled_code(&both, item).is_none());
+        // Both logins may be the right one, so neither loses its mark.
+        let logins = versions(&both, item).unwrap();
+        let logins: BTreeSet<_> = logins.iter().filter_map(|code| code.login).collect();
+        assert_eq!(logins, BTreeSet::from([[1; 24], [2; 24]]));
+    }
+
+    #[test]
+    fn versions_with_other_keys_or_unreadable_ones_are_never_guessed() {
+        let code = read(KEY).unwrap();
+        let (old, item) = one(&code);
+        let other = read("otpauth://totp/Test:ada?secret=KRSXG5CTMVRXEZLUKRSXG5CT").unwrap();
+        let broken = || Zeroizing::new(vec![0]);
+        for second in [other.to_bytes(), broken()] {
+            let both = apart(&old, item, [code.to_bytes(), second]);
+            assert!(read_code(&both, item).is_none());
+            assert!(settled_code(&both, item).is_none());
+        }
+        let (bad, ()) = old
+            .edit(|draft| draft.replace_payload(item, broken()))
+            .unwrap();
+        assert!(read_code(&bad, item).is_none() && versions(&bad, item).is_none());
+        assert_eq!(bad.items().count(), 1);
     }
 }

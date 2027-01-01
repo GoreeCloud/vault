@@ -738,6 +738,196 @@ fn a_code_outlives_its_login() {
     );
 }
 
+// Managing a single code. The view only holds a selection, never its key.
+
+fn manage(phone: &mut Phone, service: &str) -> String {
+    let id = phone
+        .rows()
+        .iter()
+        .find(|row| row.service == service)
+        .unwrap()
+        .id;
+    phone.code(CodeAsk::Manage(id));
+    phone.view().codes.managed.as_ref().unwrap().handle.clone()
+}
+
+fn edit_code(phone: &mut Phone, handle: &str, service: &str, account: &str, login: Option<u32>) {
+    phone.code(CodeAsk::Edit {
+        handle: handle.into(),
+        service: service.into(),
+        account: account.into(),
+        login,
+    });
+}
+
+fn confirm_removal(phone: &mut Phone, handle: &str) -> String {
+    phone.code(CodeAsk::PrepareRemove(handle.into()));
+    let selected = phone.view().codes.managed.as_ref().unwrap();
+    assert!(selected.removing);
+    assert_ne!(selected.handle, handle);
+    selected.handle.clone()
+}
+
+#[test]
+fn editing_and_removing_preserve_the_codes_and_other_logins() {
+    let (mut phone, _) = Phone::with_a_code();
+    phone.login("Other Mail", "ada@other.example");
+    phone.keep(CLUB, Some("Example Mail"));
+    let old = phone.packed();
+    let handle = manage(&mut phone, "Example Mail");
+    let original = phone.view().codes.managed.as_ref().unwrap().row.clone();
+    let other = phone.id("Other Mail");
+    for invalid in ["", "bad\u{200b}name", &"x".repeat(201)] {
+        edit_code(&mut phone, &handle, invalid, "account", Some(other));
+        assert_eq!(phone.said().0, Tone::Bad);
+        assert_eq!(phone.services(), ["Example Mail", "Photo club"]);
+    }
+    edit_code(
+        &mut phone,
+        &handle,
+        "Renamed Mail",
+        "other account",
+        Some(other),
+    );
+    assert_eq!(phone.said().0, Tone::Good);
+    assert!(phone.view().codes.managed.is_none());
+    let changed = phone
+        .rows()
+        .iter()
+        .find(|row| row.service == "Renamed Mail")
+        .unwrap();
+    assert_eq!(
+        (&changed.now, &changed.next, changed.seconds),
+        (&original.now, &original.next, original.seconds)
+    );
+    assert_eq!(changed.account, "other account");
+    assert_eq!(changed.login, Some(other));
+    assert_eq!(phone.marked(), ["Example Mail", "Other Mail"]);
+    assert!(phone.says(LookAt::Backup).is_some());
+
+    // Removal takes a new explicit confirmation. Older backups are not deleted.
+    let handle = manage(&mut phone, "Renamed Mail");
+    phone.code(CodeAsk::Remove(handle.clone()));
+    assert_eq!(phone.rows().len(), 2);
+    let confirmed = confirm_removal(&mut phone, &handle);
+    phone.code(CodeAsk::Remove(confirmed));
+    assert_eq!(phone.said().0, Tone::Good);
+    assert_eq!(phone.services(), ["Photo club"]);
+    assert_eq!(phone.marked(), ["Example Mail"]);
+    assert_eq!(phone.view().total, 2);
+    let handle = manage(&mut phone, "Photo club");
+    let confirmed = confirm_removal(&mut phone, &handle);
+    phone.code(CodeAsk::Remove(confirmed));
+    assert!(phone.rows().is_empty());
+    assert!(phone.marked().is_empty());
+    assert_eq!(phone.view().total, 2);
+    let mut earlier = phone.bring(&old);
+    earlier.unlock(PHRASE);
+    earlier.open_codes(PHRASE);
+    assert_eq!(earlier.services(), ["Example Mail", "Photo club"]);
+}
+
+#[test]
+fn locked_stale_cancelled_or_hidden_selections_cannot_change_a_code() {
+    let (mut phone, _) = Phone::with_a_code();
+    phone.login("Hidden login", "ada");
+    let hidden = phone.id("Hidden login");
+    phone.ask(Ask::Pick(hidden));
+    phone.ask(Ask::Hide(true));
+    let handle = manage(&mut phone, "Example Mail");
+    assert!(
+        !phone
+            .view()
+            .codes
+            .managed
+            .as_ref()
+            .unwrap()
+            .logins
+            .iter()
+            .any(|login| login.id == hidden)
+    );
+    edit_code(&mut phone, &handle, "Wrong", "", Some(hidden));
+    assert_eq!(phone.said().0, Tone::Bad);
+    assert_eq!(phone.services(), ["Example Mail"]);
+    let confirmed = confirm_removal(&mut phone, &handle);
+    phone.code(CodeAsk::CancelRemove(confirmed.clone()));
+    phone.code(CodeAsk::Remove(confirmed));
+    assert_eq!(phone.services(), ["Example Mail"]);
+    let handle = manage(&mut phone, "Example Mail");
+    let confirmed = confirm_removal(&mut phone, &handle);
+    phone.ask(Ask::Lock);
+    phone.unlock(PHRASE);
+    phone.code(CodeAsk::Remove(confirmed.clone()));
+    edit_code(&mut phone, &handle, "Wrong", "", None);
+    assert_eq!(phone.lock(), CodesLock::Shut);
+    assert!(phone.view().codes.managed.is_none());
+    phone.open_codes(PHRASE);
+    let next = manage(&mut phone, "Example Mail");
+    assert_ne!(next, handle);
+    phone.code(CodeAsk::Remove(confirmed));
+    edit_code(&mut phone, &handle, "Wrong", "", None);
+    assert_eq!(phone.services(), ["Example Mail"]);
+    phone.code(CodeAsk::Leave);
+    edit_code(&mut phone, &next, "Wrong", "", None);
+    assert_eq!(phone.services(), ["Example Mail"]);
+}
+
+#[test]
+fn a_hidden_link_is_not_a_default_choice_for_an_edit() {
+    let (mut phone, _) = Phone::with_a_code();
+    let login = phone.id("Example Mail");
+    phone.ask(Ask::Pick(login));
+    phone.ask(Ask::Hide(true));
+    let handle = manage(&mut phone, "Example Mail");
+    let selected = phone.view().codes.managed.as_ref().unwrap();
+    assert!(selected.linked);
+    assert_eq!(selected.row.login, None);
+    assert!(selected.logins.is_empty());
+    edit_code(&mut phone, &handle, "Renamed", "", Some(login));
+    assert_eq!(phone.said().0, Tone::Bad);
+    assert_eq!(phone.services(), ["Example Mail"]);
+    // Explicit no-login selection is permitted, but no hidden target is usable.
+    edit_code(&mut phone, &handle, "Renamed", "", None);
+    assert_eq!(phone.said().0, Tone::Good);
+    let _ = manage(&mut phone, "Renamed");
+    assert!(!phone.view().codes.managed.as_ref().unwrap().linked);
+}
+
+#[test]
+fn changing_a_login_repairs_both_marks_after_an_interrupted_save() {
+    let (mut phone, _) = Phone::with_a_code();
+    phone.login("Other Mail", "ada@other.example");
+    let other = phone.id("Other Mail");
+    let handle = manage(&mut phone, "Example Mail");
+    phone.keys.left.store(2, Ordering::Relaxed);
+    edit_code(&mut phone, &handle, "Moved Mail", "", Some(other));
+    phone.start();
+    phone.unlock(PHRASE);
+    phone.open_codes(PHRASE);
+    assert_eq!(phone.services(), ["Moved Mail"]);
+    assert_eq!(phone.marked(), ["Other Mail"]);
+    assert_eq!(phone.rows()[0].login, Some(phone.id("Other Mail")));
+    phone.start();
+    phone.unlock(PHRASE);
+    phone.open_codes(PHRASE);
+    assert_eq!(phone.marked(), ["Other Mail"]);
+}
+
+#[test]
+fn interrupted_removal_repairs_the_mark_without_reviving_the_code() {
+    let (mut phone, _) = Phone::with_a_code();
+    let handle = manage(&mut phone, "Example Mail");
+    let confirmed = confirm_removal(&mut phone, &handle);
+    phone.keys.left.store(2, Ordering::Relaxed);
+    phone.code(CodeAsk::Remove(confirmed));
+    phone.start();
+    phone.unlock(PHRASE);
+    phone.open_codes(PHRASE);
+    assert!(phone.rows().is_empty());
+    assert!(phone.marked().is_empty());
+    assert_eq!(phone.view().total, 1);
+}
+
 // Backups.
 
 #[test]

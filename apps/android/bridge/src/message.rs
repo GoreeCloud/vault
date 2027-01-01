@@ -136,6 +136,24 @@ enum Message {
     CodeCopy {
         id: Option<u32>,
     },
+    CodeManage {
+        id: u32,
+    },
+    CodeEdit {
+        handle: String,
+        service: String,
+        account: String,
+        login: Option<u32>,
+    },
+    CodePrepareRemove {
+        handle: String,
+    },
+    CodeCancelRemove {
+        handle: String,
+    },
+    CodeRemove {
+        handle: String,
+    },
     CodesPickCopy {
         index: usize,
     },
@@ -469,6 +487,21 @@ impl From<Message> for Ask {
             Message::CodeKeep { login } => Self::Code(CodeAsk::Keep(login)),
             Message::CodeLeave {} => Self::Code(CodeAsk::Leave),
             Message::CodeCopy { id } => Self::Code(CodeAsk::Copy(id)),
+            Message::CodeManage { id } => Self::Code(CodeAsk::Manage(id)),
+            Message::CodeEdit {
+                handle,
+                service,
+                account,
+                login,
+            } => Self::Code(CodeAsk::Edit {
+                handle,
+                service,
+                account,
+                login,
+            }),
+            Message::CodePrepareRemove { handle } => Self::Code(CodeAsk::PrepareRemove(handle)),
+            Message::CodeCancelRemove { handle } => Self::Code(CodeAsk::CancelRemove(handle)),
+            Message::CodeRemove { handle } => Self::Code(CodeAsk::Remove(handle)),
             Message::CodesPickCopy { index } => Self::Code(CodeAsk::PickCopy(index)),
             Message::CodesRestore {} => Self::Code(CodeAsk::Restore),
             Message::WebsiteAccounts { json, origin } => {
@@ -760,6 +793,15 @@ struct NewCode<'a> {
     kept: bool,
 }
 
+#[derive(Serialize)]
+struct ManagedCode<'a> {
+    handle: &'a str,
+    code: OneTime<'a>,
+    logins: Vec<LoginFor<'a>>,
+    removing: bool,
+    linked: bool,
+}
+
 /// `what` chooses the picture above the words.
 #[derive(Serialize)]
 struct Wrong<'a> {
@@ -777,6 +819,7 @@ struct Lock<'a> {
     rows: Vec<OneTime<'a>>,
     unreadable: usize,
     new: Option<NewCode<'a>>,
+    managed: Option<ManagedCode<'a>>,
     wrong: Option<Wrong<'a>>,
     copies: Vec<Words<'a>>,
     picked_copy: usize,
@@ -808,6 +851,22 @@ impl<'a> Lock<'a> {
                     })
                     .collect(),
                 kept: new.kept,
+            }),
+            managed: codes.managed.as_ref().map(|managed| ManagedCode {
+                handle: &managed.handle,
+                code: OneTime::new(&managed.row),
+                logins: managed
+                    .logins
+                    .iter()
+                    .map(|login| LoginFor {
+                        id: login.id,
+                        name: &login.name,
+                        user: &login.user,
+                        fits: login.fits,
+                    })
+                    .collect(),
+                removing: managed.removing,
+                linked: managed.linked,
             }),
             wrong: codes.wrong.as_ref().map(|wrong| Wrong {
                 what: match wrong.problem {

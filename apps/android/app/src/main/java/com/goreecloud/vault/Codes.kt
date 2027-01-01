@@ -157,24 +157,28 @@ private fun Open(keeper: Keeper, codes: Codes) {
     val time = rememberTime(codes.rows)
     for (code in codes.rows) {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .ruled()
-                .clickable(role = Role.Button, onClickLabel = "Copy the code") { keeper.ask("code-copy", "id" to code.id) }
-                .heightIn(min = 80.dp)
-                .padding(SIDE, 9.dp)
-                .semantics(mergeDescendants = true) { contentDescription = "${named(code)}. ${code.spoken(time)}" },
-            Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxWidth().ruled().padding(horizontal = SIDE),
+            Arrangement.spacedBy(6.dp),
             Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(40.dp).background(colors.tonal, ROUND).clearAndSetSemantics {}, Alignment.Center) {
-                Say(code.service.trim().take(1).uppercase(), size = 18, weight = 700, color = colors.wheel)
+            Row(
+                Modifier.weight(1f)
+                    .clickable(role = Role.Button, onClickLabel = "Copy the code") { keeper.ask("code-copy", "id" to code.id) }
+                    .heightIn(min = 80.dp).padding(vertical = 9.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = "${named(code)}. ${code.spoken(time)}" },
+                Arrangement.spacedBy(14.dp),
+                Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(40.dp).background(colors.tonal, ROUND).clearAndSetSemantics {}, Alignment.Center) {
+                    Say(code.service.trim().take(1).uppercase(), size = 18, weight = 700, color = colors.wheel)
+                }
+                Column(Modifier.weight(1f).clearAndSetSemantics {}, Arrangement.spacedBy(2.dp)) {
+                    Say(named(code), size = 15, color = colors.soft)
+                    Digits(code, time)
+                }
+                Ring(code, time)
             }
-            Column(Modifier.weight(1f).clearAndSetSemantics {}, Arrangement.spacedBy(2.dp)) {
-                Say(named(code), size = 15, color = colors.soft)
-                Digits(code, time)
-            }
-            Ring(code, time)
+            ManageButton(keeper, code)
         }
     }
     val more = when (codes.unreadable) {
@@ -282,22 +286,152 @@ internal fun CodeOfLogin(keeper: Keeper, shown: Shown, item: Entry) {
     val time = rememberTime(mine)
     for (code in mine) {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .ruled(top = true, bottom = false)
-                .clickable(role = Role.Button, onClickLabel = "Copy the code") { keeper.ask("code-copy", "id" to code.id) }
-                .heightIn(min = 84.dp)
-                .padding(vertical = 8.dp)
-                .semantics(mergeDescendants = true) { contentDescription = code.spoken(time) },
-            Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().ruled(top = true, bottom = false),
+            Arrangement.spacedBy(6.dp),
             Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f).clearAndSetSemantics {}, Arrangement.spacedBy(3.dp)) {
-                Say(if (mine.size == 1) "One-time code" else "One-time code, ${named(code)}", size = 14, weight = 600, color = colors.soft)
-                Digits(code, time)
+            Row(
+                Modifier.weight(1f)
+                    .clickable(role = Role.Button, onClickLabel = "Copy the code") { keeper.ask("code-copy", "id" to code.id) }
+                    .heightIn(min = 84.dp).padding(vertical = 8.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = code.spoken(time) },
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).clearAndSetSemantics {}, Arrangement.spacedBy(3.dp)) {
+                    Say(if (mine.size == 1) "One-time code" else "One-time code, ${named(code)}", size = 14, weight = 600, color = colors.soft)
+                    Digits(code, time)
+                }
+                Ring(code, time)
             }
-            Ring(code, time)
+            ManageButton(keeper, code)
         }
+    }
+}
+
+// Managing one. Copy stays on its own tap target.
+private const val MANAGE = "M5 12H5.1M12 12H12.1M19 12H19.1"
+
+@Composable
+private fun ManageButton(keeper: Keeper, code: OneTime) {
+    Tool(MANAGE, "Manage code: ${named(code)}", LocalColors.current.text) { keeper.manageCode(code.id) }
+}
+
+@Composable
+internal fun ManagedCodePage(keeper: Keeper, shown: Shown, selected: ManagedCode) {
+    // A selection or confirmation change must forget fields from the prior one.
+    androidx.compose.runtime.key(selected.handle) {
+        when {
+            selected.removing -> RemovingCode(keeper, shown, selected)
+            keeper.editingCode -> EditingCode(keeper, shown, selected)
+            else -> CodeDetail(keeper, shown, selected)
+        }
+    }
+}
+
+@Composable
+private fun CodeDetail(keeper: Keeper, shown: Shown, selected: ManagedCode) = Beneath("One-time code", keeper::managedCodeBefore) {
+    val code = selected.code
+    val colors = LocalColors.current
+    val time = rememberTime(listOf(code))
+    Column(Modifier.padding(SIDE, 18.dp), Arrangement.spacedBy(16.dp)) {
+        Title(code.service, size = 26)
+        if (code.account.isNotEmpty()) Say(code.account, color = colors.soft)
+        Row(
+            Modifier.fillMaxWidth().background(colors.canvas, RoundedCornerShape(22.dp)).padding(18.dp)
+                .semantics(mergeDescendants = true) { contentDescription = code.spoken(time) },
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).clearAndSetSemantics {}, Arrangement.spacedBy(8.dp)) {
+                // Keep the action buttons below this card still when the next
+                // code arrives. At large text sizes FlowRow would add a line
+                // five seconds before rollover, moving a person's tap target.
+                Say(apart(code.at(time)), size = 32, weight = 600, mono = true)
+                val hurry = code.left(time) <= HURRY && time < code.until
+                val waiting = apart("0".repeat(code.next.length))
+                Say(
+                    "then ${if (hurry) apart(code.next) else waiting}",
+                    size = 15, weight = 600, mono = true,
+                    color = if (hurry) colors.soft else Color.Transparent,
+                )
+                Box {
+                    // Reserve the longest countdown even if the number of
+                    // digits changes. The parent supplies the accessible text.
+                    Say("${code.seconds} seconds left", color = Color.Transparent, mono = true)
+                    Say("${code.left(time)} seconds left", color = colors.soft, mono = true)
+                }
+            }
+            Ring(code, time, 42.dp)
+        }
+        Press("Copy code", Modifier.fillMaxWidth()) { keeper.ask("code-copy", "id" to code.id) }
+        Say("Linked login", color = colors.soft, weight = 600)
+        val linked = selected.logins.find { it.id == code.login }
+        Say(linked?.name ?: if (selected.linked) "Not on the lists" else "No login", size = 18)
+        if (linked != null && linked.user.isNotEmpty()) Say(linked.user, color = colors.soft)
+        if (shown.note.isNotEmpty()) Said(shown)
+        Press("Edit code", Modifier.fillMaxWidth(), loud = false) { keeper.editManagedCode(true) }
+        Link("Remove code", Modifier.fillMaxWidth(), color = colors.bad) {
+            keeper.ask("code-prepare-remove", "handle" to selected.handle)
+        }
+    }
+}
+
+@Composable
+private fun EditingCode(keeper: Keeper, shown: Shown, selected: ManagedCode) = Beneath("Edit code", keeper::managedCodeBefore) {
+    val code = selected.code
+    val service = rememberText(code.service)
+    val account = rememberText(code.account)
+    var picked by remember { mutableStateOf(code.login) }
+    var chosen by remember { mutableStateOf(!selected.linked || selected.logins.any { it.id == code.login }) }
+    val colors = LocalColors.current
+    Column(Modifier.padding(SIDE, 18.dp), Arrangement.spacedBy(16.dp)) {
+        Field("Service", service) { keeper.touch() }
+        Field("Account (optional)", account) { keeper.touch() }
+        Title("Linked login", size = 18)
+        Column(Modifier.selectableGroup()) {
+            selected.logins.forEachIndexed { at, login ->
+                Pick(login.name, login.user, chosen && picked == login.id, at == 0) { picked = login.id; chosen = true }
+            }
+            Pick("No login", "It stands by itself", chosen && picked == null, selected.logins.isEmpty()) { picked = null; chosen = true }
+        }
+        if (!chosen) Say("Choose a visible login or No login before saving.", color = colors.warning)
+        Say("The key and code settings stay the same.", color = colors.soft)
+        if (shown.note.isNotEmpty()) Said(shown)
+        Press(if (keeper.busy) "Saving" else "Save changes", Modifier.fillMaxWidth()) {
+            if (chosen && service.text.isNotBlank()) {
+                keeper.ask(
+                    "code-edit", "handle" to selected.handle, "service" to service.text.toString(),
+                    "account" to account.text.toString(), "login" to (picked ?: JSONObject.NULL), slow = true,
+                )
+            } else keeper.say("bad", "Give it a service and choose its login.")
+        }
+        Press("Cancel", Modifier.fillMaxWidth(), loud = false) { keeper.managedCodeBefore() }
+    }
+}
+
+@Composable
+private fun RemovingCode(keeper: Keeper, shown: Shown, selected: ManagedCode) = Beneath("Remove code?", keeper::managedCodeBefore) {
+    val colors = LocalColors.current
+    Column(Modifier.padding(SIDE, 18.dp), Arrangement.spacedBy(16.dp)) {
+        Title(selected.code.service, size = 24)
+        if (selected.code.account.isNotEmpty()) Say(selected.code.account, color = colors.soft)
+        Say("This removes the code from Vault. It does not turn off two-step sign-in at the website.", size = 18)
+        Say("Earlier backups may still contain this code.", color = colors.warning)
+        Say("Your password and other codes stay as they are.", color = colors.soft)
+        if (shown.note.isNotEmpty()) Said(shown)
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(colors.bad)
+                .clickable(enabled = !keeper.busy, role = Role.Button) {
+                    keeper.ask("code-remove", "handle" to selected.handle, slow = true)
+                }.semantics {
+                    // This confirms a destructive action, unlike the detail's
+                    // link that only opens this warning. Keep them distinct
+                    // for assistive technology even though the visible words match.
+                    contentDescription = if (keeper.busy) "Removing code" else "Confirm removal of code"
+                }.padding(16.dp, 8.dp),
+            Alignment.Center,
+        ) { Say(if (keeper.busy) "Removing" else "Remove code", color = colors.surface, size = 18, weight = 650) }
+        Press("Cancel", Modifier.fillMaxWidth(), loud = false) { keeper.managedCodeBefore() }
     }
 }
 
