@@ -5,6 +5,7 @@
 //! vault is then closed, which is the safe side.
 
 use crate::message;
+use goreecloud_vault_app::codes::find;
 use goreecloud_vault_app::folder::Folder;
 use goreecloud_vault_app::names::Names;
 use goreecloud_vault_app::vault::{Boot, Device, DeviceKeys, This, Vault};
@@ -168,7 +169,7 @@ fn open(
         name: String::from_utf8_lossy(&name).into_owned(),
         ..This::default()
     });
-    let vault = vault.with_keys(Arc::new(keys));
+    let vault = vault.with_keys(Arc::new(keys)).with_codes();
     *VAULT.lock().map_err(|_| "Vault stopped earlier.")? = Some(vault);
     Ok(())
 }
@@ -242,6 +243,25 @@ extern "system" fn Java_com_goreecloud_vault_Bridge_lookInto<'local>(
         let file = File::from(unsafe { OwnedFd::from_raw_fd(file) });
         let answer = with(up, |vault| message::look_into(vault, file))??;
         Ok(env.byte_array_from_slice(&answer)?)
+    });
+    answer.resolve::<ThrowRuntimeExAndDefault>()
+}
+
+// SAFETY: as above, for `external fun find(wide: Int, grey: ByteArray): ByteArray`.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_goreecloud_vault_Bridge_find<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    wide: jint,
+    grey: JByteArray<'local>,
+) -> JByteArray<'local> {
+    let answer = env.with_env(|env: &mut Env| -> Result<_, Failed> {
+        // It can show a key, like everything that comes out of it.
+        let grey = Zeroizing::new(env.convert_byte_array(&grey)?);
+        let wide = usize::try_from(wide).unwrap_or(0).max(1);
+        let text = find(wide, grey.len() / wide, &grey).unwrap_or_default();
+        Ok(env.byte_array_from_slice(text.as_bytes())?)
     });
     answer.resolve::<ThrowRuntimeExAndDefault>()
 }

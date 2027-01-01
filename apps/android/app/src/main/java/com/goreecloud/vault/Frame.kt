@@ -102,12 +102,13 @@ internal fun VaultScreen(keeper: Keeper, window: MainActivity) {
         val atTheDoor = shown == null || keeper.covered || !shown.open || shown.step > 0 || guided
         val pointing = remember { Buttons() }
         val dark = hello || guided && keeper.guide == Step.HELLO || pointing.shown
+        val coding = shown != null && keeper.isCoding(shown)
         val framed = shown?.page != "edit" && shown?.page != "screenshots" && keeper.help == null && !keeper.reading ||
-            keeper.help == "sites" || keeper.help == "support" || shown?.shared != null
+            coding || keeper.help == "codes" || keeper.help == "sites" || keeper.help == "support" || shown?.shared != null
         SideEffect {
             WindowCompat.getInsetsController(window.window, window.window.decorView).run {
                 isAppearanceLightStatusBars = !(atTheDoor || framed || shown.dark)
-                isAppearanceLightNavigationBars = shown != null && !keeper.covered && !shown.dark && !keeper.sidebar && !dark
+                isAppearanceLightNavigationBars = shown != null && !(coding && keeper.coding == Coding.SCAN && shown.codes.new == null) && !keeper.covered && !shown.dark && !keeper.sidebar && !dark
             }
         }
         CompositionLocalProvider(LocalButtons provides pointing) { ForgetfulKeyboard { Screens(keeper, shown, window) } }
@@ -126,6 +127,10 @@ internal fun ForgetfulKeyboard(content: @Composable () -> Unit) = InterceptPlatf
         },
     )
 }, content)
+
+/** On the way to a new one-time code. Its lock comes first. */
+internal fun Keeper.isCoding(shown: Shown) = shown.open && shown.step == 0 && shown.page != "edit" && help == null && !reading &&
+    (shown.codes.new != null || shown.codes.wrong != null || coding != null && (shown.codes.lock == "open" || shown.codes.lock == "missing"))
 
 /** Only a new vault is greeted. */
 private fun Keeper.saysHello(shown: Shown) = shown.place == "setting-up" && shown.step == 1 && !begun
@@ -161,6 +166,7 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         keeper.help == "join" -> keeper::leaveBoth
         keeper.help != null -> ({ keeper.help = null })
         shown.page == "edit" || shown.shared != null -> keeper::leaveForm
+        keeper.isCoding(shown) -> keeper::codeBefore
         shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
         keeper.reading -> keeper::closeItem
         up != null -> ({ keeper.go(up) })
@@ -183,6 +189,7 @@ private fun Now(keeper: Keeper, shown: Shown, window: MainActivity) {
         keeper.help == "sites" -> ForSites(keeper, shown, window)
         keeper.help == "report" -> Report(keeper, window)
         keeper.help == "finger" -> WithFinger(keeper, shown)
+        keeper.help == "codes" -> Beneath("Your codes", { keeper.help = null }) { ClosedCodes(keeper, shown, Modifier.padding(horizontal = SIDE)) }
         keeper.help == "sort" && shown.picked != null -> Sort(keeper, shown, shown.picked)
         keeper.help == "passkey" -> {
             val key = (shown.picked?.passkeys.orEmpty() + shown.loose).find { it.id == keeper.passkey }
@@ -193,6 +200,7 @@ private fun Now(keeper: Keeper, shown: Shown, window: MainActivity) {
         shown.page == "edit" -> key(shown.form) { if (shown.formName == null) Edit(keeper, shown) else ItemForm(keeper, shown) }
         shown.page == "screenshots" -> Screenshots(keeper, shown)
         shown.shared != null -> ShareWifi(keeper, shown, shown.shared, window)
+        keeper.isCoding(shown) -> AddingCode(keeper, shown, window)
         keeper.reading && shown.picked != null -> Item(keeper, shown, shown.picked)
         else -> Frame(keeper, shown) { Spots(keeper, shown, window, it) }
     }
@@ -220,10 +228,7 @@ private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity, wide: Bool
         Spot.MoveIn -> MoveIn(keeper, shown, window)
         Spot.Found -> shown.found?.let { WhatWasFound(keeper, shown, it) }
         Spot.Moved -> shown.moved?.let { MovedIn(keeper, shown, it) }
-        Spot.Totp -> Later(
-            spot.icon, "One-time codes come later",
-            "Vault will show the codes of your logins here. The part that makes them is still being checked.",
-        )
+        Spot.Totp -> OneTimeCodes(keeper, shown)
         Spot.Send -> Later(
             spot.icon, "Sending comes later",
             "Vault cannot use the internet yet, so nothing can leave this phone. Sending gets a design of its own first.",
@@ -335,7 +340,7 @@ private fun Frame(keeper: Keeper, shown: Shown, content: @Composable (Boolean) -
             if (!wide && spot != Spot.Search && !spot.isStep) Buttons(keeper)
             // The other places have room for it where something was done.
             val lists = spot in setOf(Spot.Dashboard, Spot.Logins, Spot.Favorites, Spot.Search) || spot is Spot.OfKind || spot is Spot.InFolder
-            if (lists || spot == Spot.Hidden && shown.hidden != null) Notice(shown, if (wide || spot == Spot.Search) 24.dp else 96.dp)
+            if (lists || spot == Spot.Hidden && shown.hidden != null || spot == Spot.Totp && shown.codes.lock == "open") Notice(keeper.news, shown, if (wide || spot == Spot.Search) 24.dp else 96.dp)
         }
     }
     if (!wide) {
@@ -364,9 +369,9 @@ private fun Shade(on: Boolean, close: () -> Unit) = AnimatedVisibility(on, enter
 
 /** What just happened, over the end of the list where it is seen. It goes away by itself. */
 @Composable
-private fun BoxScope.Notice(shown: Shown, under: Dp) {
-    var seen by remember(shown) { mutableStateOf(true) }
-    LaunchedEffect(shown) {
+private fun BoxScope.Notice(news: Int, shown: Shown, under: Dp) {
+    var seen by remember(news) { mutableStateOf(true) }
+    LaunchedEffect(news) {
         delay(10_000)
         seen = false
     }
@@ -403,7 +408,7 @@ internal fun Tool(icon: String, says: String, color: Color, onClick: () -> Unit)
 ) { Icon(icon, color, 24.dp) }
 
 @Composable
-private fun Bar(content: @Composable RowScope.() -> Unit) = Row(
+internal fun Bar(content: @Composable RowScope.() -> Unit) = Row(
     Modifier
         .fillMaxWidth()
         .background(NAVY)
@@ -425,7 +430,7 @@ private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Ba
     val name = if (spot is Spot.InFolder) shown.folders.find { it.id == spot.id }?.name ?: "Folder" else spot.name
     Title(name, Modifier.weight(1f), 26, RING)
     if (spot == Spot.Logins) Say("${shown.rows.count { it.kind == "password" }}", color = PALE)
-    Tool(LENS, "Search", RING) { keeper.go(Spot.Search) }
+    if (spot == Spot.Totp) Tool(PLUS, "Add a code", RING) { keeper.code(Coding.ADD) } else Tool(LENS, "Search", RING) { keeper.go(Spot.Search) }
 }
 
 @Composable
@@ -587,7 +592,7 @@ private fun Profile(keeper: Keeper, shown: Shown, wide: Boolean) = Column(
         }
     }
     Action("Backups", "Keep one somewhere else.", first = true) { keeper.go(Spot.Backups) }
-    Action("Passphrase and recovery key", "Changing one always changes both.") { keeper.go(Spot.Settings); keeper.ask("new-passphrase") }
+    Action("Passphrase and recovery key", "Changing one always changes both.") { keeper.go(Spot.Settings); keeper.changePassphrase() }
     Action("Settings", "Locking, fingerprint, screenshots and more.") { keeper.go(Spot.Settings) }
 }
 

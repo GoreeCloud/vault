@@ -24,7 +24,7 @@ PIN = "1357"
 
 
 class Phone:
-    def __init__(self, api):
+    def __init__(self, api, more=()):
         self.api, self.pictures = api, HERE / f"pictures/{api}"
         self.pictures.mkdir(parents=True, exist_ok=True)
         self.home = tempfile.TemporaryDirectory()
@@ -33,7 +33,7 @@ class Phone:
         make += ["-k", f"system-images;android-{api};default;x86_64"]
         subprocess.run(make, input=b"no\n", env=words, check=True, capture_output=True)
         run = [SDK / "emulator/emulator", "-avd", "vault", "-port", "5556", "-no-window", "-no-audio", "-no-boot-anim"]
-        run += ["-no-snapshot", "-no-metrics", "-gpu", "software", "-memory", "3072", "-cores", "2"]
+        run += ["-no-snapshot", "-no-metrics", "-gpu", "software", "-memory", "3072", "-cores", "2", *more]
         self.log = open(self.pictures / "emulator.txt", "wb")
         self.program = subprocess.Popen(run, env=words, stdout=self.log, stderr=subprocess.STDOUT)
         self.wait_for_start()
@@ -162,11 +162,13 @@ class Phone:
         self.shell("input", "keyevent", name)
         time.sleep(1)
 
-    def type(self, field, text):
+    def type(self, field, text, *, check_mask=True):
         for _ in range(3):
             self.tap(field)
             self.shell("input", "text", text.replace(" ", "%s"))
             time.sleep(0.5)
+            if not check_mask:
+                break  # This field is not masked; another field may be.
             covered = [node.get("text") for node in self.nodes() if re.fullmatch("•+", node.get("text", ""))]
             if not covered or len(covered[-1]) == len(text):
                 break
@@ -486,8 +488,10 @@ def check(phone):
         phone.see("Backup made, there and on this phone.", 60)
         there = phone.shell("ls /sdcard/Download/GoreeCloud*").strip()
         outside = phone.shell(f"sha256sum '{there}'").split()[0]
-        inside = phone.files("sha256sum files/vault/backups/backup-2.db").split()[0]
-        passed("a backup can be stored somewhere else", outside == inside)
+        # It is one file with two sealed parts, in this order, after a start of 27 bytes.
+        whole = phone.files("cat files/vault/backups/backup-2.db files/vault/backups/codes-2.db | sha256sum").split()[0]
+        parts = phone.shell(f"tail -c +28 '{there}' | sha256sum").split()[0]
+        passed("a backup can be stored somewhere else", parts == whole and outside != whole)
     phone.key("KEYCODE_BACK")
     phone.add("Weather station", "made-up-owner")
     phone.stop()
@@ -577,9 +581,18 @@ def check(phone):
         phone.see("Open your backup")
         phone.picture("brought")
         phone.open(OTHER)
-        phone.see("Your vault is back.", 90)
+        # This test already verified the exported container holds both sealed files.
+        # A successful paired restore has its own full message, not the older
+        # one-file message (which could also mean missing or mismatched codes).
+        phone.see("Your vault is back, and so are the codes.", 90)
         phone.logins()
         passed("a new phone opens a backup from the old one", phone.look("Home router"))
+        phone.place("TOTP")
+        phone.see("Open your codes")
+        phone.type("Passphrase", OTHER)
+        phone.tap("Open the codes")
+        phone.see("There are no codes yet", 60)
+        passed("the restored empty codes chamber has its own lock")
     else:
         phone.stop()
         phone.start()
@@ -881,7 +894,7 @@ def everything(phone, passed):
     phone.see("Saved.")
     passed("what the generator made can be stored")
     back()
-    for name, says in (("TOTP", "One-time codes come later"), ("Collections", "Sharing comes later")):
+    for name, says in (("TOTP", "Open your codes"), ("Collections", "Sharing comes later")):
         phone.place(name)
         phone.see(says)
     phone.tap("Dashboard", last=True)
@@ -1066,10 +1079,10 @@ def moving_in(phone, passed):
     phone.key("KEYCODE_BACK")
 
 
-def main(check):
+def main(check, *more):
     if os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("Only for a throwaway computer: it starts a phone, and removes and overwrites files on it.")
-    phone = Phone(int(sys.argv[1]))
+    phone = Phone(int(sys.argv[1]), more)
     try:
         check(phone)
     except Exception:

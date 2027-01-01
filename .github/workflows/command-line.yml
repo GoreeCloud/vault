@@ -2,10 +2,10 @@ name: Command line
 on:
   push:
     branches: [main]
-    paths: ["apps/cli/**", "apps/shared/**", "core/**", "qualification/trial/**", ".github/workflows/command-line.yml"]
+    paths: ["apps/cli/**", "apps/shared/**", "core/**", "engines/mfa/**", "qualification/trial/**", ".github/workflows/command-line.yml"]
   pull_request:
     branches: [main]
-    paths: ["apps/cli/**", "apps/shared/**", "core/**", "qualification/trial/**", ".github/workflows/command-line.yml"]
+    paths: ["apps/cli/**", "apps/shared/**", "core/**", "engines/mfa/**", "qualification/trial/**", ".github/workflows/command-line.yml"]
   workflow_dispatch:
 permissions:
   contents: read

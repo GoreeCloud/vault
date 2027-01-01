@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-27T01:01:50-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2026-12-29T03:01:00-06:00 |
 | External edition | Not assigned |
 
 Status: December 27, 2026. The previews for Android and Linux have the screens for it, which the owner approved, and the command line has `gc-vault import`. The part that reads the files is in [`core/moving`](../core/moving/src/lib.rs). All of it was tested with made-up exports in each form, and no real export was tried. **Do not bring a real vault into a preview of Vault.** The drawings for [Android](https://claude.ai/artifact/7HVSNP7DjDyerqJNyxSDqb) and [Linux](https://claude.ai/artifact/Stpx5ZcQhkhX3MmkF5tAhr) are private to the owner.
@@ -37,6 +37,8 @@ Not yet: exports that are protected with a password, KeePass databases (`.kdbx`)
 ## The file itself
 
 An export shows every password to whoever opens it. Vault cannot protect it. It says so before a person chooses the file. Afterwards the app offers to delete it, and the command line says where it is. Vault makes no copy of the file. On Android, Vault reads it itself, so its text is never in the part of the app that draws the screens. On Linux the desktop shows its own window for choosing, and Vault gets only the file that was chosen. It deletes that file only if it is still the one that it read. A copy can still be in the trash, in a cloud or in the mail. While it is read, its text is in memory, and not all of that can be cleared.
+
+The Linux window test uses a synthetic card whose expiry is set two calendar years ahead of each run, so the import and duplicate checks do not change when the fixed sample card reaches its warning window. The December 28 hosted run caught that date-dependent dashboard assertion; the corrected test awaits hosted requalification. This does not change expiry detection or import behavior.
 
 ## Order
 

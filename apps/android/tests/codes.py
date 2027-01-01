@@ -1,0 +1,478 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""One-time codes on a phone that does not exist. Usage: codes.py <API level>
+
+The camera of this phone sees a positioned test picture that lies beside this file. As in
+`phone.py`: only for a throwaway computer, with made-up accounts and keys.
+"""
+import base64
+import hashlib
+import hmac
+import pathlib
+import re
+import shutil
+import tempfile
+import time
+
+from phone import APK, APP, OTHER, PHRASE, PIN, main
+
+PICTURES = pathlib.Path(__file__).resolve().parent / "pictures-for-the-camera"
+SEEN = pathlib.Path(tempfile.mkdtemp()) / "seen.png"
+KEY = "JBSWY3DPEHPK3PXPJBSWY3DP"
+CLUB = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+LINK = f"otpauth://totp/Photo%20club:ada?secret={CLUB}&digits=8"
+THIRD = "the third made-up words"
+
+
+def code(key, at, digits=6, seconds=30):
+    """RFC 6238, written down from its text, so that Vault does not check itself."""
+    signed = hmac.new(base64.b32decode(key), (at // seconds).to_bytes(8, "big"), hashlib.sha1).digest()
+    start = signed[-1] & 15
+    return str((int.from_bytes(signed[start:start + 4], "big") & 0x7FFFFFFF) % 10**digits).zfill(digits)
+
+
+def check(phone):
+    broken = []
+
+    def passed(what, good=True):
+        assert good, what
+        print(f"API {phone.api}: {what}", flush=True)
+
+    def part(run):
+        """One part that fails must not hide what the others say."""
+        try:
+            run()
+        except Exception as why:  # everything is said again at the end
+            broken.append(f"{run.__name__}: {type(why).__name__}: {why}")
+            phone.picture(f"broken-{run.__name__}")
+            print("BROKEN", broken[-1][:1500], "Last tapped:", phone.tapped, flush=True)
+
+    def back():
+        phone.key("KEYCODE_BACK")
+
+    def again(phrase=PHRASE):
+        """From the locked door."""
+        phone.stop()
+        phone.start()
+        phone.see("Your vault is locked")
+        if phone.look("Use the passphrase"):
+            phone.tap("Use the passphrase")
+        phone.open(phrase)
+        phone.see("Your profile", 60)
+
+    def codes(phrase=PHRASE):
+        """The list, with its lock open."""
+        phone.place("TOTP")
+        if phone.look("Use the passphrase"):
+            phone.tap("Use the passphrase")
+        phone.see("Open your codes")
+        phone.type("Passphrase", phrase)
+        phone.tap("Open the codes")
+
+    def is_right(key, digits=6):
+        """The code on the screen is the one of this moment, or of the one before."""
+        now = int(phone.shell("date", "+%s"))
+        words = "".join(phone.said()).replace(" ", "")
+        return any(code(key, at, digits) in words for at in (now, now - 30))
+
+    def settled(name, seconds=6):
+        """Not in the last seconds of a code, for pictures that can be compared."""
+        while int(phone.shell("date", "+%s")) % 30 > 30 - seconds - 5:
+            time.sleep(2)
+        phone.picture(name)
+
+    phone.shell("mkdir", "-p", "/sdcard/Pictures")
+    phone.adb("push", str(PICTURES / "website.png"), "/sdcard/Pictures/website.png")
+    phone.shell("content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", ok=False)
+    phone.adb("install", str(APK))
+    facts = phone.shell("dumpsys", "package", APP)
+    granted = re.search(r"android\.permission\.CAMERA: granted=(\w+)", facts)
+    passed("it may not use the camera", not granted or granted[1] == "false")
+    phone.start()
+    phone.stop()
+    phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt; echo "lock 15" >> files/vault/settings.txt; echo "clear 60" >> files/vault/settings.txt')
+    phone.start()
+    phone.begin()
+    papers = {PHRASE: phone.paper(PHRASE)}
+    phone.check(papers[PHRASE])
+    phone.see("Your vault is ready.", 60)
+    phone.open()
+    phone.through()
+    phone.add("Example Mail", "ada@mail.example")
+    phone.add("Garden camera", "admin")
+    passed("the codes have a file of their own", "codes.db" in phone.files("ls files/vault"))
+
+    def typing():
+        phone.place("TOTP")
+        phone.see("Open your codes")
+        phone.picture("closed-passphrase")
+        phone.type("Passphrase", OTHER)
+        phone.tap("Open the codes")
+        phone.see("That passphrase does not open your codes.", 90)
+        phone.tap("Passphrase")
+        phone.shell("input", "keyevent", *["KEYCODE_DEL"] * 40)
+        phone.put_keyboard_away()
+        phone.type("Passphrase", PHRASE)
+        phone.tap("Open the codes")
+        phone.see("There are no codes yet", 60)
+        passed("the codes need the passphrase once more")
+        phone.picture("empty")
+        phone.tap("Add a code")
+        phone.see("Turn on “two-step sign-in”")
+        phone.picture("add")
+        phone.tap("Type the key")
+        phone.see("Only if the website says so")
+        phone.type("Service", "Example Bank")
+        phone.type("Key from the website", "not a key 1")
+        phone.tap("Go on")
+        phone.see("That is not a whole key.")
+        phone.tap("Key from the website")
+        phone.shell("input", "keyevent", *["KEYCODE_DEL"] * 40)
+        phone.put_keyboard_away()
+        phone.type("Key from the website", "jbsw y3dp ehpk 3pxp jbsw y3dp")
+        phone.picture("type")
+        phone.tap("Go on")
+        phone.see("Is this right?")
+        passed("a typed key makes the right code", is_right(KEY))
+        back()
+        phone.see("Turn on “two-step sign-in”")
+        phone.tap("Back")
+        phone.see("There are no codes yet")
+        passed("nothing is stored before somebody agrees")
+
+    def camera():
+        phone.tap("Add a code")
+        phone.tap("Scan with the camera")
+        # Android 11 uses uppercase labels; newer versions use sentence case.
+        # Require both the permission grant and denial options before refusing it.
+        end = time.monotonic() + 20
+        while True:
+            words = phone.said()
+            yes = next((word for word in words if word.casefold() == "while using the app"), None)
+            no = next((word for word in words if word.casefold() in ("don’t allow", "don't allow", "deny")), None)
+            if yes and no:
+                break
+            assert time.monotonic() < end, f"camera permission dialog did not appear: {words}"
+            time.sleep(0.5)
+        phone.tap(no)
+        phone.see("Vault may not use the camera")
+        phone.picture("no-camera")
+        phone.shell("pm", "grant", APP, "android.permission.CAMERA")
+        phone.start()
+        if phone.look("Your vault is locked"):
+            phone.open()
+            phone.see("Your profile", 60)
+            codes()
+            phone.tap("Add a code")
+        else:
+            back()
+        phone.tap("Scan with the camera")
+        phone.see("Hold the square code in the frame")
+        time.sleep(4)
+        phone.see("Hold the square code in the frame")
+        phone.picture("scan")
+        back()
+        for name, says in (("wifi", "This is a code for a Wi-Fi"), ("website", "Is this right?")):
+            shutil.copy(PICTURES / f"camera-{name}.png", SEEN)
+            phone.tap("Scan with the camera")
+            phone.see(says, 60)
+            if name == "wifi":
+                phone.picture("wrong")
+                back()
+        passed("the camera reads the code of a website, and names another one")
+        assert is_right(KEY), phone.said()
+        settled("check")
+        phone.tap("Keep it")
+        phone.see("Now give the website this code")
+        assert is_right(KEY), phone.said()
+        settled("kept")
+        # UI dumps and navigation can consume the default 30-second clipboard window.
+        # Use the supported 60-second setting for this synthetic paste check.
+        copied_at = int(phone.shell("date", "+%s"))
+        phone.tap("Copy the code")
+        phone.see("Code copied.")
+        phone.tap("Done")
+        phone.see("Tap a code to copy it.")
+        pasted = phone.pasted()
+        now = int(phone.shell("date", "+%s"))
+        passed("a copied code can be pasted", pasted in {code(KEY, at) for at in range(copied_at - 30, now + 1)})
+        phone.place("TOTP")
+        phone.see("Tap a code to copy it.")
+        passed("what was scanned is on the list", is_right(KEY))
+
+    def link():
+        def arrives(text):
+            phone.shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", f"'{text}'", APP)
+            time.sleep(1.5)
+
+        phone.stop()
+        arrives(LINK)
+        phone.see("Your vault is locked")
+        phone.see("Open it, and check the new code.")
+        phone.picture("locked-with-a-link")
+        phone.open()
+        phone.see("Open your codes", 60)
+        phone.type("Passphrase", PHRASE)
+        phone.tap("Open the codes")
+        phone.see("Is this right?", 60)
+        passed("a link waits for both locks", is_right(CLUB, 8))
+        phone.tap("Keep it")
+        phone.see("Now give the website this code")
+        phone.tap("Done")
+        phone.see("Tap a code to copy it.")
+        arrives("otpauth://totp/a?secret=1")
+        phone.see("Vault cannot use this code")
+        phone.picture("unclear")
+        phone.tap("Choose another way")
+        phone.see("Turn on “two-step sign-in”")
+        passed("a broken link does nothing")
+
+    def pictures():
+        again()
+        phone.logins()
+        phone.tap("Example Mail")
+        phone.see("Has a lock of its own")
+        phone.picture("login-closed")
+        phone.tap("Show the one-time code")
+        phone.see("Open your codes")
+        phone.type("Passphrase", PHRASE)
+        phone.tap("Open the codes")
+        phone.see("Code of Example Mail", 60)
+        passed("a login shows its code", is_right(KEY))
+        settled("login-open")
+        back()
+        for name in ("light", "dark"):
+            phone.place("TOTP")
+            phone.see("Tap a code to copy it.")
+            settled(f"{name}-list")
+            end = time.time() + 45
+            while int(phone.shell("date", "+%s")) % 30 != 26 and time.time() < end:
+                time.sleep(0.2)
+            phone.picture(f"{name}-list-almost-over")
+            phone.tap("Add a code")
+            phone.picture(f"{name}-add")
+            back()
+            phone.place("Settings")
+            phone.tap("Appearance")
+        phone.shell("settings", "put", "system", "font_scale", "1.8")
+        time.sleep(2)
+        phone.place("TOTP")
+        phone.see("Tap a code to copy it.")
+        phone.picture("list-large")
+        phone.tap("Add a code")
+        phone.picture("add-large")
+        phone.tap("Type the key")
+        phone.scroll()
+        phone.scroll()
+        phone.picture("type-large")
+        phone.shell("settings", "put", "system", "font_scale", "1.0")
+
+    def older_vault():
+        """A fresh synthetic vault with a login, but no codes or prior code links."""
+        # This runs LAST: the app's external counter cannot be rewound by copying
+        # back its files. Opening a fresh codes chamber reconciles login links,
+        # which may advance the main chamber. Never restore a stale fixture over it.
+        phone.shell("pm", "clear", APP)
+        phone.start()
+        phone.stop()
+        phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt')
+        phone.start()
+        phone.begin()
+        paper = phone.paper(PHRASE)
+        phone.check(paper)
+        phone.see("Your vault is ready.", 60)
+        phone.open()
+        phone.through()
+        phone.add("Example Mail", "ada@mail.example")
+        phone.stop()
+        phone.files("rm files/vault/codes.db")
+        again()
+        phone.place("TOTP")
+        phone.see("There are no codes yet")
+        phone.tap("Add a code")
+        phone.see("A lock for your codes")
+        phone.type("Your passphrase", PHRASE)
+        phone.type("The recovery key from your paper", "0000" * 8, check_mask=False)
+        phone.tap("Make the lock")
+        phone.see("One of the two is not right.", 90)
+        phone.tap("The recovery key from your paper")
+        phone.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * 40)
+        phone.put_keyboard_away()
+        phone.type("The recovery key from your paper", paper.lower(), check_mask=False)
+        phone.picture("older")
+        phone.tap("Make the lock")
+        phone.see("Turn on “two-step sign-in”", 90)
+        # Reopen without rolling back either the file or its Android counter.
+        again()
+        phone.logins()
+        phone.see("Example Mail")
+        codes()
+        phone.see("There are no codes yet", 60)
+        passed("a vault from before gets a lock for its codes")
+
+    def old_file():
+        again()
+        phone.place("Settings")
+        phone.tap("Backups")
+        phone.tap("Make a backup on this phone")
+        phone.see("Backup made.", 60)
+        phone.stop()
+        phone.files("cp files/vault/codes.db files/earlier.db")
+        again()
+        codes()
+        phone.see("Tap a code to copy it.", 60)
+        phone.tap("Add a code")
+        phone.tap("Type the key")
+        phone.type("Service", "Made up later")
+        phone.type("Key from the website", "mfrggzdfmztwq2lk")
+        phone.tap("Go on")
+        phone.tap("Keep it")
+        phone.tap("Done")
+        phone.see("Tap a code to copy it.")
+        phone.stop()
+        phone.files("mv files/earlier.db files/vault/codes.db")
+        again()
+        codes()
+        phone.see("These are not your latest codes", 60)
+        phone.picture("old-codes")
+        phone.tap("Restore this copy")
+        phone.see("Tap a code to copy it.", 60)
+        passed("an old file of codes is noticed, and can be restored on purpose", not phone.look("Made up later"))
+
+    def finger():
+        phone.shell("locksettings", "set-pin", PIN)
+        phone.add_finger(1)
+        again()
+        phone.place("Settings")
+        phone.tap("Open with fingerprint")
+        phone.type("Passphrase", PHRASE)
+        phone.tap("Turn it on")
+        phone.see("Turn on opening with your fingerprint", 60)
+        phone.finger(1)
+        phone.see("Your fingerprint opens Vault now.")
+        phone.lock()
+        phone.tap("Open with your fingerprint")
+        phone.see("Open your vault")
+        phone.finger(1)
+        phone.see("Your profile", 60)
+        codes()
+        phone.see("Touch once more", 60)
+        phone.finger(1)
+        phone.see("From now on, a touch opens your codes.")
+        phone.lock()
+        phone.tap("Open with your fingerprint")
+        phone.see("Open your vault")
+        phone.finger(1)
+        phone.see("Your profile", 60)
+        phone.place("TOTP")
+        phone.see("Touch to see your codes")
+        phone.picture("closed")
+        phone.tap("Show your codes with your fingerprint")
+        phone.see("Show your codes")
+        phone.finger(1)
+        phone.see("Tap a code to copy it.", 60)
+        passed("a second touch opens the codes")
+        keys = set(re.findall(r"finger[\w-]*", phone.files("ls files/vault")))
+        passed("each has a secret of its own", {"finger", "finger-codes"} <= keys)
+        phone.place("Settings")
+        phone.tap("Appearance")
+        phone.lock()
+        phone.tap("Open with your fingerprint")
+        phone.finger(1)
+        phone.see("Your profile", 60)
+        phone.place("TOTP")
+        phone.see("Touch to see your codes")
+        phone.picture("dark-closed")
+        phone.place("Settings")
+        phone.tap("Appearance")
+
+    def new_passphrase():
+        again()
+        phone.place("Settings")
+        phone.tap("Passphrase and recovery key")
+        phone.see("First open your codes")
+        phone.picture("first-open")
+        if phone.look("Use the passphrase"):
+            phone.tap("Use the passphrase")
+        phone.type("Passphrase", PHRASE)
+        phone.tap("Open the codes")
+        phone.see("Choose a new passphrase", 60)
+        papers[THIRD] = phone.paper(THIRD)
+        phone.check(papers[THIRD])
+        phone.see("Done. From now on only the new passphrase", 90)
+        phone.open(THIRD)
+        phone.see("Your profile", 60)
+        phone.place("TOTP")
+        phone.see("Open your codes")
+        phone.type("Passphrase", THIRD)
+        phone.tap("Open the codes")
+        phone.see("Tap a code to copy it.", 60)
+        passed("a new passphrase is for both")
+
+    def picture():
+        if phone.api < 34:
+            return  # this one has no page for choosing pictures
+        phrase = THIRD if THIRD in papers else PHRASE
+        again(phrase)
+        codes(phrase)
+        phone.see("Tap a code to copy it.", 60)
+        phone.tap("Add a code")
+        phone.tap("Choose a picture")
+        time.sleep(4)
+        phone.picture("picker")
+        nodes = phone.nodes()
+        hit = next((hit for hit in (phone.look(word, nodes=nodes) for word in ("Photo taken", "Media item", "Photo", "website")) if hit and "Photos" not in hit[2]), None)
+        assert hit, phone.said(nodes)
+        phone.shell("input", "tap", str(hit[0]), str(hit[1]))
+        time.sleep(2)
+        for word in ("Done", "Add (1)", "Add"):
+            if phone.look(word):
+                phone.tap(word, last=True)
+                break
+        phone.see("Is this right?", 60)
+        passed("a chosen picture is read", is_right(KEY))
+
+    def new_phone():
+        """A backup is one file, and brings back both."""
+        if phone.api < 34:
+            return
+        phrase = THIRD if THIRD in papers else PHRASE
+        again(phrase)
+        phone.place("Settings")
+        phone.tap("Backups")
+        phone.tap("Make a backup somewhere else")
+        phone.see("GoreeCloud Vault 2", 30)
+        for name in ("SAVE", "Save"):
+            if phone.look(name):
+                phone.tap(name, last=True)
+        phone.see("Backup made, there and on this phone.", 90)
+        phone.shell("pm", "clear", APP)
+        phone.start()
+        phone.stop()
+        phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt')
+        phone.start()
+        phone.begin()
+        phone.tap("Bring back a backup instead")
+        time.sleep(2)
+        if not phone.look("GoreeCloud Vault 2"):
+            phone.tap("Show roots")
+            phone.tap("Downloads")
+        phone.tap("GoreeCloud Vault 2")
+        phone.see("Open your backup")
+        phone.open(phrase)
+        phone.see("Your vault is back, and so are the codes.", 90)
+        codes(phrase)
+        phone.see("Tap a code to copy it.", 60)
+        passed("a new phone gets the codes back", is_right(KEY))
+
+    for run in (typing, camera, link, pictures, old_file, finger, new_passphrase, picture, new_phone, older_vault):
+        part(run)
+    crash = phone.shell("logcat", "-d", "-b", "crash")
+    if APP in crash:
+        broken.append(f"it crashed: {crash[-2500:]}")
+    assert not broken, "\n".join(broken)
+    passed("nothing crashed")
+
+
+if __name__ == "__main__":
+    shutil.copy(PICTURES / "camera-nothing.png", SEEN)
+    main(check, "-camera-back", f"imagefile:{SEEN}")

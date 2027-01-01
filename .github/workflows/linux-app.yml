@@ -2,10 +2,10 @@ name: Linux app
 on:
   push:
     branches: [main]
-    paths: ["apps/linux/**", "apps/shared/**", "core/**", "qualification/trial/**", ".github/workflows/linux-app.yml"]
+    paths: ["apps/linux/**", "apps/shared/**", "core/**", "engines/mfa/**", "qualification/trial/**", ".github/workflows/linux-app.yml"]
   pull_request:
     branches: [main]
-    paths: ["apps/linux/**", "apps/shared/**", "core/**", "qualification/trial/**", ".github/workflows/linux-app.yml"]
+    paths: ["apps/linux/**", "apps/shared/**", "core/**", "engines/mfa/**", "qualification/trial/**", ".github/workflows/linux-app.yml"]
   workflow_dispatch:
 permissions:
   contents: read

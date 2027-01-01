@@ -18,6 +18,40 @@ internal data class Row(
     val twice: Boolean,
     val soon: Boolean,
     val passkeys: Int,
+    val code: Boolean,
+)
+
+/** A one-time code. `until` is when `next` counts, in seconds since 1970. */
+internal data class OneTime(
+    val id: Int,
+    val service: String,
+    val account: String,
+    val now: String,
+    val next: String,
+    val until: Long,
+    val seconds: Int,
+    val login: Int?,
+)
+
+/** A login that a new code could be for. */
+internal data class LoginFor(val id: Int, val name: String, val user: String, val fits: Boolean)
+
+internal data class NewCode(val code: OneTime, val logins: List<LoginFor>, val kept: Boolean)
+
+/** Something that is no one-time code. */
+internal data class Wrong(val what: String, val title: String, val text: String)
+
+/** The one-time codes, behind a lock of their own. */
+internal data class Codes(
+    val lock: String,
+    val finger: String,
+    val sealed: ByteArray?,
+    val rows: List<OneTime>,
+    val unreadable: Int,
+    val new: NewCode?,
+    val wrong: Wrong?,
+    val copies: List<Line>,
+    val pickedCopy: Int,
 )
 
 /** What Vault shows about a passkey. Its key is never here. */
@@ -153,6 +187,8 @@ internal data class Shown(
     val finger: String,
     val sealed: ByteArray?,
     val seal: ByteArray?,
+    val sealCodes: ByteArray?,
+    val codes: Codes,
     val folders: List<Folder>,
     val looks: List<Look>,
     val hidden: List<Row>?,
@@ -190,7 +226,7 @@ internal data class Shown(
                 Row(
                     getInt("id"), getString("name"), getString("user"), getString("changed"), getLong("changedAt"), getString("kind"),
                     getBoolean("favorite"), getJSONArray("folders").each { at -> getInt(at) },
-                    getBoolean("weak"), getBoolean("twice"), getBoolean("soon"), getInt("passkeys"),
+                    getBoolean("weak"), getBoolean("twice"), getBoolean("soon"), getInt("passkeys"), getBoolean("code"),
                 )
             }
         }
@@ -220,6 +256,26 @@ internal data class Shown(
             },
             optJSONObject("offer")?.run { Offer(passkeys("ready"), passkeys("securityKeys"), passkeys("away")) },
             text("answer"), text("refused"),
+        )
+
+        private fun JSONObject.oneTime() = OneTime(
+            getInt("id"), getString("service"), getString("account"), getString("now"), getString("next"),
+            getLong("until"), getInt("seconds"), if (isNull("login")) null else getInt("login"),
+        )
+
+        private fun JSONObject.codes() = Codes(
+            getString("lock"), getString("finger"), bytes("sealed"), getJSONArray("rows").each { getJSONObject(it).oneTime() }, getInt("unreadable"),
+            optJSONObject("new")?.run {
+                NewCode(
+                    getJSONObject("code").oneTime(),
+                    getJSONArray("logins").each {
+                        getJSONObject(it).run { LoginFor(getInt("id"), getString("name"), getString("user"), getBoolean("fits")) }
+                    },
+                    getBoolean("kept"),
+                )
+            },
+            optJSONObject("wrong")?.run { Wrong(getString("what"), getString("title"), getString("text")) },
+            lines("copies"), getInt("pickedCopy"),
         )
 
         fun from(answer: ByteArray) = JSONObject(String(answer)).run {
@@ -264,6 +320,8 @@ internal data class Shown(
                 finger = getString("finger"),
                 sealed = bytes("sealed"),
                 seal = bytes("seal"),
+                sealCodes = bytes("sealCodes"),
+                codes = getJSONObject("codes").codes(),
                 folders = named("folders"),
                 looks = getJSONArray("looks").each {
                     getJSONObject(it).run { Look(getString("what"), getString("title"), getString("text")) }

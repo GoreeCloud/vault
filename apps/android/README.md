@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2026-12-27T17:39:09-06:00 |
+| Internal revision | rev.11 |
+| Last edited | 2026-12-27T20:08:47-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -31,7 +31,8 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Hidden Items | On no list and in no search. Vault shows them after the passphrase or a finger, and covers them again when you go somewhere else |
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
 | Sharing a Wi-Fi | [A code that another phone scans](../../docs/ITEM-KINDS.md#what-they-do), the name and the password to read out, and sending both with another app. The page closes by itself |
-| TOTP, Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
+| TOTP | [One-time codes](../../docs/ONE-TIME-CODES.md) behind a lock of their own: a finger or the passphrase once more. A login shows its own code too. A code comes in with the camera, from a picture, from a link or by typing its key. It cannot be changed or removed yet |
+| Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
 | An old file | Noticed when an old vault file was put back, or all files of the app. The copies are compared, and a person picks one |
@@ -57,6 +58,8 @@ This does not stop a second camera, a phone that was tampered with, or a service
 | Matter | What Vault does |
 | --- | --- |
 | Network | Vault does not have the permission, so it cannot send anything |
+| Camera | Android asks for it when you tap "Scan", and never before. Everything else works without it. Vault looks for a square code on the phone, and keeps no picture |
+| Links | A link that begins with `otpauth://` opens Vault, from any app. Nothing in it is stored until you agree. If the vault is locked, it waits, and is forgotten when you leave |
 | Copies by Android | None, neither to the cloud nor directly to a new phone. A copy that Android puts back would be an old file. Use a backup of Vault |
 | Clipboard | A copied password is marked as sensitive, so Android does not show it. It is cleared after the time that you chose, also while Vault is not in front. Something else that you copied meanwhile is then cleared with it, because Android does not tell Vault what is there |
 | Keyboard | It is asked not to learn from any field, and gets passphrases as passwords. It decides itself. Whoever made your keyboard can see what you type |
@@ -73,7 +76,8 @@ Under Settings, Support. The whole report is on the screen and can be changed, a
 
 - [`apps/shared`](../shared) decides everything, for this app and [the one for Linux](../linux/README.md). It uses [`core/chamber`](../../core/chamber) and [`core/passwords`](../../docs/PASSWORD-ENTRY.md).
 - `bridge/` lets Android use it: one message goes in, everything to show comes back. `bridge/src/message.rs` lists the messages.
-- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. Only `Finger.kt`, `Marks.kt` and `Keys.kt` keep keys, in the storage of the phone: one for the finger, one whose name says which save is the newest, and one for each passkey that belongs to the phone. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
+- `app/` draws what comes back, in Kotlin with Jetpack Compose, and has no opinion of its own about the vault. Only `Finger.kt`, `Marks.kt` and `Keys.kt` keep keys, in the storage of the phone: one for the finger that opens the vault and one for the codes, one whose name says which save is the newest, and one for each passkey that belongs to the phone. Vault works on a thread of its own, so the screen does not freeze while a passphrase is checked.
+- `Scan.kt` uses the camera through Android itself, without another library. `core/codes` finds the code.
 - `Websites.kt` answers Android, `WebsiteActivity.kt` and `Sheet.kt` are what opens over a website. `browser/` is a made-up browser for the tests, and only a copy of Vault that is built for tests believes it.
 - The icon in `app/src/main/res` is the approved one, unchanged, from [brand-assets](https://github.com/GoreeCloud/brand-assets/tree/main/products/vault).
 
@@ -93,9 +97,10 @@ cargo +1.99.1 test --locked --manifest-path bridge/Cargo.toml
 python3 -I -B tests/phone.py 36
 python3 -B tests/websites.py 36
 python3 -B tests/guide.py 36
+python3 -B tests/codes.py 36
 ```
 
-The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). The fifth goes through the setup, the tips and the shortcuts, on Android 11 and 16. Use them only on a throwaway computer.
+The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). The fifth goes through the setup, the tips and the shortcuts, on Android 11 and 16. The sixth scans, types and opens one-time codes on the same two, with a camera that sees a picture in `tests/pictures-for-the-camera`. Use them only on a throwaway computer.
 
 ## Limits
 
@@ -104,7 +109,7 @@ The first uses a vault without any window, and the second with the messages that
 - Cards and documents do not ask again who is there before a secret is shown. That is planned.
 - [Opening with a fingerprint](../../docs/FINGERPRINT.md) was tried only on phones that do not exist. The page that asks for the passphrase before turning it on is not on the approved screens yet.
 - No person has used it on a real phone yet, or with a real screen reader.
-- On Android 11, choosing files outside of Vault is not part of the test.
+- On Android 11, choosing files and pictures outside of Vault is not part of the test. No real camera has scanned a code yet.
 - Nothing is signed for release, and there is no release.
 - Entries that came from another device in two versions are not handled, because this preview has only one device.
 - Vault cannot end a vault of which it sees no copy. A vault on your old phone keeps working after you brought its backup to a new one. See [ending the old vault](../../docs/ENDING-OLD-VAULTS.md).

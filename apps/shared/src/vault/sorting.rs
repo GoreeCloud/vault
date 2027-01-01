@@ -12,7 +12,7 @@ use goreecloud_vault_chamber::unlock::{Passphrase, UnlockError};
 use goreecloud_vault_records::places::Place;
 
 /// Another device may have done the same already. Then that is what was wanted.
-fn unless(same: EditError, done: Result<(), EditError>) -> Result<(), EditError> {
+pub(super) fn unless(same: EditError, done: Result<(), EditError>) -> Result<(), EditError> {
     match done {
         Err(error) if error == same => Ok(()),
         done => done,
@@ -20,7 +20,10 @@ fn unless(same: EditError, done: Result<(), EditError>) -> Result<(), EditError>
 }
 
 impl Vault {
-    fn sort<T>(&mut self, edit: impl FnOnce(&mut Draft) -> Result<T, EditError>) -> bool {
+    pub(super) fn sort<T>(
+        &mut self,
+        edit: impl FnOnce(&mut Draft) -> Result<T, EditError>,
+    ) -> bool {
         let Some(live) = &mut self.live else {
             return false;
         };
@@ -38,7 +41,7 @@ impl Vault {
     }
 
     /// Into the one place of this kind, or out of all of them.
-    fn put(&mut self, item: ItemId, place: Place, on: bool) -> bool {
+    pub(super) fn put(&mut self, item: ItemId, place: Place, on: bool) -> bool {
         let there: Vec<_> = self.places.all(place).iter().map(|(id, _)| *id).collect();
         let Ok(new) = place.record(place.name(), (self.clock)()) else {
             return false;

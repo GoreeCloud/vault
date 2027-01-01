@@ -16,8 +16,8 @@ use crate::device::Device;
 pub use crate::device::{Moved, Received, Refusal};
 use crate::envelope;
 use crate::roster::{DeviceName, Seen};
-use crate::store::{ChamberStore, StoreError};
-use crate::unlock::{ChamberKey, Passphrase, Proposal, Unlock};
+use crate::store::{ChamberStore, Next, StoreError};
+use crate::unlock::{ChamberKey, Passphrase, Proposal, RecoveryKey, Unlock};
 use goreecloud_vault_catalog::ChamberId;
 use std::path::Path;
 
@@ -53,6 +53,12 @@ impl From<Refusal> for LiveError {
 
 /// Seconds since 1970, as far as this device knows.
 pub type Clock = Box<dyn Fn() -> u64 + Send>;
+
+/// A change of the key that is written and does not count yet.
+pub struct NextKey {
+    next: Device,
+    saved: Next,
+}
 
 /// One open chamber. `contents` is always exactly what was last saved.
 pub struct LiveChamber<A: Anchor> {
@@ -121,7 +127,31 @@ impl<A: Anchor> LiveChamber<A> {
         anchor: A,
         chamber: ChamberId,
     ) -> Result<Self, LiveError> {
-        let (store, body) = ChamberStore::open(path, unlock, anchor, chamber)?;
+        Self::open_as(path, unlock, anchor, chamber, false)
+    }
+
+    /// Open a chamber whose secrets change together with those of another one,
+    /// which changes first: see [`Self::prepare_key`]. If this device stopped
+    /// between the two, `unlock` opens the other one already, but here only the
+    /// key that was prepared. Then this makes it the current one, as if nothing
+    /// had come in between. A secret that opens the current save changes nothing.
+    pub fn open_and_finish(
+        path: &Path,
+        unlock: &Unlock,
+        anchor: A,
+        chamber: ChamberId,
+    ) -> Result<Self, LiveError> {
+        Self::open_as(path, unlock, anchor, chamber, true)
+    }
+
+    fn open_as(
+        path: &Path,
+        unlock: &Unlock,
+        anchor: A,
+        chamber: ChamberId,
+        finish: bool,
+    ) -> Result<Self, LiveError> {
+        let (store, body) = ChamberStore::open_as(path, unlock, anchor, chamber, finish)?;
         let key = store.key().clone();
         Ok(Self {
             store,
@@ -293,6 +323,51 @@ impl<A: Anchor> LiveChamber<A> {
     /// chamber is accepted. Checking that takes longer with every one there was.
     pub fn propose(&self, passphrase: &Passphrase, loss: bool) -> Result<Proposal, LiveError> {
         Ok(self.saved.propose(passphrase, loss)?)
+    }
+
+    /// The same for a chamber that keeps the secrets of another one. `other` is
+    /// what was proposed for that one, with this passphrase.
+    pub fn propose_beside(
+        &self,
+        passphrase: &Passphrase,
+        other: &Proposal,
+    ) -> Result<Proposal, LiveError> {
+        Ok(self.saved.propose_beside(passphrase, other)?)
+    }
+
+    /// A key for a new chamber beside this one, with the secrets that this one
+    /// has. `None` unless both of them open it. Slow: four times as slow as
+    /// opening it.
+    pub fn key_beside(
+        &self,
+        passphrase: &Passphrase,
+        recovery: &RecoveryKey,
+    ) -> Result<Option<ChamberKey>, LiveError> {
+        let key = self.store.key().beside(passphrase, recovery);
+        Ok(key.map_err(Refusal::from)?)
+    }
+
+    /// Write a change of the key without letting it count yet. To change two
+    /// chambers together: prepare here, change the other one, then
+    /// [`Self::finish_key`]. If the device stops in between, opening with
+    /// [`Self::open_and_finish`] does the rest. Any other change here makes the
+    /// prepared one worthless.
+    pub fn prepare_key(&mut self, key: ChamberKey) -> Result<NextKey, LiveError> {
+        let next = self.signed(self.saved.change_key(key)?);
+        let saved = self.store.prepare(&next.body, next.key.clone())?;
+        Ok(NextKey { next, saved })
+    }
+
+    pub fn finish_key(&mut self, NextKey { next, saved }: NextKey) -> Result<(), LiveError> {
+        self.store.switch(saved)?;
+        self.held = false;
+        self.saved = next;
+        Ok(())
+    }
+
+    /// The other one did not change, so this one does not either.
+    pub fn forget_key(&mut self, _: NextKey) {
+        self.store.forget_next();
     }
 
     /// Change the passphrase and the recovery key together. The earlier ones stop

@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod bundle;
 pub mod folder;
 pub mod moving;
 pub mod names;
@@ -13,3 +14,5 @@ pub mod places;
 pub mod ssh;
 pub mod vault;
 pub mod when;
+
+pub use goreecloud_vault_codes as codes;

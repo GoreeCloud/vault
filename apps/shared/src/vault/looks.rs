@@ -90,10 +90,11 @@ pub(super) fn looks(rows: &[Row], days: &BTreeMap<u32, (i64, String)>) -> Vec<Lo
 impl Vault {
     pub(super) fn look_around(&mut self, days: &BTreeMap<u32, (i64, String)>) {
         let mut looks = looks(&self.view.rows, days);
-        if self.view.total > 0 && !self.backed_up {
-            let title = match self.view.backups.is_empty() {
-                true => "There is no backup yet",
-                false => "The last backup is out of date",
+        if self.view.total > 0 && (!self.backed_up || self.codes_need_backup()) {
+            let title = match (self.view.backups.is_empty(), self.backed_up) {
+                (true, _) => "There is no backup yet",
+                (false, false) => "The last backup is out of date",
+                (false, true) => "Your codes may be newer than the last backup",
             };
             looks.push(Look {
                 what: LookAt::Backup,

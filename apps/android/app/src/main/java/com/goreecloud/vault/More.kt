@@ -76,7 +76,7 @@ internal fun Settings(keeper: Keeper, shown: Shown) = Inner(sides = false) {
         else -> "Blocked"
     }
     Action("Screenshots", "What a picture of the screen can show.", pictures) { keeper.ask("go", "page" to "screenshots") }
-    Action("Passphrase and recovery key", "Changing one always changes both.", "Change") { keeper.ask("new-passphrase") }
+    Action("Passphrase and recovery key", "Changing one always changes both.", "Change") { keeper.changePassphrase() }
     Part("Your vault")
     Action("Backups", "Keep one somewhere else.", "Open", first = true) { keeper.go(Spot.Backups) }
     Action("Move in from another app", "1Password, Bitwarden, Proton Pass and more.", "Open") { keeper.go(Spot.MoveIn) }
@@ -184,6 +184,7 @@ private fun Capture(what: String, now: String, texts: List<String>, onPick: (Str
 internal fun Support(keeper: Keeper, shown: Shown, window: MainActivity) = Beneath("Support", { keeper.help = null }) {
     Action("Go through the setup again", "Your vault and your passphrase stay as they are.", onClick = keeper::setUpAgain)
     Action("Show the tips again", "They appear once more where they belong.") { keeper.seen(null) }
+    Action("A website refuses a code", "Codes need the right time. Turn on the automatic time in Android.") { window.openTimeSettings() }
     Action("Report a problem", "You see the whole report before it is sent, and can change it.") { keeper.help = "report" }
     Action(
         "Report a security problem",

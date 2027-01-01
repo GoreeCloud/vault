@@ -67,7 +67,8 @@ internal class Keeper(private val app: Application) {
     private val folder = File(app.filesDir.canonicalFile, "vault")
     private val seen = app.getSharedPreferences("tips", Context.MODE_PRIVATE)
     private var touched = 0L
-    val finger = Finger(app)
+    val finger = Finger(app, "finger", "Turn on opening with your fingerprint")
+    private val fingerForCodes = Finger(app, "finger-codes", "Touch once more, so that your finger opens the codes too")
     val keys = Keys(app)
 
     /** The window, if there is one. It is told first what may be photographed. */
@@ -132,6 +133,22 @@ internal class Keeper(private val app: Application) {
     /** The search came from the icon, so somebody wants to type. */
     var eager = false
 
+    /** Where somebody is who adds a one-time code. */
+    var coding by mutableStateOf<Coding?>(null)
+        private set
+
+    /** The codes have to be open before the passphrase changes. */
+    var changing by mutableStateOf(false)
+        private set
+
+    /** A link from a browser, which can hold a key. It waits until the codes are open. */
+    var link by mutableStateOf<String?>(null)
+        private set
+
+    /** Goes up with everything that Vault says, so that nothing is said twice. */
+    var news by mutableStateOf(0)
+        private set
+
     /** The export that was brought in, until somebody goes elsewhere. */
     var export by mutableStateOf<Export?>(null)
         private set
@@ -189,7 +206,11 @@ internal class Keeper(private val app: Application) {
             main.post {
                 if (slow) busy = false
                 val closed = shown?.shared != null && new.shared == null
-                if (!quiet || closed || new.place != shown?.place) accept(new)
+                when {
+                    !quiet || closed || new.place != shown?.place -> accept(new)
+                    // Only time went by. Nothing else on the screen has to move.
+                    new.codes.rows != shown?.codes?.rows || new.codes.new != shown?.codes?.new -> shown = shown?.copy(codes = new.codes)
+                }
                 then(new)
             }
         }
@@ -207,6 +228,8 @@ internal class Keeper(private val app: Application) {
             help = null
             passkey = null
             pair = null
+            coding = null
+            changing = false
             query = ""
             filters = Filters()
             sidebar = false
@@ -219,12 +242,17 @@ internal class Keeper(private val app: Application) {
         if (before == "setting-up" && new.place == "locked" && !new.brought) nextStep(Step.HELLO)
         if (before == null || (before == "setting-up") != (new.place == "setting-up")) Wish.offer(app, new.place != "setting-up")
         // Vault forgot its part, so this one is good for nothing any more.
-        if (new.finger == "off" && shown?.finger != "off") finger.forget()
-        shown = new.copy(copy = null, seal = null, website = Told())
+        if (new.finger == "off" && shown?.finger != "off") {
+            finger.forget()
+            fingerForCodes.forget()
+        }
+        news++
+        shown = new.copy(copy = null, seal = null, sealCodes = null, website = Told())
         if (new.open) grant(new)
     }
 
     fun say(tone: String, note: String) {
+        news++
         shown = shown?.copy(tone = tone, note = note)
     }
 
@@ -242,6 +270,8 @@ internal class Keeper(private val app: Application) {
         help = null
         sidebar = false
         profile = false
+        coding = null
+        changing = false
         filters = only
         export = null
         if (query.isNotEmpty()) search("")
@@ -404,6 +434,7 @@ internal class Keeper(private val app: Application) {
     }
 
     private fun grant(now: Shown) {
+        if (link != null && guide == null && now.step == 0 && now.page != "edit") takeLink(now)
         val what = wish ?: return
         wish = null
         // Nobody loses what they are writing, or the page that they are on, to this.
@@ -434,6 +465,7 @@ internal class Keeper(private val app: Application) {
 
     fun left() {
         wish = null
+        link = null
         val now = shown ?: return
         if (!now.open) return
         covered = true
@@ -491,6 +523,122 @@ internal class Keeper(private val app: Application) {
         }
     }
 
+    // One-time codes. Vault asks for a finger or the passphrase once more before it shows one.
+
+    /** With the passphrase. If a finger opens the vault, one can open the codes from then on. */
+    fun openCodes(phrase: String) = ask("codes-open", "secret" to phrase, slow = true, then = ::codesOpened)
+
+    fun makeCodes(phrase: String, paper: String) =
+        ask("codes-make", "secret" to phrase, "paper" to paper, slow = true, then = ::codesOpened)
+
+    private fun codesOpened(now: Shown) {
+        if (now.codes.lock == "open") help = help.takeIf { it != "codes" }
+        val (secret, window) = (now.sealCodes ?: return goOn(now)) to (front ?: return goOn(now))
+        fingerForCodes.seal(window, secret) { sealed ->
+            secret.fill(0)
+            // Without a touch everything works too. Vault asks for one again the next time.
+            if (sealed == null) fingerForCodes.forget() else ask("codes-sealed", "sealed" to numbers(sealed)) { if (it.open) goOn(it) }
+        }
+    }
+
+    /** What the codes had to be opened for. */
+    private fun goOn(now: Shown) {
+        if (changing && now.codes.lock == "open") {
+            changing = false
+            ask("new-passphrase")
+        }
+    }
+
+    fun openCodesWithFinger() {
+        val (sealed, window) = (shown?.codes?.sealed ?: return) to (front ?: return)
+        if (busy) return
+        val gone = { turnFingerOff(changed = true) }
+        fingerForCodes.open(window, "Show your codes", sealed, gone = { gone() }) { secret ->
+            if (secret == null) return@open
+            ask("codes-with-finger", "secret" to numbers(secret), slow = true, then = ::codesOpened)
+            secret.fill(0)
+        }
+    }
+
+    /** From a login: a finger if there is one, and otherwise a page for the passphrase. */
+    fun showCode() {
+        val codes = shown?.codes ?: return
+        if (codes.finger == "ready" && codes.copies.isEmpty()) openCodesWithFinger() else help = "codes"
+    }
+
+    fun changePassphrase() {
+        if (shown?.codes?.lock != "shut") return ask("new-passphrase")
+        go(Spot.Totp)
+        changing = true
+    }
+
+    fun code(at: Coding?) {
+        coding = at
+        say("plain", "")
+        if (at == Coding.ADD && shown?.codes?.lock == "shut" && shown?.codes?.finger == "ready") openCodesWithFinger()
+    }
+
+    /** What a camera or a picture showed. */
+    fun readCode(text: String) = ask("code-read", "text" to text)
+
+    fun typeCode(service: String, account: String, key: String, digits: Int, seconds: Int, function: String) = ask(
+        "code-type", "service" to service, "account" to account, "key" to key, "digits" to digits, "seconds" to seconds, "function" to function,
+    )
+
+    fun leaveCode(to: Coding? = Coding.ADD) {
+        coding = to
+        ask("code-leave")
+    }
+
+    /** One step back on the way to a new code. */
+    fun codeBefore() {
+        val codes = shown?.codes ?: return
+        when {
+            codes.new?.kept == true -> leaveCode(null)
+            codes.new != null || codes.wrong != null -> leaveCode()
+            else -> code(if (coding == Coding.ADD) null else Coding.ADD)
+        }
+    }
+
+    /** The website shows some, right after the first code. */
+    fun keepRecoveryCodes() {
+        coding = null
+        add("codes")
+    }
+
+    fun bringLink(text: String) {
+        link = text
+        if (shown != null) ask("tick")
+    }
+
+    private fun takeLink(now: Shown) {
+        if (spot != Spot.Totp) go(Spot.Totp)
+        coding = Coding.ADD
+        if (now.codes.lock != "open") return
+        val text = link ?: return
+        link = null
+        readCode(text)
+    }
+
+    fun readPicture(source: Uri) {
+        if (busy) return
+        busy = true
+        worker.execute {
+            val text = runCatching { codeIn(app.contentResolver, source) }
+            main.post {
+                busy = false
+                val found = text.getOrNull()
+                when {
+                    text.isFailure -> say("bad", "That picture could not be opened.")
+                    found.isNullOrEmpty() -> say("bad", "Vault found no square code in that picture, or more than one.")
+                    else -> ask("code-read", "text" to found) {
+                        if (it.codes.lock != "open") say("bad", "Vault locked itself before that, so nothing was read. Open it, and choose the picture once more.")
+                    }
+                }
+            }
+        }
+    }
+
     // The clipboard.
 
     private fun copy(text: String, seconds: Int) {
@@ -519,9 +667,16 @@ internal class Keeper(private val app: Application) {
 
     fun backUpTo(target: Uri) = ask("back-up", slow = true) { done ->
         val made = done.open && done.tone == "good"
+        val packed = File(app.cacheDir, "packed")
+        if (made) ask("pack", "path" to packed.path) { store(packed, target, it.open && it.tone == "good", done) } else store(packed, target, false, done)
+    }
+
+    private fun store(packed: File, target: Uri, ready: Boolean, done: Shown) {
+        val made = done.open && done.tone == "good"
         busy = true
         worker.execute {
-            val there = made && runCatching { copyTo(target) }.getOrDefault(false)
+            val there = ready && runCatching { copyTo(packed, target) }.getOrDefault(false)
+            packed.delete()
             // An empty file with that name would look like a backup.
             if (!there) runCatching { DocumentsContract.deleteDocument(app.contentResolver, target) }
             main.post {
@@ -535,10 +690,7 @@ internal class Keeper(private val app: Application) {
         }
     }
 
-    private fun copyTo(target: Uri): Boolean {
-        val number = Regex("backup-([0-9]+)\\.db")
-        val from = File(folder, "backups").listFiles().orEmpty()
-            .maxBy { number.matchEntire(it.name)?.groupValues?.get(1)?.toInt() ?: 0 }
+    private fun copyTo(from: File, target: Uri): Boolean {
         val files = app.contentResolver
         files.openOutputStream(target, "wt").open().use { to -> from.inputStream().use { it.copyTo(to) } }
         return digest(from.inputStream()).contentEquals(digest(files.openInputStream(target).open()))

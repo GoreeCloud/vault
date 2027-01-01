@@ -23,7 +23,6 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 
 private const val STORE = "AndroidKeyStore"
-private const val NAME = "finger"
 private const val IV = 12
 
 /**
@@ -31,10 +30,11 @@ private const val IV = 12
  * there, works once for each finger that Android checked, and stops working for
  * good when somebody adds a fingerprint to the phone.
  *
- * It seals one random secret of Vault. Whether that may be used at all, Vault
+ * It seals one random secret of Vault: there is one key for the vault, and another
+ * for the codes. Whether that may be used at all, Vault
  * itself decides, in `apps/shared`.
  */
-internal class Finger(private val app: Context) {
+internal class Finger(private val app: Context, private val name: String, private val why: String) {
     private val keys = KeyStore.getInstance(STORE).apply { load(null) }
 
     private val able get() = app.getSystemService(BiometricManager::class.java).canAuthenticate(BIOMETRIC_STRONG)
@@ -45,7 +45,7 @@ internal class Finger(private val app: Context) {
     /** And somebody uses it. */
     val ready get() = able == BiometricManager.BIOMETRIC_SUCCESS
 
-    fun forget() = keys.deleteEntry(NAME)
+    fun forget() = keys.deleteEntry(name)
 
     /** Seal this for a finger, which has to be there now. Null if that did not work. */
     fun seal(window: Activity, secret: ByteArray, then: (ByteArray?) -> Unit) {
@@ -57,13 +57,13 @@ internal class Finger(private val app: Context) {
         } catch (_: GeneralSecurityException) {
             return then(null)
         }
-        touch(window, "Turn on opening with your fingerprint", cipher, secret) { then(it?.let { sealed -> cipher.iv + sealed }) }
+        touch(window, why, cipher, secret) { then(it?.let { sealed -> cipher.iv + sealed }) }
     }
 
     /** What was sealed, after a finger. Null if there was none. `gone` if the key does not work any more. */
     fun open(window: Activity, why: String, sealed: ByteArray, gone: () -> Unit, then: (ByteArray?) -> Unit) {
         val cipher = try {
-            val key = keys.getKey(NAME, null) ?: return gone()
+            val key = keys.getKey(name, null) ?: return gone()
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, IV)) }
         } catch (_: KeyPermanentlyInvalidatedException) {
             return gone()
@@ -82,7 +82,7 @@ internal class Finger(private val app: Context) {
     }
 
     private fun make(ownChip: Boolean): SecretKey {
-        val rules = KeyGenParameterSpec.Builder(NAME, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        val rules = KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setKeySize(256)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

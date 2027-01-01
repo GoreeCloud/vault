@@ -133,6 +133,7 @@ private fun Login(keeper: Keeper, shown: Shown, item: Entry) {
             else -> Characters(shown.password, numbered = true)
         }
     }
+    CodeOfLogin(keeper, shown, item)
     Row(Modifier.ruled(top = true, bottom = false).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Fact("User name", item.user, Modifier.weight(1f))
         if (item.user.isNotEmpty()) Link("Copy", says = "Copy the user name") { keeper.ask("copy-user") }

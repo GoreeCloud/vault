@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.4 |
-| Last edited | 2026-12-25T08:14:19-06:00 |
+| Internal revision | rev.5 |
+| Last edited | 2026-12-27T20:08:47-06:00 |
 | External edition | Not assigned |
 
 A chamber stores bytes for each item and does not look into them. This is what the bytes mean for a secure note, an SSH key, a token and a record of your own. [Passwords have a format of their own](PASSWORD-ENTRY.md). The code is in [`core/records`](../core/records/src/lib.rs). Made-up data only: like the [chamber format](CHAMBER-FORMAT.md), this can still change without a way to carry old data over.
@@ -47,7 +47,7 @@ Labels that begin with `vault-` belong to Vault itself. The field `vault-kind` h
 
 ## Places
 
-A folder, the favorites and the hidden items are records too. The field `vault-place` says which: `folder`, `favorites` or `hidden`. What is in a place is linked to it with [the links that a chamber has already](CHAMBER-FORMAT.md#body).
+A folder, the favorites and the hidden items are records too. The field `vault-place` says which: `folder`, `favorites` or `hidden`. A fourth one, `codes`, holds the logins that have [a one-time code](ONE-TIME-CODES.md), and nothing else about it. What is in a place is linked to it with [the links that a chamber has already](CHAMBER-FORMAT.md#body).
 
 - An item can be in several folders. It is not changed when it is sorted, so its date stays.
 - Several devices can sort at the same time, because a chamber combines links by itself. If two make "favorites" while apart, both count.
