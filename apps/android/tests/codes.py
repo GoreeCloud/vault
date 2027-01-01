@@ -70,9 +70,17 @@ def check(phone):
 
     def is_right(key, digits=6):
         """The code on the screen is the one of this moment, or of the one before."""
-        now = int(phone.shell("date", "+%s"))
-        words = "".join(phone.said()).replace(" ", "")
-        return any(code(key, at, digits) in words for at in (now, now - 30))
+        # Reading the accessibility tree can take several seconds on a busy
+        # emulator. If its capture straddles a rollover, sample again inside
+        # one 30-second interval rather than guessing which code was shown.
+        # A stable sample with the wrong code still fails immediately.
+        for _ in range(3):
+            before = int(phone.shell("date", "+%s"))
+            words = "".join(phone.said()).replace(" ", "")
+            after = int(phone.shell("date", "+%s"))
+            if before <= after and before // 30 == after // 30:
+                return any(code(key, at, digits) in words for at in (after, after - 30))
+        raise AssertionError("could not read the code within a single 30-second interval")
 
     def settled(name, seconds=6):
         """Not in the last seconds of a code, for pictures that can be compared."""

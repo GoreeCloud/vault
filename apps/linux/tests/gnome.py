@@ -33,6 +33,19 @@ window.add(Gtk.Label(label="Somebody types here"))
 window.show_all()
 Gtk.main()
 """
+KEYBOARD_PROBE = """
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+window = Gtk.Window(title="Keyboard probe")
+entry = Gtk.Entry()
+window.add(entry)
+entry.connect("key-press-event", lambda _entry, event: print(
+    "KEY", event.keyval, flush=True) or False)
+window.show_all()
+entry.grab_focus()
+Gtk.main()
+"""
 
 
 def inside():
@@ -104,12 +117,21 @@ class Session:
 
     def plug_in_a_keyboard(self):
         """Without one, Wayland does not tell a program that it was left."""
-        self.ask("global.vaultKeys = imports.gi.Clutter.get_default_backend().get_default_seat()"
-                 ".create_virtual_device(imports.gi.Clutter.InputDeviceType.KEYBOARD_DEVICE); 1")
+        made = self.ask("global.vaultKeys = imports.gi.Clutter.get_default_backend().get_default_seat()"
+                        ".create_virtual_device(imports.gi.Clutter.InputDeviceType.KEYBOARD_DEVICE); "
+                        "global.vaultKeys != null")
+        assert made is True, "GNOME did not create its virtual keyboard"
 
     def key(self, code):
-        for how in ("PRESSED", "RELEASED"):
-            self.ask(f"global.vaultKeys.notify_keyval(imports.gi.GLib.get_monotonic_time(), {code}, imports.gi.Clutter.KeyState.{how}); 1")
+        # A successful D-Bus call merely queues input in the compositor. Give
+        # the headless Wayland seat a chance to deliver the press before the
+        # release; do not silently count a failed Eval as a sent key.
+        for how, settle in (("PRESSED", 0.15), ("RELEASED", 0.05)):
+            delivered = self.ask(
+                f"global.vaultKeys.notify_keyval(imports.gi.GLib.get_monotonic_time(), {code}, "
+                f"imports.gi.Clutter.KeyState.{how}); 1")
+            assert delivered == 1, f"GNOME refused the virtual key event ({how})"
+            time.sleep(settle)
 
     def type(self, text):
         for c in text:
@@ -152,6 +174,22 @@ def main():
         gnome.wait(lambda: gnome.ask("1 + 1") == 2, "GNOME does not start", 90)
         sockets = [path.name for path in gnome.home.glob("wayland-*") if not path.name.endswith(".lock")]
         gnome.plug_in_a_keyboard()
+        # Verify that the same virtual seat reaches an independent Wayland
+        # client, not merely that the shell accepted an Eval call.
+        probe = gnome.start("probe", "/usr/bin/python3", "-c", KEYBOARD_PROBE,
+                            WAYLAND_DISPLAY=sockets[0], GDK_BACKEND="wayland")
+        gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
+        gnome.use("Keyboard probe")
+        gnome.key(0xFF0D)
+        gnome.key(ord("a"))
+        gnome.wait(lambda: all(f"KEY {value}" in gnome.said("probe")
+                              for value in (0xFF0D, ord("a"))),
+                   "the virtual keyboard does not reach a Wayland GTK client", 15)
+        print("Return and a printable key reached a separate Wayland GTK client.", flush=True)
+        probe.terminate()
+        probe.wait(10)
+        gnome.wait(lambda: "Keyboard probe" not in [window[0] for window in gnome.windows()],
+                   "the keyboard probe did not close", 10)
         vault = gnome.start("vault", program, WAYLAND_DISPLAY=sockets[0])
         gnome.wait(lambda: [VAULT, 0] in [[window[0], window[2]] for window in gnome.windows()], "Vault shows no Wayland window")
         gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
@@ -168,6 +206,9 @@ def main():
             nonlocal presses
             if presses < 3 and cover(gnome.picture("gnome-1-in-front"), beside) > 0.9:
                 presses += 1
+                # Confirm the Wayland window is still in front before sending
+                # another real Return. The picture still has to change.
+                gnome.use(VAULT)
                 gnome.key(0xFF0D)  # Begin
             until = time.monotonic() + 10
             while time.monotonic() < until:
