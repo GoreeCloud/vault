@@ -41,6 +41,17 @@ pub enum CodeAsk {
     Leave,
     /// Copy the code of this moment: of a row, or of the one that is new.
     Copy(Option<u32>),
+    /// Select one current item; it gets a handle for this selection only.
+    Manage(u32),
+    Edit {
+        handle: String,
+        service: String,
+        account: String,
+        login: Option<u32>,
+    },
+    PrepareRemove(String),
+    CancelRemove(String),
+    Remove(String),
     PickCopy(usize),
     /// Bring back the picked copy.
     Restore,
@@ -91,6 +102,16 @@ pub struct NewCode {
     pub kept: bool,
 }
 
+/// The selected item, without its seed or settings.
+#[derive(Clone, Default, Eq, PartialEq)]
+pub struct ManagedCode {
+    pub handle: String,
+    pub row: CodeRow,
+    pub logins: Vec<LoginFor>,
+    pub removing: bool,
+    pub linked: bool,
+}
+
 /// Something that is no one-time code.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Wrong {
@@ -108,6 +129,7 @@ pub struct Codes {
     /// How many this version cannot read.
     pub unreadable: usize,
     pub new: Option<NewCode>,
+    pub managed: Option<ManagedCode>,
     pub wrong: Option<Wrong>,
     /// Their file is not the latest one, so a person has to choose.
     pub copies: Vec<Line>,
@@ -133,6 +155,19 @@ pub(super) struct Apart {
     /// Read or typed, with the number that it was stored under.
     new: Option<(Code, Option<u32>)>,
     wrong: Option<Problem>,
+    selected: Option<Selection>,
+}
+
+struct Selection {
+    item: ItemId,
+    handle: String,
+    removing: bool,
+}
+
+fn selection_handle() -> Option<String> {
+    let mut random = [0; 16];
+    getrandom::fill(&mut random).ok()?;
+    Some(u128::from_le_bytes(random).to_string())
 }
 
 /// The chamber of the passwords, or with `true` that of the codes.
@@ -151,8 +186,11 @@ pub(super) fn codes_in(contents: &Contents) -> String {
 }
 
 fn read_code(contents: &Contents, item: ItemId) -> Option<Code> {
-    let values = contents.values(item);
-    let value = values.min_by(|a, b| a.payload.cmp(&b.payload))?;
+    let mut values = contents.values(item);
+    let value = values.next()?;
+    if values.next().is_some() {
+        return None; // nobody chose between competing versions
+    }
     Code::from_bytes(&value.payload)
         .ok()
         .filter(|_| value.kind == RecordKind::Totp)
@@ -247,6 +285,9 @@ impl Vault {
         let Some(apart) = &mut self.apart else {
             return Effect::None;
         };
+        if matches!(&ask, CodeAsk::Read(_) | CodeAsk::Type(_) | CodeAsk::Keep(_)) {
+            apart.selected = None;
+        }
         match (ask, apart.live.is_some()) {
             (CodeAsk::Open(phrase), false) => return self.open_codes_with(&phrase),
             (CodeAsk::OpenWithFinger(secret), false) => self.open_codes_with_finger(&secret),
@@ -261,6 +302,21 @@ impl Vault {
                 Err(why) => self.view.note = bad(slip(why)),
             },
             (CodeAsk::Keep(login), true) => self.keep_code(login),
+            (CodeAsk::Manage(id), true) => self.manage_code(id),
+            (
+                CodeAsk::Edit {
+                    handle,
+                    service,
+                    account,
+                    login,
+                },
+                true,
+            ) => {
+                self.edit_code(&handle, &service, &account, login);
+            }
+            (CodeAsk::PrepareRemove(handle), true) => self.prepare_code_removal(&handle, true),
+            (CodeAsk::CancelRemove(handle), true) => self.prepare_code_removal(&handle, false),
+            (CodeAsk::Remove(handle), true) => self.remove_code(&handle),
             (CodeAsk::Leave, _) => self.leave_code(),
             (CodeAsk::Copy(id), true) => return self.copy_code(id),
             (CodeAsk::PickCopy(at), false) if at < apart.copies.len() => apart.picked_copy = at,
@@ -272,7 +328,7 @@ impl Vault {
 
     pub(super) fn leave_code(&mut self) {
         if let Some(apart) = &mut self.apart {
-            (apart.new, apart.wrong) = (None, None);
+            (apart.new, apart.wrong, apart.selected) = (None, None, None);
         }
     }
 
@@ -554,9 +610,9 @@ impl Vault {
 
     /// A login says that it has a code, and nothing more. If that is not so, because
     /// something was interrupted, then the codes are right.
-    fn mark_logins(&mut self) {
+    fn mark_logins(&mut self) -> bool {
         let Some(live) = self.apart.as_ref().and_then(|apart| apart.live.as_ref()) else {
-            return;
+            return false;
         };
         let contents = live.contents();
         let codes = contents.items().map(|item| read_code(contents, item));
@@ -565,7 +621,7 @@ impl Vault {
         let has: BTreeSet<_> = codes
             .iter()
             .flatten()
-            .filter_map(|c| self.login_of(c))
+            .filter_map(|code| ItemId::from_bytes(code.login.as_ref()?))
             .collect();
         let vault = self.live.iter();
         let logins = vault.flat_map(|live| live.contents().items());
@@ -573,7 +629,9 @@ impl Vault {
             .filter(|&item| self.places.is_in(item, Sorted::Codes))
             .collect();
         for &login in has.difference(&said) {
-            self.put(login, Sorted::Codes, true);
+            if self.read(login).is_ok() && !self.put(login, Sorted::Codes, true) {
+                return false;
+            }
         }
         // One that this version cannot read may belong to any login.
         let places: Vec<_> = self
@@ -584,7 +642,7 @@ impl Vault {
             .collect();
         let gone: Vec<_> = said.difference(&has).copied().filter(|_| known).collect();
         if !gone.is_empty() {
-            self.sort(|draft| {
+            return self.sort(|draft| {
                 let mut links = places
                     .iter()
                     .flat_map(|&place| gone.iter().map(move |&item| (place, item)));
@@ -593,13 +651,143 @@ impl Vault {
                 })
             });
         }
+        true
+    }
+
+    /// A new association must be an unambiguous visible password record.
+    fn eligible_login(&self, item: ItemId) -> bool {
+        let Some(live) = &self.live else { return false };
+        live.contents().values(item).count() == 1
+            && !self.places.is_place(item)
+            && !self.places.is_in(item, Sorted::Hidden)
+            && self.read(item).is_ok()
+    }
+
+    fn login_number(&self, id: u32) -> Option<ItemId> {
+        self.numbers
+            .get(id as usize)
+            .copied()
+            .filter(|&item| self.eligible_login(item))
+    }
+
+    fn manage_code(&mut self, id: u32) {
+        let Some(apart) = &mut self.apart else { return };
+        (apart.new, apart.wrong, apart.selected) = (None, None, None);
+        let Some(item) = apart.numbers.get(id as usize).copied() else {
+            return;
+        };
+        let Some(live) = &apart.live else { return };
+        if read_code(live.contents(), item).is_none() {
+            self.view.note = bad("This code cannot be managed until its versions are settled.");
+            return;
+        }
+        let Some(handle) = selection_handle() else {
+            self.view.note = bad("Vault cannot choose a selection right now.");
+            return;
+        };
+        apart.selected = Some(Selection {
+            item,
+            handle,
+            removing: false,
+        });
+    }
+
+    /// A handle is valid only for this selection with the second chamber open.
+    fn selection(&self, handle: &str, removing: bool) -> Option<ItemId> {
+        let apart = self.apart.as_ref()?;
+        let selected = apart.selected.as_ref()?;
+        if selected.handle != handle || selected.removing != removing {
+            return None;
+        }
+        read_code(apart.live.as_ref()?.contents(), selected.item)?;
+        Some(selected.item)
+    }
+
+    fn prepare_code_removal(&mut self, handle: &str, removing: bool) {
+        if self.selection(handle, !removing).is_none() {
+            return;
+        }
+        let Some(apart) = &mut self.apart else { return };
+        let Some(new_handle) = selection_handle() else {
+            apart.selected = None;
+            self.view.note = bad("Vault cannot choose a selection right now.");
+            return;
+        };
+        if let Some(selected) = apart.selected.as_mut() {
+            selected.handle = new_handle;
+            selected.removing = removing;
+        }
+    }
+
+    fn edit_code(&mut self, handle: &str, service: &str, account: &str, login: Option<u32>) {
+        let Some(item) = self.selection(handle, false) else {
+            self.view.note = bad("That selection is no longer open.");
+            return;
+        };
+        let login = match login {
+            Some(id) => match self.login_number(id) {
+                Some(item) => Some(item),
+                None => {
+                    self.view.note = bad("Choose a login that is on the lists.");
+                    return;
+                }
+            },
+            None => None,
+        };
+        let Some(live) = self.apart.as_mut().and_then(|apart| apart.live.as_mut()) else {
+            return;
+        };
+        let Some(mut code) = read_code(live.contents(), item) else {
+            return;
+        };
+        if let Err(why) = code.rename(service, account) {
+            self.view.note = bad(slip(why));
+            return;
+        }
+        code.changed = (self.clock)();
+        code.login = login.map(ItemId::to_bytes);
+        let payload = code.to_bytes();
+        let result = live.change(|draft| draft.replace_payload(item, payload));
+        self.code_changed(result, "Code saved.");
+    }
+
+    fn remove_code(&mut self, handle: &str) {
+        let Some(item) = self.selection(handle, true) else {
+            self.view.note = bad("That removal is no longer confirmed.");
+            return;
+        };
+        let Some(live) = self.apart.as_mut().and_then(|apart| apart.live.as_mut()) else {
+            return;
+        };
+        let result = live.change(|draft| draft.retire_record(item));
+        self.code_changed(result, "Code removed. Your password is unchanged.");
+    }
+
+    fn code_changed(&mut self, result: Result<(), LiveError>, message: &'static str) {
+        // A write (including a refused write) consumes the selection.
+        self.leave_code();
+        match result {
+            Ok(()) => {
+                self.compare_codes();
+                if self.mark_logins() {
+                    self.list();
+                    self.view.note = good(message);
+                } else if self.live.is_some() {
+                    self.list();
+                    self.view.note = bad(
+                        "The code changed, but the login marks could not be updated. Open the codes again to reconcile them.",
+                    );
+                }
+            }
+            Err(error) => self.failed(error),
+        }
     }
 
     fn keep_code(&mut self, login: Option<u32>) {
         let now = (self.clock)();
         let login = match login {
-            Some(id) => match self.numbers.get(id as usize) {
-                Some(&item) if self.read(item).is_ok() => Some(item),
+            Some(id) => match self.login_number(id) {
+                Some(item) => Some(item),
                 _ => return, // it is gone
             },
             None => None,
@@ -614,7 +802,15 @@ impl Vault {
             return;
         };
         let contents = live.contents();
-        let same = |item| read_code(contents, item).is_some_and(|other| other.same_as(code));
+        // A conflicting record cannot be managed, but none of its readable
+        // versions should be admitted again as a duplicate.
+        let same = |item| {
+            contents
+                .values(item)
+                .filter(|value| value.kind == RecordKind::Totp)
+                .filter_map(|value| Code::from_bytes(&value.payload).ok())
+                .any(|other| other.same_as(code))
+        };
         if contents.items().any(same) {
             self.view.note = plain("You have this code already.");
             return;
@@ -689,9 +885,7 @@ impl Vault {
             a.chars().count() > 2 && b.chars().count() > 2 && (a.contains(b) || b.contains(a))
         };
         let numbers = self.numbers.iter().zip(0..);
-        let seen = numbers.filter(|(item, _)| {
-            !self.places.is_place(**item) && !self.places.is_in(**item, Sorted::Hidden)
-        });
+        let seen = numbers.filter(|(item, _)| self.eligible_login(**item));
         let logins = seen.filter_map(|(&item, id)| {
             let entry = self.read(item).ok()?;
             let [name, user, site] =
@@ -773,6 +967,28 @@ impl Vault {
             let service = row.service.to_lowercase();
             (service, row.account.to_lowercase(), row.id)
         });
+        codes.managed = apart.selected.as_ref().and_then(|selected| {
+            let code = read_code(contents, selected.item)?;
+            let id = apart
+                .numbers
+                .iter()
+                .position(|&known| known == selected.item)?;
+            let id = u32::try_from(id).ok()?;
+            Some(ManagedCode {
+                handle: selected.handle.clone(),
+                row: row(
+                    id,
+                    &code,
+                    self.login_of(&code)
+                        .filter(|&item| self.eligible_login(item))
+                        .and_then(number),
+                    now,
+                ),
+                logins: self.logins_for(&code),
+                removing: selected.removing,
+                linked: code.login.is_some(),
+            })
+        });
         codes.new = apart.new.as_ref().map(|(code, stored)| {
             let login = self.login_of(code).and_then(number);
             NewCode {
@@ -785,5 +1001,37 @@ impl Vault {
             }
         });
         codes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_conflicting_or_unreadable_code_has_no_manageable_version() {
+        let code = read("otpauth://totp/Test:ada?secret=JBSWY3DPEHPK3PXPJBSWY3DP").unwrap();
+        let (old, item) = Contents::default()
+            .edit(|draft| draft.add_record(RecordKind::Totp, code.to_bytes()))
+            .unwrap();
+        assert!(read_code(&old, item).is_some());
+        let mut first = code.clone();
+        first.rename("First", "").unwrap();
+        let mut second = code;
+        second.rename("Second", "").unwrap();
+        let (first, ()) = old
+            .edit(|draft| draft.replace_payload(item, first.to_bytes()))
+            .unwrap();
+        let (second, ()) = old
+            .edit(|draft| draft.replace_payload(item, second.to_bytes()))
+            .unwrap();
+        let both = first.combine(&second).unwrap();
+        assert_eq!(both.values(item).count(), 2);
+        assert!(read_code(&both, item).is_none());
+        let (bad, ()) = old
+            .edit(|draft| draft.replace_payload(item, Zeroizing::new(vec![0])))
+            .unwrap();
+        assert!(read_code(&bad, item).is_none());
+        assert_eq!(bad.items().count(), 1);
     }
 }

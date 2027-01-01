@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.25 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.26 |
+| Last edited | 2026-12-31T20:09:23-06:00 |
 | External edition | Not assigned |
 
 No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond the next steps. A stage is done only when its gate is met with evidence.
@@ -25,7 +25,7 @@ No dates are promised. [The whole of Vault](SCOPE.md#order) has the order beyond
 4. A counter for computers without a security chip.
 5. A chamber of its own for [passkeys](PASSKEYS.md), and then [Vault Passkey](PLANNED%20FEATURES.md#the-apps), the app for saving and using them quickly. [The proposal](PASSKEY-APP.md) says how it reaches the passkeys in Vault.
 6. [More kinds of items](ITEM-KINDS.md): asking again before a card or a document is shown.
-7. [One-time codes](ONE-TIME-CODES.md), sealed apart from the passwords. Built in the preview for Android. A page for one code comes next, then Linux.
+7. [One-time codes](ONE-TIME-CODES.md), sealed apart from the passwords. Built in the preview for Android. A page for one code is an owner-approved implementation candidate; verify it, then Linux.
 8. [Icons of websites](WEBSITE-ICONS.md), off by default, once Vault has the internet permission for use on several devices or for Send.
 9. [Filling in](AUTOFILL.md): the rule for addresses, then Android, then the browser extension.
 10. [Moving in](MOVING-IN.md) from other password managers: one real export of a test account at each product, then KeePass databases and exports with a password.

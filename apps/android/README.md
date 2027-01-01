@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.11 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.12 |
+| Last edited | 2026-12-31T20:09:23-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -31,7 +31,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Hidden Items | On no list and in no search. Vault shows them after the passphrase or a finger, and covers them again when you go somewhere else |
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
 | Sharing a Wi-Fi | [A code that another phone scans](../../docs/ITEM-KINDS.md#what-they-do), the name and the password to read out, and sending both with another app. The page closes by itself |
-| TOTP | [One-time codes](../../docs/ONE-TIME-CODES.md) behind a lock of their own: a finger or the passphrase once more. A login shows its own code too. A code comes in with the camera, from a picture, from a link or by typing its key. It cannot be changed or removed yet |
+| TOTP | [One-time codes](../../docs/ONE-TIME-CODES.md) behind a lock of their own: a finger or the passphrase once more. A login shows its own code too. A code comes in with the camera, from a picture, from a link or by typing its key. The [management candidate](../../docs/ONE-TIME-CODE-DETAIL.md) adds changing the names and login and explicitly removing one; exact hosted verification is pending |
 | Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
 | Backups | A sealed copy on the phone, or in a place that you choose |
 | Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
@@ -100,7 +100,7 @@ python3 -B tests/guide.py 36
 python3 -B tests/codes.py 36
 ```
 
-The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). The fifth goes through the setup, the tips and the shortcuts, on Android 11 and 16. The sixth scans, types and opens one-time codes on the same two, with a camera that sees a picture in `tests/pictures-for-the-camera`. Use them only on a throwaway computer.
+The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). The fifth goes through the setup, the tips and the shortcuts, on Android 11 and 16. The sixth scans, types, opens, edits and removes one-time codes on the same two, with a camera that sees a picture in `tests/pictures-for-the-camera`. Use them only on a throwaway computer.
 
 ## Limits
 

@@ -166,6 +166,7 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         keeper.help == "join" -> keeper::leaveBoth
         keeper.help != null -> ({ keeper.help = null })
         shown.page == "edit" || shown.shared != null -> keeper::leaveForm
+        keeper.managingCode && shown.codes.managed != null -> keeper::managedCodeBefore
         keeper.isCoding(shown) -> keeper::codeBefore
         shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
         keeper.reading -> keeper::closeItem
@@ -200,6 +201,7 @@ private fun Now(keeper: Keeper, shown: Shown, window: MainActivity) {
         shown.page == "edit" -> key(shown.form) { if (shown.formName == null) Edit(keeper, shown) else ItemForm(keeper, shown) }
         shown.page == "screenshots" -> Screenshots(keeper, shown)
         shown.shared != null -> ShareWifi(keeper, shown, shown.shared, window)
+        keeper.managingCode && shown.codes.managed != null && shown.codes.lock == "open" -> ManagedCodePage(keeper, shown, shown.codes.managed)
         keeper.isCoding(shown) -> AddingCode(keeper, shown, window)
         keeper.reading && shown.picked != null -> Item(keeper, shown, shown.picked)
         else -> Frame(keeper, shown) { Spots(keeper, shown, window, it) }

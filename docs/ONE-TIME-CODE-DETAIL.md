@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-31T19:58:20-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-31T20:09:23-06:00 |
 | External edition | Not assigned |
 
-**Proposal for owner review, not implemented or approved.** The next step after [the Android one-time codes preview](ONE-TIME-CODES.md#order) is changing the name, its login and removing a code. This is a design-only follow-up to [#54](https://github.com/GoreeCloud/vault/pull/54). The separate chamber, lock and backup contract stay the same.
+**Owner approved the drawing and implementation on December 31, 2026. This branch is an implementation candidate; exact hosted verification is pending.** The next step after [the Android one-time codes preview](ONE-TIME-CODES.md#order) is changing the name, its login and removing a code. This follows the merged synthetic preview in [#54](https://github.com/GoreeCloud/vault/pull/54). The separate chamber, lock and backup contract stay the same.
 
 ## The drawing
 
@@ -46,4 +46,4 @@ Synthetic accounts and disposable storage only. No production qualification is i
 | Android | APIs 30 and 36, light/dark, large text, focus order and semantic labels, keyboard/Back, old migration and camera suites still pass; compare screenshots with the approved drawing |
 | Existing boundaries | CLI and Linux previews unchanged, no network permission, no new dependency; exact-head protected CI and independent review before promotion |
 
-Implementation order: owner approves drawing and behavior; shared model and negative tests; bridge and Android UI; isolated emulator evidence; update feature and change records. The next Linux and import milestones remain separate. Physical phone, real screen reader, independent security and release gates remain outstanding.
+Implementation: shared selection and mutation commands, protected chamber transactions, bridge and Android pages, and synthetic positive/negative tests are in this candidate. The hosted emulator, screenshot comparison and exact-head checks are still required. The next Linux and import milestones remain separate. Physical phone, real screen reader, independent security and release gates remain outstanding.

@@ -2,11 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.51 |
-| Last edited | 2026-12-27T20:08:47-06:00 |
+| Internal revision | rev.52 |
+| Last edited | 2026-12-31T20:09:23-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
+
+## 2026-12-31
+
+- Candidate: [manage a one-time code](ONE-TIME-CODE-DETAIL.md) in the Android preview, with the owner-approved drawings. Change a service, account or linked visible login without replacing the seed or its settings. Removal needs a fresh selection and confirmation, preserves other codes and passwords, and warns about earlier backups and the website's two-step sign-in. The separate code lock, counter, format and backup transaction are unchanged; login markers are reconciled from the protected codes chamber after interruption. No additional permission, dependency, network or CLI/assistant operation. Synthetic tests only; hosted, independent and physical qualification remain pending.
 
 ## 2026-12-27
 
