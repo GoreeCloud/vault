@@ -36,7 +36,8 @@ Gtk.main()
 KEYBOARD_PROBE = """
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
 window = Gtk.Window(title="Keyboard probe")
 entry = Gtk.Entry()
 window.add(entry)
@@ -44,6 +45,18 @@ entry.connect("key-press-event", lambda _entry, event: print(
     "KEY", event.keyval, flush=True) or False)
 window.show_all()
 entry.grab_focus()
+last = None
+
+def report_focus():
+    global last
+    seat = Gdk.Display.get_default().get_default_seat()
+    state = (window.is_active(), entry.has_focus(), bool(seat and seat.get_keyboard()))
+    if state != last:
+        print("FOCUS", *(int(v) for v in state), flush=True)
+        last = state
+    return GLib.SOURCE_CONTINUE
+
+GLib.timeout_add(100, report_focus)
 Gtk.main()
 """
 
@@ -172,19 +185,58 @@ def main():
     try:
         gnome.start("gnome", "gnome-shell", "--headless", "--wayland", "--no-x11", "--unsafe-mode", "--virtual-monitor", "1600x1000")
         gnome.wait(lambda: gnome.ask("1 + 1") == 2, "GNOME does not start", 90)
-        sockets = [path.name for path in gnome.home.glob("wayland-*") if not path.name.endswith(".lock")]
+        # A compositor may answer Eval while its startup animation still
+        # holds the keyboard. Wait for its real Wayland socket, then for the
+        # independent client's focus rather than private Shell startup flags.
+        def wayland_sockets():
+            return [path.name for path in gnome.home.glob("wayland-*") if not path.name.endswith(".lock")]
+        sockets = gnome.wait(wayland_sockets, "GNOME did not expose a private Wayland socket", 30)
+        assert len(sockets) == 1, "GNOME exposed more than one private Wayland socket"
+        gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
         gnome.plug_in_a_keyboard()
-        # Verify that the same virtual seat reaches an independent Wayland
-        # client, not merely that the shell accepted an Eval call.
+        # Prove that the independent client has actual focus and a GDK keyboard,
+        # not just that Mutter has marked its window active. The probe carries
+        # no account data; retry only here, before launching Vault. Each attempt
+        # must receive both genuine key events in its own log range.
         probe = gnome.start("probe", "/usr/bin/python3", "-c", KEYBOARD_PROBE,
                             WAYLAND_DISPLAY=sockets[0], GDK_BACKEND="wayland")
-        gnome.ask("Main.overview.hide(); Main.messageTray.bannerBlocked = true; 1")
-        gnome.use("Keyboard probe")
-        gnome.key(0xFF0D)
-        gnome.key(ord("a"))
-        gnome.wait(lambda: all(f"KEY {value}" in gnome.said("probe")
-                              for value in (0xFF0D, ord("a"))),
-                   "the virtual keyboard does not reach a Wayland GTK client", 15)
+        delivered = False
+        for attempt in range(3):
+            until = time.monotonic() + 12
+            while time.monotonic() < until:
+                # Early hide requests can be ignored during Shell startup.
+                # Only inspect the probe's own focus and real Wayland window;
+                # never change the focus/cover checks of the app under test.
+                gnome.ask("Main.overview.hide(); 1")
+                gnome.each("Keyboard probe", "if (!w.has_focus()) w.activate(global.get_current_time());")
+                focus = [line for line in gnome.said("probe").splitlines() if line.startswith("FOCUS ")]
+                if focus and focus[-1] == "FOCUS 1 1 1" and ["Keyboard probe", True, 0] in gnome.windows():
+                    break
+                if probe.poll() is not None:
+                    raise AssertionError(f"keyboard probe stopped: {gnome.said('probe')[-1500:]}")
+                time.sleep(0.2)
+            else:
+                print(f"Probe attempt {attempt + 1}: no client keyboard focus.", flush=True)
+                continue
+            start = len(gnome.said("probe"))
+            gnome.key(0xFF0D)
+            gnome.key(ord("a"))
+            until = time.monotonic() + 5
+            while time.monotonic() < until:
+                seen = gnome.said("probe")[start:].splitlines()
+                if all(f"KEY {value}" in seen for value in (0xFF0D, ord("a"))):
+                    delivered = True
+                    break
+                time.sleep(0.2)
+            if delivered:
+                break
+            print(f"Probe attempt {attempt + 1}: compositor did not deliver both keys.", flush=True)
+        if not delivered:
+            print("Probe log:\n" + gnome.said("probe")[-1500:])
+            print("Shell focus:", gnome.ask("[Main.overview.visible, Main.modalCount, global.stage.get_key_focus() != null]"))
+            print("Window focus:", gnome.windows())
+            gnome.picture("gnome-keyboard-probe-failure")
+        assert delivered, "the virtual keyboard does not reach a Wayland GTK client"
         print("Return and a printable key reached a separate Wayland GTK client.", flush=True)
         probe.terminate()
         probe.wait(10)
