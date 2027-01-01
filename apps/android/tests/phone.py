@@ -197,6 +197,31 @@ class Phone:
         self.shell("am", "start", "-W", "-n", f"{APP}/com.goreecloud.vault.MainActivity")
         time.sleep(1.5)
 
+    def go_home(self):
+        """Leave through the actual Android launcher, not an assumed key delivery."""
+        home = self.shell("cmd", "package", "resolve-activity", "--brief",
+                          "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+        component = home.strip().splitlines()[-1]
+        package, sep, _ = component.partition("/")
+        assert sep and package != APP, "no Android Home activity was resolved"
+        self.key("KEYCODE_HOME")
+        for attempt in range(2):
+            end = time.monotonic() + 10
+            while time.monotonic() < end:
+                packages = {node.get("package") for node in self.nodes()}
+                if package in packages and APP not in packages:
+                    print("Android Home is on the screen.", flush=True)
+                    return
+                time.sleep(0.5)
+            if attempt == 0:
+                # A busy emulator can drop the Home key before the new window
+                # is ready. Open the same real launcher through Android, not
+                # by stopping Vault or telling it to discard anything.
+                print("Home key did not leave Vault; opening Android Home.", flush=True)
+                self.shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
+                           "-c", "android.intent.category.HOME")
+        raise AssertionError("Android Home did not become the visible window")
+
     def wait_until_stopped(self, seconds=30):
         """Only come back after Android has really stopped Vault's main activity."""
         end = time.monotonic() + seconds
@@ -213,6 +238,10 @@ class Phone:
                 return
             previous = stopped
             time.sleep(0.5)
+        # Only this throwaway emulator's activity history; retain diagnostics
+        # without collecting intent data or any application contents.
+        print("Lifecycle headers:", [line.strip() for line in dump.splitlines()
+              if "* Hist" in line or ("ActivityRecord{" in line and APP in line)], flush=True)
         raise AssertionError(f"Vault's main activity did not stop after Home: {states}")
 
     def stop(self):

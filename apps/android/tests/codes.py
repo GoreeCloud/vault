@@ -351,7 +351,7 @@ def check(phone):
         passed("Back cancels removal", is_right(CLUB, 8))
         phone.tap("Remove code")
         phone.see("Remove code?")
-        phone.key("KEYCODE_HOME")
+        phone.go_home()
         phone.wait_until_stopped()
         phone.start()
         phone.see("Tap a code to copy it.", 60)
