@@ -26,7 +26,7 @@ PIN = "1357"
 def main_activity_states(dump):
     """Read lifecycle states only from the preview's MainActivity history records."""
     states = []
-    for page in re.split(r"(?m)^\s*\* Hist #\d+: ", dump)[1:]:
+    for page in re.split(r"(?m)^[ \t]*\*[ \t]+Hist[ \t]+#\d+:[ \t]+", dump)[1:]:
         header = page.splitlines()[0]
         if not re.search(r"\b" + re.escape(APP) + r"/(?:com\.goreecloud\.vault)?\.MainActivity\b", header):
             continue
