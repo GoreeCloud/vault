@@ -423,6 +423,11 @@ private fun RemovingCode(keeper: Keeper, shown: Shown, selected: ManagedCode) = 
             Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(colors.bad)
                 .clickable(enabled = !keeper.busy, role = Role.Button) {
                     keeper.ask("code-remove", "handle" to selected.handle, slow = true)
+                }.semantics {
+                    // This confirms a destructive action, unlike the detail's
+                    // link that only opens this warning. Keep them distinct
+                    // for assistive technology even though the visible words match.
+                    contentDescription = if (keeper.busy) "Removing code" else "Confirm removal of code"
                 }.padding(16.dp, 8.dp),
             Alignment.Center,
         ) { Say(if (keeper.busy) "Removing" else "Remove code", color = colors.surface, size = 18, weight = 650) }

@@ -357,9 +357,13 @@ def check(phone):
         phone.tap("Manage code: Renamed club")
         phone.see("Copy code")
         passed("leaving Vault cancels confirmation", not phone.look("Remove code?"))
+        passed("the detail has no destructive confirmation", not phone.look("Confirm removal of code"))
         phone.tap("Remove code")
         phone.see("Remove code?")
-        phone.tap("Remove code")
+        phone.see("Earlier backups may still contain this code.")
+        # Unlike the detail link, only the confirmation button has this
+        # accessible name. Never tap a stale coordinate from the old page.
+        phone.tap("Confirm removal of code")
         phone.see("Tap a code to copy it.", 60)
         passed("removing one code leaves the other", not phone.look("Manage code: Renamed club") and is_right(KEY))
         phone.logins()
