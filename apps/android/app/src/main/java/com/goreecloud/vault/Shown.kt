@@ -361,7 +361,7 @@ internal data class Shown(
                 },
                 found = optJSONObject("found")?.run {
                     Found(
-                        getString("from"), getInt("all"), getInt("new"),
+                        getString("from"), getInt("all"), getInt("new"), getInt("codes"),
                         getJSONArray("kinds").each { getJSONObject(it).run { getString("word") to getInt("count") } },
                         lines("notes"), getJSONArray("folders").each { getString(it) },
                     )
