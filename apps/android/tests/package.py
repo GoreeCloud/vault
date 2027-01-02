@@ -7,6 +7,7 @@ Usage: package.py <folder of the build tools> <apk> <number of the build>
 import hashlib
 import re
 import subprocess
+import struct
 import sys
 import zipfile
 
@@ -38,9 +39,20 @@ with zipfile.ZipFile(apk) as file:
     native = {name for name in file.namelist() if name.startswith("lib/")}
     need("lib/arm64-v8a/libvault_bridge.so" in native, "Vault itself is missing")
     need(all(name.startswith("lib/arm64-v8a/") for name in native), f"parts for other phones: {sorted(native)}")
-    need(not [n for n in file.namelist() if re.fullmatch(r"META-INF/.*\.(RSA|DSA|EC)", n)], "signed already")
+    need(not [n for n in file.namelist() if re.fullmatch(r"META-INF/(?:[^/]+\.(?:RSA|DSA|EC|SF)|SIG-[^/]+)", n, re.IGNORECASE)], "JAR signature material already present")
 
 with open(apk, "rb") as file:
     data = file.read()
+# Android v2/v3 signatures are not ZIP entries. Reject their signing block,
+# including a malformed one, rather than mistaking it for an unsigned APK.
+# https://source.android.com/docs/security/features/apksigning/v2
+eocd = data.rfind(b"PK\x05\x06", max(0, len(data) - 65557))
+need(eocd >= 0 and eocd + 22 <= len(data), "invalid ZIP end")
+disk, cd_disk, disk_entries, entries, cd_size, cd_offset, comment = struct.unpack_from("<4H2IH", data, eocd + 4)
+need(disk == cd_disk == 0 and disk_entries == entries and entries != 0xffff
+     and cd_offset + cd_size == eocd and eocd + 22 + comment == len(data),
+     "unsupported APK ZIP layout")
+need(cd_offset >= 16 and data[cd_offset - 16:cd_offset] != b"APK Sig Block 42",
+     "APK signing block already present")
 print(f"Build {number}, {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}")
 print("Permissions:", ", ".join(sorted(asks)))

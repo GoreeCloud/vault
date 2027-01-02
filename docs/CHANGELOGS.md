@@ -2,13 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.62 |
-| Last edited | 2027-01-02T02:48:26-06:00 |
+| Internal revision | rev.63 |
+| Last edited | 2027-01-02T03:01:36-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2027-01-02
+
+- The unsigned phone-preview package gate now refuses Android APK signing blocks as well as JAR signature material. Synthetic tests cover an unsigned package, both signature formats and another architecture. No real signing keys or phone data are used.
 
 - GitHub builds the Android preview for real phones too, unsigned, with a number that rises with each build. A check refuses it if it asks Android for more than before, such as the network, or if a cable could read its files. Made-up data only, and no release.
 

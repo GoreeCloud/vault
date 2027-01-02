@@ -42,6 +42,8 @@ jobs:
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" ./native.sh
       - name: Build the app
         run: gradle --no-daemon :app:assembleRelease :app:lintRelease "-PvaultBuild=$GITHUB_RUN_NUMBER"
+      - name: Test the unsigned package gate
+        run: python3 -I -B tests/test_package.py
       - name: Look at what was built
         run: python3 -I -B tests/package.py "$ANDROID_HOME/build-tools/36.0.0" app/build/outputs/apk/release/app-release-unsigned.apk "$GITHUB_RUN_NUMBER"
       - name: Keep it for signing
