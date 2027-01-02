@@ -169,6 +169,27 @@ pub(crate) fn known(contents: &Contents) -> Vec<Code> {
     items.filter_map(|item| read_code(contents, item)).collect()
 }
 
+/// Do not let moving-in create a second record from an unresolved version.
+pub(crate) const UNRESOLVED_IMPORT: &str =
+    "A one-time code has versions that need a decision. Nothing was changed.";
+
+pub(crate) fn unresolved_match<'a>(
+    contents: &Contents,
+    incoming: impl IntoIterator<Item = &'a Code>,
+) -> bool {
+    let incoming: Vec<_> = incoming.into_iter().collect();
+    if incoming.is_empty() {
+        return false;
+    }
+    contents
+        .items()
+        .filter(|&item| read_code(contents, item).is_none())
+        .flat_map(|item| contents.values(item))
+        .filter(|value| value.kind == RecordKind::Totp)
+        .filter_map(|value| Code::from_bytes(&value.payload).ok())
+        .any(|version| incoming.iter().any(|code| version.same_as(code)))
+}
+
 /// Store these, unless they are there, and say which ones are new. One that is
 /// there without a login gets the one that it belongs to. `is_login` says whether
 /// a login is still there.
@@ -179,6 +200,11 @@ pub(crate) fn store<A: Anchor>(
     now: u64,
 ) -> Result<Vec<ItemId>, LiveError> {
     let contents = live.contents();
+    // The public moving-in flows explain this refusal before anything is written.
+    // Keep the same guard here, in case a future caller forgets the check.
+    if unresolved_match(contents, codes.iter().map(|(code, _)| code)) {
+        return Err(EditError::UnknownItem.into());
+    }
     let mut known: Vec<_> = contents
         .items()
         .filter_map(|item| Some((item, read_code(contents, item)?)))
@@ -314,6 +340,41 @@ mod tests {
             );
             assert!(taken.rest.unwrap() == more, "nothing is lost");
         }
+    }
+
+    #[test]
+    fn unresolved_readable_versions_block_moving_in_without_guessing() {
+        let code = read(&format!("otpauth://totp/Example?secret={KEY}")).unwrap();
+        let other = read("otpauth://totp/Other?secret=KRSXG5CTMVRXEZLUKRSXG5CT").unwrap();
+        let unrelated = read("otpauth://totp/Third?secret=GEZDGNBVGY3TQOJQ").unwrap();
+        let (old, item) = Contents::default()
+            .edit(|draft| draft.add_record(RecordKind::Totp, code.to_bytes()))
+            .unwrap();
+        let mut first_name = code.clone();
+        first_name.rename("First name", "").unwrap();
+        let first = old
+            .edit(|draft| draft.replace_payload(item, first_name.to_bytes()))
+            .unwrap()
+            .0;
+        for second in [other.to_bytes(), Zeroizing::new(vec![0])] {
+            let second = old
+                .edit(|draft| draft.replace_payload(item, second))
+                .unwrap()
+                .0;
+            let both = first.combine(&second).unwrap();
+            assert!(read_code(&both, item).is_none());
+            assert!(unresolved_match(&both, [&code]));
+            assert!(!unresolved_match(&both, [&unrelated]));
+        }
+        let mut renamed = code.clone();
+        renamed.rename("New name", "").unwrap();
+        let second = old
+            .edit(|draft| draft.replace_payload(item, renamed.to_bytes()))
+            .unwrap()
+            .0;
+        let both = first.combine(&second).unwrap();
+        assert!(read_code(&both, item).is_some());
+        assert!(!unresolved_match(&both, [&code]));
     }
 
     #[test]

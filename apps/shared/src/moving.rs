@@ -279,6 +279,10 @@ impl Moving {
         fresh.map(|(item, _)| item)
     }
 
+    pub(crate) fn has_unresolved_codes(&self, contents: &Contents) -> bool {
+        covered::unresolved_match(contents, self.parts.iter().flat_map(|part| &part.codes))
+    }
+
     pub fn found(&self) -> Found {
         let stored = || self.all().filter(|(_, part)| part.bytes.is_some());
         let all = stored().count();

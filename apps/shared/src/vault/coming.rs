@@ -3,7 +3,7 @@
 
 use super::words::{bad, good, plain};
 use super::{Page, Vault, Waiting};
-use crate::covered::known;
+use crate::covered::{UNRESOLVED_IMPORT, known};
 use crate::moving::Moving;
 use std::io::Read;
 
@@ -52,6 +52,15 @@ impl Vault {
                 folders,
             });
             self.view.page = Page::CodesFirst;
+            return;
+        }
+        let codes = self.apart.as_ref().and_then(|apart| apart.live.as_ref());
+        if codes.is_some_and(|live| {
+            self.moving
+                .as_ref()
+                .is_some_and(|moving| moving.has_unresolved_codes(live.contents()))
+        }) {
+            self.view.note = bad(UNRESOLVED_IMPORT);
             return;
         }
         let now = (self.clock)();

@@ -3,9 +3,11 @@
 //! place for them. They lie covered beside their logins, until a person lets
 //! them have their own lock.
 
-use super::words::good;
+use super::words::{bad, good};
 use super::{Line, Page, Vault};
-use crate::covered::{Taken, beside, is_a_kind, known, store, take, user};
+use crate::covered::{
+    Taken, UNRESOLVED_IMPORT, beside, is_a_kind, known, store, take, unresolved_match, user,
+};
 use goreecloud_vault_chamber::contents::{EditError, ItemId};
 use goreecloud_vault_passwords::Field;
 use goreecloud_vault_records::places::Place as Sorted;
@@ -172,6 +174,13 @@ impl Vault {
             self.view.page = Page::CodesFirst;
             return;
         };
+        if unresolved_match(
+            live.contents(),
+            covered.iter().flat_map(|one| &one.taken.codes),
+        ) {
+            self.view.note = bad(UNRESOLVED_IMPORT);
+            return;
+        }
         // They are stored at their place before the covered ones go. If it stops in
         // between, they are at both, and Vault offers the same again.
         let codes = covered.iter().flat_map(|one| {
