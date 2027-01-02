@@ -5,9 +5,12 @@
 use crate::desk;
 use crate::export;
 use crate::picture;
-use crate::window::{App, At, Code, CodesPage, Line, LoginFor, Place, State, model};
+use crate::places;
+use crate::window::{App, At, Code, CodesPage, Line, LoginFor, Page, Place, Row, State, model};
 use goreecloud_vault_app::codes::{Function, Typed};
-use goreecloud_vault_app::vault::{self, Ask, CodeAsk, CodeRow, CodesLock, Secret, Tone, View};
+use goreecloud_vault_app::vault::{
+    self, Ask, CodeAsk, CodeRow, CodesLock, Secret, Tone, View, Waiting,
+};
 use goreecloud_vault_records::kinds::Kind;
 use slint::{ComponentHandle, Global, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -372,8 +375,75 @@ fn say(app: &App, tone: Tone, text: &str) {
     state.set_tone(desk::tone(tone));
 }
 
+/// `3 codes`.
+fn many(count: usize) -> String {
+    match count {
+        1 => "1 code".into(),
+        n => format!("{n} codes"),
+    }
+}
+
+/// What goes on once the codes are open, as a button says it, why they have to be
+/// open for that, and where somebody comes from.
+fn first(waiting: Waiting) -> (String, String, &'static str) {
+    match waiting {
+        Waiting::Codes(count) => (
+            format!("move {}", many(count)),
+            match count {
+                1 => "It goes behind the lock of your codes, with its login. The lock stays open until Vault locks.",
+                _ => "They go behind the lock of your codes, each with its login. It stays open until Vault locks.",
+            }
+            .into(),
+            "Codes",
+        ),
+        Waiting::File { things, codes, .. } => (
+            format!("bring in {}", places::things(things)),
+            match codes {
+                1 => "The file has 1 one-time code. It goes behind a lock of its own. Nothing is stored until that is open.".into(),
+                n => format!("The file has {n} one-time codes. They go behind a lock of their own. Nothing is stored until it is open."),
+            },
+            "What was found",
+        ),
+    }
+}
+
+/// Codes that lie covered beside the passwords, and what became of them.
+fn moving(app: &App, view: &View) {
+    let state = State::get(app);
+    if let Some(codes) = &view.codes_in {
+        state.set_moving_codes(model(codes.moving.iter().map(|line| Row {
+            name: (&line.title).into(),
+            user: (&line.text).into(),
+            letter: desk::letter(&line.title),
+            ..Row::default()
+        })));
+        state.set_other_codes(model(codes.different.iter().map(|line| Line {
+            title: (&line.title).into(),
+            text: (&line.text).into(),
+        })));
+        state.set_move_codes_text(match (codes.moving.len(), codes.doubles) {
+            (0, 0) => SharedString::default(),
+            (0, _) => "Remove the copies".into(),
+            (count, _) => slint::format!("Move {}", many(count)),
+        });
+    }
+    if let Some(waiting) = view.waiting {
+        let (does, why, back) = first(waiting);
+        state.set_first_does(does.into());
+        state.set_first_why(why.into());
+        state.set_first_back(back.into());
+        state.set_first_older(view.codes.lock == CodesLock::Missing);
+    }
+    state.set_codes_moved_one(view.moved_codes == 1);
+    state.set_codes_moved_title(match view.moved_codes {
+        1 => "1 code is at TOTP now".into(),
+        n => slint::format!("{n} codes are at TOTP now"),
+    });
+}
+
 /// Something new came from the vault.
 pub fn show(app: &App, view: &View) {
+    moving(app, view);
     let picked = view.picked.as_ref().map(|(id, _)| *id);
     let back = with(|pane| {
         let was = pane.codes.lock;
@@ -516,7 +586,17 @@ pub fn connect(app: &App, asks: &Sender<Ask>) {
     });
     on!(on_pick_code_copy, |_app, pane, at| pane
         .ask(CodeAsk::PickCopy(at.max(0) as usize)));
-    on!(on_list_codes, |app, pane| pane.go(app, Step::List));
+    on!(on_list_codes, |app, pane| {
+        // Something else waited for their lock. Vault knows where that was.
+        match State::get(app).get_page() {
+            Page::CodesFirst => pane.ask(CodeAsk::Leave),
+            _ => pane.go(app, Step::List),
+        }
+    });
+    on!(on_move_codes_in, |app, pane| {
+        State::get(app).set_busy(true);
+        pane.ask(CodeAsk::MoveIn);
+    });
     on!(on_add_code, |app, pane| pane.go(app, Step::Add));
     on!(on_type_code, |app, pane| pane.go(app, Step::Type));
     on!(on_edit_code, |app, pane, on| {

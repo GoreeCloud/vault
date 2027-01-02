@@ -147,6 +147,9 @@ fn show(app: &App, view: &View, form: u32) {
         vault::Page::Found => Page::Found,
         vault::Page::Moved => Page::Moved,
         vault::Page::Share => Page::Share,
+        vault::Page::CodesIn => Page::CodesIn,
+        vault::Page::CodesFirst => Page::CodesFirst,
+        vault::Page::CodesMoved => Page::CodesMoved,
         vault::Page::Screenshots => Page::Screenshots,
     });
     state.set_step(view.step.into());
@@ -259,6 +262,9 @@ fn connect(app: &App, asks: &Sender<Ask>) {
         Page::Found => vault::Page::Found,
         Page::Moved => vault::Page::Moved,
         Page::Share => vault::Page::Share,
+        Page::CodesIn => vault::Page::CodesIn,
+        Page::CodesFirst => vault::Page::CodesFirst,
+        Page::CodesMoved => vault::Page::CodesMoved,
     }));
     on!(on_pick, send, |id| Ask::Pick(id as u32));
     on!(on_edit, send, |existing| Ask::Edit(existing));
