@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.14 |
-| Last edited | 2027-01-01T19:47:40-06:00 |
+| Internal revision | rev.15 |
+| Last edited | 2027-01-02T02:48:26-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -88,6 +88,8 @@ cd apps/android
 ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" ./native.sh
 gradle :app:assembleDebug
 ```
+
+GitHub also builds the version for real phones, `:app:assembleRelease`. Other programs cannot read its files over a cable, and it is only for phones with a 64-bit ARM chip. [`tests/package.py`](tests/package.py) checks its name, its number and what it asks Android for. It is not signed there: no key is on GitHub.
 
 ## Tests
 

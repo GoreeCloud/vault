@@ -2,11 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.61 |
-| Last edited | 2027-01-02T02:47:06-06:00 |
+| Internal revision | rev.62 |
+| Last edited | 2027-01-02T02:48:26-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
+
+## 2027-01-02
+
+- GitHub builds the Android preview for real phones too, unsigned, with a number that rises with each build. A check refuses it if it asks Android for more than before, such as the network, or if a cable could read its files. Made-up data only, and no release.
 
 ## 2027-01-01
 

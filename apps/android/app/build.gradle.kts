@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// GitHub counts the builds for real phones, so that a newer one always replaces an older one.
+val phoneBuild = (findProperty("vaultBuild") as String?)?.toInt() ?: 1
+
 android {
     namespace = "com.goreecloud.vault"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -11,8 +14,14 @@ android {
         applicationId = "com.goreecloud.vault.preview"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.0.0-preview.1"
+        versionCode = phoneBuild
+        versionName = "0.0.0-preview.$phoneBuild"
+    }
+    buildTypes {
+        release {
+            // For real phones. It is signed elsewhere, so no key is ever on GitHub.
+            ndk { abiFilters += "arm64-v8a" }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
