@@ -20,6 +20,8 @@ export struct Picked {
 export struct Part { label: string, name: string, text: string, secret: bool, shown: bool }
 /// A field of the form for it. `form` is 0 for one line, 1 for several, 2 for a choice.
 export struct Blank { name: string, text: string, form: int, secret: bool, choices: [string] }
+/// A field that a person added to a login, in its form. `lines` if its text has several.
+export struct Extra { name: string, text: string, covered: bool, lines: bool }
 /// `what` is 0 for a password that is used twice, 1 weak, 2 runs out soon, 3 the backup,
 /// 4 codes that need their own lock.
 export struct Glance { title: string, text: string, what: int }
@@ -98,6 +100,23 @@ export global State {
     /// One that is too long for large letters.
     in property <string> long;
     in property <[Part]> parts;
+    /// The fields that a person added to what is picked.
+    in property <[Part]> own;
+    /// The same while the form is open, and the one that is open there, or -1.
+    /// One more than there are is a new one.
+    in property <[Extra]> own-fields;
+    in-out property <int> own-at: -1;
+    in-out property <string> own-name;
+    in-out property <string> own-text;
+    in-out property <bool> own-covered;
+    in-out property <string> own-wrong;
+    /// Somebody comes back from one to the form.
+    in-out property <bool> own-back;
+    /// How the next password of this form is made.
+    in-out property <int> make-length: 20;
+    in-out property <bool> make-letters: true;
+    in-out property <bool> make-digits: true;
+    in-out property <bool> make-symbols: true;
     in property <[Cell]> fresh;
     in property <bool> editing;
     /// The form is for this. Empty for a login.
@@ -240,6 +259,12 @@ export global State {
     callback edit(bool);
     callback make-another(int, bool, bool, bool);
     callback save(string, string, string, string);
+    callback type-own(int, string);
+    callback open-own(int);
+    callback close-own();
+    callback keep-own();
+    callback move-own(int);
+    callback drop-own();
     callback remove();
     callback share();
     /// 0 is the name, 1 the password and 2 both.

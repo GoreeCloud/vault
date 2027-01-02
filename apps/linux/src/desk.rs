@@ -6,10 +6,10 @@ use crate::codes;
 use crate::export::{self, Export};
 use crate::places::{self, KINDS, Narrow, ONLY, Place as Listed, SINCE};
 use crate::window::{
-    Amount, App, Aside, At, Blank, Cell, Folder, Glance, Guide, Line, Menu, Offer, Page, Part,
-    Picked, Place, Row, Sort, State, cells, model,
+    Amount, App, Aside, At, Blank, Cell, Extra, Folder, Glance, Guide, Line, Menu, Offer, Page,
+    Part, Picked, Place, Row, Sort, State, cells, model,
 };
-use goreecloud_vault_app::vault::{self, Ask, LookAt, Note, Recipe, Secret, Tone, View};
+use goreecloud_vault_app::vault::{self, Ask, LookAt, Note, Own, Recipe, Secret, Tone, View};
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
 use slint::{ComponentHandle, Global, Image, Rgb8Pixel, SharedPixelBuffer, SharedString};
@@ -43,6 +43,8 @@ struct Desk {
     main: Option<String>,
     /// What was typed into the form so far, by label.
     form: Vec<(String, Secret)>,
+    /// The fields that a person added to the login whose form is open.
+    own: Vec<Own>,
     form_number: u32,
     editing: bool,
     /// Asked for because it is the first on a list, and not here yet.
@@ -487,12 +489,14 @@ fn picked(app: &App, desk: &mut Desk, view: &View) {
         .parts
         .iter()
         .filter(|part| Some(&part.label) != label.as_ref());
-    state.set_parts(model(parts.map(|part| {
+    let part = |part: &vault::Part| {
         let read = open(&part.label);
         Part {
             label: (&part.label).into(),
             name: (&part.name).into(),
             text: match (&part.text, read, &part.ending) {
+                (Some(text), ..) if text.is_empty() => "None".into(),
+                (_, Some(text), _) if text.is_empty() => "None".into(),
                 (Some(text), ..) => text.into(),
                 (_, Some(text), _) => text.as_str().into(),
                 (.., Some(end)) => slint::format!("Ends with {end}"),
@@ -501,7 +505,9 @@ fn picked(app: &App, desk: &mut Desk, view: &View) {
             secret: part.text.is_none(),
             shown: read.is_some(),
         }
-    })));
+    };
+    state.set_parts(model(parts.map(part)));
+    state.set_own(model(picked.own.iter().map(part)));
     state.set_can_share(picked.kind == Some(Kind::Wifi));
     desk.main = label;
     desk.picked = id;
@@ -516,7 +522,11 @@ fn form(app: &App, desk: &mut Desk, view: &View) {
     state.set_form_title(places::new(name).into());
     if !open {
         desk.form.clear();
+        desk.own.clear();
         desk.form_number = 0;
+        state.set_own_fields(model([]));
+        state.set_own_at(-1);
+        state.set_own_text(SharedString::default());
         state.set_blanks(model([]));
         return;
     }
@@ -524,11 +534,28 @@ fn form(app: &App, desk: &mut Desk, view: &View) {
         return; // what was typed since is still right
     }
     desk.form_number = view.form;
+    desk.own.clone_from(&view.own);
+    fill_own(&state, &desk.own);
+    state.set_own_at(-1);
+    state.set_own_back(false);
+    state.set_make_length(20);
+    state.set_make_letters(true);
+    state.set_make_digits(true);
+    state.set_make_symbols(true);
     let blanks = view.blanks.iter();
     desk.form = blanks
         .map(|blank| (blank.label.clone(), blank.text.clone()))
         .collect();
     fill_blanks(&state, view.blanks.iter().map(|blank| (blank, &blank.text)));
+}
+
+fn fill_own(state: &State, own: &[Own]) {
+    state.set_own_fields(model(own.iter().map(|own| Extra {
+        name: (&own.name).into(),
+        text: own.text.as_str().into(),
+        covered: own.covered,
+        lines: own.text.contains('\n'),
+    })));
 }
 
 fn fill_blanks<'a>(state: &State, blanks: impl Iterator<Item = (&'a vault::Blank, &'a Secret)>) {
@@ -901,6 +928,79 @@ pub fn connect(app: &App, asks: &Sender<Ask>) {
         State::get(app).set_busy(true); // checking it takes a moment
         desk.ask(Ask::Reveal(Secret::new(phrase.into())));
     });
+    on!(on_save, |_app, desk, name, user, site, note| {
+        let parts = [name, user, site, note].map(String::from);
+        desk.ask(Ask::SaveWith(parts, desk.own.clone()));
+    });
+    on!(on_type_own, |_app, desk, at, text| {
+        if let Some(own) = desk.own.get_mut(at as usize) {
+            own.text = Secret::new(text.to_string());
+        }
+        desk.ask(Ask::Touch);
+    });
+    on!(on_open_own, |app, desk, at| {
+        let state = State::get(app);
+        // What was typed into the form is in the desk alone until now.
+        fill_own(&state, &desk.own);
+        let own = desk.own.get(at as usize);
+        state.set_own_name(own.map_or_else(SharedString::default, |own| (&own.name).into()));
+        state.set_own_text(SharedString::default());
+        state.set_own_covered(own.is_some_and(|own| own.covered));
+        state.set_own_wrong(SharedString::default());
+        state.set_note(SharedString::default());
+        state.set_own_at(at);
+    });
+    on!(on_close_own, |app, desk| close_own(app, &desk.own));
+    on!(on_keep_own, |app, desk| {
+        let state = State::get(app);
+        let at = state.get_own_at() as usize;
+        let name = state.get_own_name().trim().to_owned();
+        let mut others = desk.own.iter().enumerate().filter(|(i, _)| *i != at);
+        let twice = others.any(|(_, own)| own.name.to_lowercase() == name.to_lowercase());
+        if name.is_empty() {
+            state.set_own_wrong("Give the field a name first.".into());
+        } else if twice {
+            state.set_own_wrong(
+                "This login has a field with this name already. Choose another one.".into(),
+            );
+        } else {
+            let covered = state.get_own_covered();
+            match desk.own.get_mut(at) {
+                Some(own) => (own.name, own.covered) = (name, covered),
+                None => desk.own.push(Own {
+                    name,
+                    text: Secret::new(state.get_own_text().into()),
+                    covered,
+                }),
+            }
+            close_own(app, &desk.own);
+        }
+    });
+    on!(on_move_own, |app, desk, by| {
+        let state = State::get(app);
+        let at = state.get_own_at();
+        let to = at + by;
+        let moved = (0..desk.own.len() as i32).contains(&to);
+        if moved {
+            desk.own.swap(at as usize, to as usize);
+            fill_own(&state, &desk.own);
+            state.set_own_at(to);
+        }
+        state.set_tone(tone(Tone::Plain));
+        state.set_note(match (moved, by < 0) {
+            (true, true) => "Moved up.".into(),
+            (true, false) => "Moved down.".into(),
+            (false, true) => "It is the first one.".into(),
+            (false, false) => "It is the last one.".into(),
+        });
+    });
+    on!(on_drop_own, |app, desk| {
+        let at = State::get(app).get_own_at() as usize;
+        if at < desk.own.len() {
+            desk.own.remove(at);
+        }
+        close_own(app, &desk.own);
+    });
     on!(on_save_item, |_app, desk, name| {
         desk.ask(Ask::SaveItem(name.into(), desk.form.clone()));
     });
@@ -1013,6 +1113,16 @@ pub fn connect(app: &App, asks: &Sender<Ask>) {
             refill(&app);
         }
     });
+}
+
+/// Back to the form, with the fields as they are now.
+fn close_own(app: &App, own: &[Own]) {
+    let state = State::get(app);
+    fill_own(&state, own);
+    state.set_own_text(SharedString::default());
+    state.set_note(SharedString::default());
+    state.set_own_back(true);
+    state.set_own_at(-1);
 }
 
 /// Whether a tip may stand on the page that is open now.

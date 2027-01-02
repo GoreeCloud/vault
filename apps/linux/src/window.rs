@@ -276,9 +276,6 @@ fn connect(app: &App, asks: &Sender<Ask>) {
         };
         Ask::MakeAnother(length as usize, kinds)
     });
-    on!(on_save, send, |name, user, site, note| {
-        Ask::Save([name, user, site, note].map(String::from))
-    });
     on!(on_remove, send, Ask::Remove);
     on!(on_share, send, Ask::Share);
     on!(on_copy_shared, send, |at| Ask::CopyShared(match at {

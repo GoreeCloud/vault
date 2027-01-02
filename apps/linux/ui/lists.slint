@@ -307,6 +307,14 @@ component Details inherits VerticalLayout {
     for code in State.login-codes : Login-code { code: code; }
     if State.picked.login : Fact { label: "User name"; text: State.picked.user == "" ? "None" : State.picked.user; soft: State.picked.user == ""; if State.picked.user != "" : Little { text: "Copy"; spoken: "Copy the user name"; clicked => { State.copy-user(); } } }
     if State.picked.login : Fact { label: "Website"; text: State.picked.site == "" ? "None" : State.picked.site; soft: State.picked.site == ""; if State.picked.site != "" : Little { text: "Copy"; spoken: "Copy the website"; clicked => { State.copy-site(); } } }
+    for part in State.own : Fact {
+        label: part.name;
+        text: part.text;
+        mono: part.secret && part.shown;
+        soft: part.secret && !part.shown;
+        if part.secret : Little { text: part.shown ? "Hide" : "Show"; spoken: self.text + ": " + part.name; clicked => { State.show-part(part.label, !part.shown); } }
+        Little { text: "Copy"; spoken: "Copy: " + part.name; clicked => { State.copy-part(part.label); } }
+    }
     if State.picked.passkeys != "" : Fact { label: "Passkeys"; text: State.picked.passkeys; }
     if State.picked.note != "" : Fact { label: "Note"; text: State.picked.note; }
     for part[i] in State.parts : Fact {

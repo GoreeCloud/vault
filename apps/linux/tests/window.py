@@ -652,6 +652,81 @@ def pictures_of_the_screen(desk, name):
     desk.press("Logins")
 
 
+def write(desk, name, text, over=False):
+    node = desk.wait(lambda: desk.find("entry text password-text", name), f"there is no field {name!r}")
+    desk.click(*desk.place_of(node))
+    desk.wait(lambda: focused(desk) == name, f"{name!r} cannot be typed into")
+    if over:
+        desk.key("a", control=True)
+    desk.type(text)
+
+
+def own_fields(desk):
+    """Fields that a person adds to a login and names."""
+    desk.press(NAMES[1] + ", made-up-user")
+    desk.press("Change " + NAMES[1])
+    desk.press("Add a field")
+    desk.wait(lambda: focused(desk) == "What is it called?", "the name of a field can be typed at once")
+    desk.press("Add it")
+    desk.sees("Give the field a name first.")
+    desk.type("Student number")
+    write(desk, "What is in it?", "000-123")
+    desk.press("Add it")
+    desk.sees("More about: Student number")
+    desk.wait(lambda: focused(desk) == "Add a field", "nobody knows where the keyboard is after adding a field")
+    desk.key("Return")
+    desk.press("PIN")
+    desk.wait(lambda: desk.has(desk.find("check-box", "Cover it", begins=True), "CHECKED"), "a PIN is not covered from the start")
+    write(desk, "What is in it?", "0042")
+    desk.picture("60-own-add")
+    desk.press("Add it")
+    desk.sees("More about: PIN")
+    desk.picture("61-own-form")
+    desk.press("Add a field")
+    desk.wait(lambda: focused(desk) == "What is it called?", "the next field cannot be named")
+    desk.type("student number")
+    desk.key("Return")
+    desk.sees("This login has a field with this name already. Choose another one.")
+    desk.picture("62-own-twice")
+    desk.key("Escape")
+    desk.press("More about: PIN")
+    desk.sees("This field")
+    desk.press("Move up")
+    desk.sees("Moved up.")
+    desk.press("Move up")
+    desk.sees("It is the first one.")
+    write(desk, "What is it called?", "PIN for the door", over=True)
+    desk.picture("63-own-field")
+    desk.press("Done")
+    first, second = (desk.edges(desk.wait(lambda: desk.find("push-button button", "More about: " + name), name))[0] for name in ("PIN for the door", "Student number"))
+    assert first < second, "the field did not move"
+    desk.press("Save in your vault")
+    desk.sees("Saved.")
+    desk.sees("000-123")
+    assert not desk.find("any", "0042"), "a covered field can be read"
+    desk.picture("64-own-login")
+    desk.press("Show: PIN for the door")
+    desk.sees("0042")
+    desk.press("Hide: PIN for the door")
+    desk.press("Copy: Student number")
+    desk.sees("Student number copied.", begins=True)
+    assert clipboard() == "000-123", "something else is on the clipboard"
+
+    # Leaving the form changes nothing, and saving it does.
+    for last in ("Cancel", "Save in your vault"):
+        desk.press("Change " + NAMES[1])
+        desk.press("More about: Student number")
+        desk.press("Remove this field")
+        desk.wait(lambda: not desk.find("push-button button", "More about: Student number"), "the field is still there")
+        desk.press(last)
+        desk.wait(lambda: not desk.find("push-button button", "Save in your vault"), "the form does not close")
+        if last == "Cancel":
+            desk.press(NAMES[1] + ", made-up-user")
+            desk.sees("000-123")
+    desk.wait(lambda: not desk.find("any", "000-123"), "a removed field is still there")
+    desk.sees("PIN for the door")
+
+
 def main():
     program = str(pathlib.Path(sys.argv[1]).resolve())
     sys.argv[1] = program
@@ -690,6 +765,8 @@ def main():
             desk.type(name)
             for text in ("made-up-user", "site.example", "A made up note"):
                 desk.key("Tab")
+                if text == "A made up note":
+                    desk.key("Tab")  # past the button for a field of one's own
                 desk.type(text)
             if name == NAMES[-1]:
                 desk.picture("6-new-password")
@@ -711,6 +788,7 @@ def main():
         desk.sees("Password copied. Vault clears the clipboard after 30 seconds.")
         assert clipboard() == shown, "something else is on the clipboard"
 
+        own_fields(desk)
         settings(desk, "Security")
         desk.press("Clear the clipboard after, 30 seconds")
         desk.press("Clear the clipboard after, 60 seconds")
