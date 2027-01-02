@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.7 |
-| Last edited | 2027-01-02T11:54:02-06:00 |
+| Internal revision | rev.8 |
+| Last edited | 2027-01-02T12:28:34-06:00 |
 | External edition | Not assigned |
 
 Status: December 24, 2026. The list of kinds is in [`core/records`](../core/records/src/kinds.rs). [The command line](../apps/cli/README.md) and [the preview for Android](../apps/android/README.md) use it. The owner asked for "identity and Wi-Fi item types, cards, banks, ssh key generation, and much more". This says which kinds Vault gets and what each one holds. [Filling them in](AUTOFILL.md) is described apart from this.
@@ -54,7 +54,7 @@ Status: December 24, 2026. The list of kinds is in [`core/records`](../core/reco
 | Record of your own | Any fields, up to 32 | Whichever a person chooses |
 | Login | The five of [a password entry](PASSWORD-ENTRY.md), and up to 30 that a person adds and names | The password, and whichever a person covers |
 
-A record can hold fields of a person's own and a note beside those of its kind. Only the command line adds them so far. In a login, both apps add, name, cover, move and remove them.
+A record can hold fields of a person's own and a note beside those of its kind. Only the command line adds them so far. In a login, both apps add, name, cover, move and remove them, and the command line can set and remove them.
 
 ## What they do
 

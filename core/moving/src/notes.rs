@@ -97,8 +97,8 @@ fn said(why: Why, number: usize, names: &str) -> (String, String) {
                     "Extra fields are kept beside them, covered.",
                 ),
                 _ => text(
-                    "One-time codes and extra fields are kept beside it, covered.",
-                    "One-time codes and extra fields are kept beside them, covered.",
+                    "One-time codes, and what does not fit into it, are kept beside it, covered.",
+                    "One-time codes, and what does not fit into them, are kept beside them, covered.",
                 ),
             },
         ),

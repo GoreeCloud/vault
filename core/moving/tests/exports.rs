@@ -32,6 +32,17 @@ fn find<'a>(brought: &'a Brought, name: &str) -> &'a Item {
 }
 
 /// Name, user name, website, note and password.
+/// What a login got besides its five fields, with a star for a covered one.
+fn own(all: &Brought, name: &str) -> Vec<String> {
+    let item = find(all, name);
+    let entry = Entry::from_bytes(&item.bytes).ok().unwrap();
+    let show = |own: &goreecloud_vault_passwords::Own| {
+        let star = if own.covered { "*" } else { "" };
+        format!("{star}{}={}", own.name, *own.text)
+    };
+    entry.own().iter().map(show).collect()
+}
+
 fn login(brought: &Brought, name: &str) -> [String; 5] {
     let item = find(brought, name);
     assert_eq!(item.kind, Kind::Password, "{name}");
@@ -138,13 +149,17 @@ fn bitwarden_comes_along_whole() {
         (Some("Home"), true)
     );
     assert_eq!(
-        fields(&all, "Home router, more", Kind::Other),
+        own(&all, "Home router"),
         [
-            "other-website=https://192.0.2.1",
-            "*totp=otpauth://totp/made-up?secret=JBSWY3DPEHPK3PXP",
-            "*wps-pin=0000",
-            "floor=2"
+            "Other website=https://192.0.2.1",
+            "*WPS PIN=0000",
+            "Floor=2"
         ]
+    );
+    // Only the code stays beside it.
+    assert_eq!(
+        fields(&all, "Home router, more", Kind::Other),
+        ["*totp=otpauth://totp/made-up?secret=JBSWY3DPEHPK3PXP"]
     );
     assert_eq!(
         told(&all, "Home router").len(),
@@ -205,13 +220,16 @@ fn onepassword_comes_along_whole() {
         ]
     );
     assert_eq!(
-        fields(&all, "Mail, more", Kind::Other),
+        own(&all, "Mail"),
         [
-            "other-website=https://webmail.example",
-            "*totp=otpauth://totp/made-up?secret=JBSWY3DPEHPK3PXP",
-            "*first-pet=Rex",
-            "tags=daily, home"
+            "Other website=https://webmail.example",
+            "*First pet=Rex",
+            "Tags=daily, home"
         ]
+    );
+    assert_eq!(
+        fields(&all, "Mail, more", Kind::Other),
+        ["*totp=otpauth://totp/made-up?secret=JBSWY3DPEHPK3PXP"]
     );
     assert_eq!(find(&all, "Mail").folder.as_deref(), Some("Private"));
     assert!(find(&all, "Mail").favorite);
@@ -255,8 +273,8 @@ fn proton_pass_comes_along_whole() {
         );
         assert_eq!(login(&all, "Old forum")[1], "old-ada");
         assert_eq!(
-            fields(&all, "Forum, more", Kind::Other),
-            ["email=ada@mail.example", "*backup-code=0000"]
+            own(&all, "Forum"),
+            ["Email=ada@mail.example", "*Backup code=0000"]
         );
         assert!(fields(&all, "Family card", Kind::Card).contains(&"expires=2027-04".into()));
         assert_eq!(
@@ -264,7 +282,7 @@ fn proton_pass_comes_along_whole() {
             ["email-alias=shop@alias.example"]
         );
         assert_eq!(told(&all, "The trash").len(), 1);
-        assert_eq!(all.items.len(), 6);
+        assert_eq!(all.items.len(), 5);
     }
 }
 
@@ -366,8 +384,8 @@ fn columns_that_nobody_knows_come_along_covered() {
         "title,password,Door code,\u{41a}\u{43e}\u{434}\nCellar,made-Up-8!,0000,1111\nshort,x";
     let all = brought(text.as_bytes());
     assert_eq!(
-        fields(&all, "Cellar, more", Kind::Other),
-        ["*door-code=0000", "*field=\u{43a}\u{43e}\u{434}: 1111"]
+        own(&all, "Cellar"),
+        ["*Door code=0000", "*\u{41a}\u{43e}\u{434}=1111"]
     );
     assert_eq!(told(&all, "short").len(), 1, "its line is not complete");
 }
@@ -378,12 +396,12 @@ fn nothing_is_left_out_without_a_word() {
     let cells: String = (0..40).map(|n| format!(",v{n}")).collect();
     let text = format!("title,password{many}\nMany,made-Up-9!{cells}");
     let all = brought(text.as_bytes());
+    // The login takes as many as it can hold, and the others lie beside it.
+    let own = own(&all, "Many");
+    assert_eq!((own.len(), &*own[29]), (30, "*f29=v29"));
     let more = fields(&all, "Many, more", Kind::Other);
-    assert_eq!(more.len(), 32);
-    assert!(
-        more[30].contains("v30") && more[31].contains("f39: v39"),
-        "{more:?}"
-    );
+    assert_eq!(more.len(), 10);
+    assert_eq!((&*more[0], &*more[9]), ("*f30=v30", "*f39=v39"));
 
     let text = "title,username,password,note\nHidden,a\u{200b}da,made-Up,x\nEmoji,ada,made-Up,\u{1f468}\u{200d}\u{1f469}\nSpace,ada,\" made up \",";
     let all = brought(text.as_bytes());
@@ -421,7 +439,7 @@ fn a_whole_file_is_told_in_a_few_lines() {
         notes(&brought(BITWARDEN.as_bytes())),
         [
             "1 passkey cannot come along: Home router. Make a new one on its website.",
-            "1 has more than a login of Vault holds: One-time codes and extra fields are kept beside it, covered.",
+            "1 has more than a login of Vault holds: One-time codes, and what does not fit into it, are kept beside it, covered.",
             "1 in the trash stays there: You threw it away before.",
             "1 earlier password stays there: It was replaced before.",
         ]
@@ -520,4 +538,26 @@ fn a_damaged_archive_harms_nothing() {
     let mut small = file;
     small[list + 24..list + 28].copy_from_slice(&10_u32.to_le_bytes());
     assert_eq!(refused(&small), Problem::Damaged);
+}
+
+#[test]
+fn what_does_not_fit_into_a_login_lies_beside_it() {
+    let long = "x".repeat(2_001);
+    let name = "n".repeat(101);
+    let text = format!(
+        "title,password,PIN,pin,Long,{name},Lines,Tab,otp link\nA,made-Up,1,2,{long},3,\"a\nb\",a\tb,otpauth://totp/a?secret=JBSWY3DPEHPK3PXP"
+    );
+    let all = brought(text.as_bytes());
+    // Two names that differ in capital letters only would be one for a person.
+    assert_eq!(own(&all, "A"), ["*PIN=1", "*pin 2=2", "*Lines=a\nb"]);
+    let more = fields(&all, "A, more", Kind::Other);
+    assert_eq!(more.len(), 4, "{more:?}");
+    assert!(more[0].starts_with("*long=xxx") && more[1].ends_with("n=3"));
+    assert!(more[2] == "*tab=a\tb" && more[3].starts_with("*otp-link=otpauth"));
+
+    // A name in another script stays with its text where only labels fit.
+    let text = "title,login,password,\u{41a}\u{43e}\u{434}\nB,ada,,1111";
+    let all = brought(text.as_bytes());
+    let fields = fields(&all, "B", Kind::Other);
+    assert_eq!(fields, ["login=ada", "*field=\u{41a}\u{43e}\u{434}: 1111"]);
 }

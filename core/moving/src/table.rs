@@ -154,12 +154,12 @@ fn item(head: &[String], columns: &[Column], row: &Row, now: u64) -> Raw {
         (true, false) => {
             raw.known("login", user);
             if email != user {
-                raw.other("email", email, false);
+                raw.other("Email", email, false);
             }
         }
         (false, _) => {
             raw.other("user name", user, false);
-            raw.other("email", email, false);
+            raw.other("Email", email, false);
         }
     }
     match is_login {
@@ -169,7 +169,7 @@ fn item(head: &[String], columns: &[Column], row: &Row, now: u64) -> Raw {
             let mut sites = site.split([',', '\n']).map(str::trim);
             raw.known("site", sites.next().unwrap_or_default());
             for site in sites {
-                raw.other("other website", site, false);
+                raw.other("Other website", site, false);
             }
         }
         false => {
@@ -192,7 +192,7 @@ fn item(head: &[String], columns: &[Column], row: &Row, now: u64) -> Raw {
 
 /// NordPass has the fields of cards and people in columns of their own.
 fn card_or(raw: &mut Raw, name: &str, cell: &str) {
-    let known = match (raw.kind, name) {
+    let known = match (raw.kind, &*name.to_lowercase()) {
         (Kind::Card, "cardholdername") => Some("holder"),
         (Kind::Card, "cardnumber") => Some("number"),
         (Kind::Card, "cvc") => Some("code"),
@@ -224,7 +224,7 @@ pub fn read(text: &str, now: u64) -> Result<Brought, Problem> {
     });
     let rows = rows(text, comma.ok_or(Problem::Unknown)?).ok_or(Problem::Damaged)?;
     let (head, rows) = rows.split_first().ok_or(Problem::Unknown)?;
-    let head: Vec<String> = head.iter().map(|name| name.trim().to_lowercase()).collect();
+    let head: Vec<String> = head.iter().map(|name| name.trim().to_owned()).collect();
     let columns: Vec<_> = head.iter().map(|name| column(name)).collect();
     if !columns
         .iter()
@@ -233,7 +233,12 @@ pub fn read(text: &str, now: u64) -> Result<Brought, Problem> {
         return Err(Problem::Unknown);
     }
     let mut out = Brought {
-        from: maker(&head),
+        from: maker(
+            &head
+                .iter()
+                .map(|name| name.to_lowercase())
+                .collect::<Vec<_>>(),
+        ),
         items: Vec::new(),
         told: Vec::new(),
     };

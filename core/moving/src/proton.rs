@@ -24,13 +24,13 @@ fn login(raw: &mut Raw, content: &Value) {
     let first = names.next().unwrap_or_default();
     raw.known("login", first);
     if !email.is_empty() && email != first {
-        raw.other("email", email, false);
+        raw.other("Email", email, false);
     }
     raw.known("password", text(&content["password"]));
     let mut sites = list(&content["urls"]).iter().map(text);
     raw.known("site", sites.next().unwrap_or_default());
     for site in sites {
-        raw.other("other website", site, false);
+        raw.other("Other website", site, false);
     }
     raw.other("totp", text(&content["totpUri"]), true);
     if !list(&content["passkeys"]).is_empty() {

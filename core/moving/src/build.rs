@@ -2,9 +2,9 @@
 //! Making an item of Vault from what a file said.
 
 use crate::{Brought, Item, Told, Why};
-use goreecloud_vault_passwords::{Entry, Field as Part, Problem as EntryProblem};
+use goreecloud_vault_passwords::{Entry, Field as Part, MAX_OWN, Own, Problem as EntryProblem};
 use goreecloud_vault_records::kinds::{KIND, Kind};
-use goreecloud_vault_records::{Field, MAX_FIELDS, Problem, Record, hidden, is_label};
+use goreecloud_vault_records::{Field, MAX_FIELDS, Problem, Record, hidden, label_of};
 use zeroize::Zeroizing;
 
 /// What a file said about one item, before it is known whether it fits.
@@ -15,28 +15,10 @@ pub struct Raw {
     pub favorite: bool,
     pub changed: u64,
     fields: Vec<Field>,
+    /// How a label was written in the file, for a field that is not one of ours.
+    names: Vec<(String, String)>,
     /// What could not come along.
     left: Vec<(Why, String)>,
-}
-
-/// A label from any text: `Security question 1` becomes `security-question-1`.
-fn label(text: &str) -> Option<String> {
-    let mut label = String::new();
-    for c in text.to_lowercase().chars() {
-        match c {
-            'a'..='z' | '0'..='9' => label.push(c),
-            _ if !label.is_empty() && !label.ends_with('-') => label.push('-'),
-            _ => {}
-        }
-    }
-    label.truncate(40);
-    let label = label.trim_matches('-');
-    // The first sign has to be a letter.
-    let label = match label.starts_with(|c: char| c.is_ascii_digit()) {
-        true => format!("field-{label}"),
-        false => label.to_owned(),
-    };
-    is_label(&label).then_some(label)
 }
 
 /// Lines end in one way here, and nothing that nobody can see is in a text that
@@ -51,6 +33,21 @@ fn seen(text: &str) -> (String, bool) {
     (clean, changed)
 }
 
+/// `totp`, `totp-2` and so on, or a link that says by itself what it is. Vault
+/// keeps such a field apart from the passwords.
+pub fn is_code(field: &Field) -> bool {
+    let number = field.label.strip_prefix("totp");
+    let number = number.map(|rest| rest.strip_prefix('-').unwrap_or(rest));
+    let named = number.is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()));
+    field.secret && !field.text.trim().is_empty() && (named || is_link(&field.text))
+}
+
+/// A link with the key of a one-time code.
+pub fn is_link(text: &str) -> bool {
+    let start = text.trim_start().get(..10);
+    start.is_some_and(|start| start.eq_ignore_ascii_case("otpauth://"))
+}
+
 impl Raw {
     pub fn new(kind: Kind, name: &str, changed: u64) -> Self {
         Self {
@@ -60,6 +57,7 @@ impl Raw {
             favorite: false,
             changed,
             fields: Vec::new(),
+            names: Vec::new(),
             left: Vec::new(),
         }
     }
@@ -104,15 +102,17 @@ impl Raw {
 
     /// A field that a person or another product added.
     pub fn other(&mut self, name: &str, text: &str, secret: bool) {
-        match label(name) {
-            Some(label) => self.put(&label, text, secret),
-            // Keep a name that no label can hold together with its text.
-            None if name.trim().is_empty() => self.put("field", text, secret),
-            None if !text.trim().is_empty() => {
-                self.put("field", &format!("{}: {text}", name.trim()), secret);
-            }
-            None => {}
+        let label = self.free(label_of(name).as_deref().unwrap_or("field"));
+        if !text.trim().is_empty() {
+            self.put(&label, text, secret);
+            self.names.push((label, name.trim().to_owned()));
         }
+    }
+
+    /// How the file called this field.
+    fn name_of(&self, label: &str) -> &str {
+        let found = self.names.iter().find(|(of, _)| of == label);
+        found.map_or("", |(_, name)| name)
     }
 
     pub fn get(&self, label: &str) -> &str {
@@ -165,6 +165,11 @@ impl Raw {
             cleaned |= changed;
             field.text = text.into();
         }
+        for (_, name) in &mut self.names {
+            let (clean, changed) = seen(name);
+            cleaned |= changed;
+            *name = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+        }
         if cleaned {
             self.tell(
                 out,
@@ -211,9 +216,10 @@ impl Raw {
                 return;
             }
         };
+        let entry = self.fill(entry);
         let item = self.item(&self.name, Kind::Password, entry.to_bytes());
         out.items.push(item);
-        // A login of Vault has five fields. The others go into a record beside it.
+        // What is left goes into a record beside it.
         if !self.fields.is_empty() {
             let name = format!("{}, more", self.name);
             let names: Vec<_> = self
@@ -236,12 +242,57 @@ impl Raw {
         }
     }
 
+    /// Puts the other fields into the login, with the names of the file. One-time
+    /// codes stay out of it: they get a lock of their own. So does whatever does
+    /// not fit.
+    fn fill(&mut self, entry: Entry) -> Entry {
+        let mut full = entry;
+        let mut left = Vec::new();
+        for field in std::mem::take(&mut self.fields) {
+            if is_code(&field) || full.own().len() == MAX_OWN {
+                left.push(field);
+                continue;
+            }
+            let named = match self.name_of(&field.label) {
+                "" => "Field",
+                name => name,
+            };
+            let taken = |name: &str| {
+                let name = name.to_lowercase();
+                full.own().iter().any(|own| own.name.to_lowercase() == name)
+            };
+            let mut names = std::iter::once(named.to_owned())
+                .chain((2..).map(|number| format!("{named} {number}")));
+            let name = names.find(|name| !taken(name));
+            let mut own = full.own().to_vec();
+            own.push(Own {
+                name: name.expect("some number is free"),
+                text: field.text.clone(),
+                covered: field.secret,
+            });
+            match full.clone().with_own(own) {
+                Ok(fits) => full = fits,
+                Err(_) => left.push(field),
+            }
+        }
+        self.fields = left;
+        full
+    }
+
     fn finish_record(mut self, out: &mut Brought) {
         // A login without a password is still worth keeping.
         let kind = match self.kind {
             Kind::Password => Kind::Other,
             kind => kind,
         };
+        // Keep a name that no label can hold together with its text.
+        for at in 0..self.fields.len() {
+            let name = self.name_of(&self.fields[at].label);
+            if !name.is_empty() && label_of(name).is_none() {
+                let text = format!("{name}: {}", *self.fields[at].text);
+                self.fields[at].text = text.into();
+            }
+        }
         let mark = usize::from(kind.marked().is_some());
         if self.fields.len() + mark > MAX_FIELDS {
             // Join the last ones, so that all of them come along.
@@ -346,21 +397,5 @@ mod tests {
         assert_eq!(month("4", "2027"), "2027-04");
         assert_eq!(month("04", "27"), "2027-04");
         assert_eq!(month("April", "2027"), "April/2027");
-    }
-
-    #[test]
-    fn makes_a_label_of_any_text() {
-        for (text, made) in [
-            ("Security question 1", Some("security-question-1")),
-            ("  PIN!! ", Some("pin")),
-            ("2FA", Some("field-2fa")),
-            ("a--b", Some("a-b")),
-            ("\u{41f}\u{430}\u{440}\u{43e}\u{43b}\u{44c}", None),
-            ("", None),
-        ] {
-            assert_eq!(label(text).as_deref(), made, "{text}");
-        }
-        let long = label(&"x ".repeat(80)).unwrap();
-        assert!(is_label(&long));
     }
 }

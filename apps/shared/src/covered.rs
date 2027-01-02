@@ -7,8 +7,9 @@ use goreecloud_vault_chamber::anchor::Anchor;
 use goreecloud_vault_chamber::contents::{Contents, EditError, ItemId};
 use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
 use goreecloud_vault_codes::{Code, Problem, Typed, read, typed};
+use goreecloud_vault_moving::{is_code, is_link};
+use goreecloud_vault_records::Record;
 use goreecloud_vault_records::kinds::KIND;
-use goreecloud_vault_records::{Field, Record};
 use zeroize::Zeroizing;
 
 /// How the record beside a login is called: its name, and this.
@@ -17,19 +18,6 @@ const BESIDE: &str = ", more";
 /// The name of the login that this record lies beside.
 pub(crate) fn beside(record: &str) -> Option<&str> {
     record.strip_suffix(BESIDE)
-}
-
-fn is_link(text: &str) -> bool {
-    let start = text.trim_start().get(..10);
-    start.is_some_and(|start| start.eq_ignore_ascii_case("otpauth://"))
-}
-
-/// `totp`, `totp-2` and so on, or a link that says by itself what it is.
-fn is_code(field: &Field) -> bool {
-    let number = field.label.strip_prefix("totp");
-    let number = number.map(|rest| rest.strip_prefix('-').unwrap_or(rest));
-    let named = number.is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()));
-    field.secret && !field.text.trim().is_empty() && (named || is_link(&field.text))
 }
 
 /// A link without a name makes the same codes. It gets the name of its login.
@@ -243,6 +231,7 @@ pub(crate) fn store<A: Anchor>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use goreecloud_vault_records::Field;
 
     const KEY: &str = "JBSWY3DPEHPK3PXPJBSWY3DP";
 

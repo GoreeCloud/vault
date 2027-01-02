@@ -21,7 +21,7 @@ fn login(raw: &mut Raw, login: &Value) {
     let mut sites = list(&login["uris"]).iter().map(|uri| text(&uri["uri"]));
     raw.known("site", sites.next().unwrap_or_default());
     for site in sites {
-        raw.other("other website", site, false);
+        raw.other("Other website", site, false);
     }
     raw.other("totp", text(&login["totp"]), true);
     if !list(&login["fido2Credentials"]).is_empty() {

@@ -85,7 +85,7 @@ def move_in(desk, phrase):
 
     with Chooser(export):
         desk.press("Choose the file")
-        desk.sees("8 things found")
+        desk.sees("7 things found")
     desk.sees("From Bitwarden or Vaultwarden")
     desk.sees("Login, 1")
     desk.sees("Good to know")
@@ -102,20 +102,20 @@ def move_in(desk, phrase):
     desk.press("Move in from another app, Open")
     with Chooser(export):
         desk.press("Choose the file")
-        desk.sees("8 things found")
+        desk.sees("7 things found")
     desk.press("Keep the folders, Home", "check-box")
     desk.wait(lambda: not desk.has(desk.find("check-box", "Keep the folders, Home"), "CHECKED"), "it cannot be turned off")
     desk.press("Keep the folders, Home", "check-box")
     # There is a one-time code in it, so their lock comes first, and somebody can
     # still go back.
-    desk.press("Bring in 8 things")
+    desk.press("Bring in 7 things")
     first = "Your passphrase, once more"
     desk.sees("Open the lock of your codes")
     desk.sees("The file has 1 one-time code.", begins=True)
     desk.wait(lambda: focused(desk) == first, "the passphrase cannot be typed at once")
     desk.press("Cancel")
-    desk.sees("8 things found")
-    desk.press("Bring in 8 things")
+    desk.sees("7 things found")
+    desk.press("Bring in 7 things")
     desk.wait(lambda: focused(desk) == first, "the passphrase cannot be typed at once")
     desk.type("not the right words")
     desk.key("Return")
@@ -123,8 +123,8 @@ def move_in(desk, phrase):
     desk.picture("79-codes-first")
     desk.click(*desk.place_of(desk.find("entry text password-text", first)))
     desk.type(phrase)
-    desk.press("Open it and bring in 8 things")
-    desk.sees("8 things are in your vault")
+    desk.press("Open it and bring in 7 things")
+    desk.sees("7 things are in your vault")
     desk.sees("1 one-time code is at TOTP, behind its own lock.")
     desk.sees("bitwarden export.json")
     desk.picture("73-moved")
@@ -141,7 +141,7 @@ def move_in(desk, phrase):
     assert not desk.find("any", "Delete the file")
     desk.picture("74-deleted")
     desk.press("Look at the vault")
-    desk.sees("The other 6 in your vault are fine.")
+    desk.sees("The other 5 in your vault are fine.")
     desk.press("Folders")
     desk.sees("Home")
     desk.press("TOTP")
@@ -154,12 +154,12 @@ def move_in(desk, phrase):
     with Chooser(export):
         desk.press("Choose the file")
         desk.sees("Nothing is new. Go back")
-    desk.sees("7 are here already")
+    desk.sees("6 are here already")
     desk.sees("1 code is at TOTP already")
     desk.press("Lock now")
     desk.sees("Your vault is locked")
     unlock(desk, phrase)
-    desk.sees("The other 6 in your vault are fine.")
+    desk.sees("The other 5 in your vault are fine.")
 
 
 def give(desk):
@@ -221,7 +221,7 @@ def give(desk):
     desk.picture("78-share-dark")
     # Going elsewhere ends it too.
     desk.press("Dashboard")
-    desk.sees("The other 7 in your vault are fine.")
+    desk.sees("The other 6 in your vault are fine.")
     desk.press("Types")
     desk.press("Wi-Fi, 1", begins=True)
     desk.sees("Share this Wi-Fi")

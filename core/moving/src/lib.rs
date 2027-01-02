@@ -16,6 +16,7 @@ mod proton;
 mod table;
 mod zip;
 
+pub use build::{is_code, is_link};
 use goreecloud_vault_records::kinds::Kind;
 pub use notes::{Note, listed};
 use serde_json::Value;

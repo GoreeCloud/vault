@@ -12,11 +12,11 @@ use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
 use goreecloud_vault_chamber::roster::DeviceName;
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
-use goreecloud_vault_passwords::{Entry, Field as Part, Own, Problem as EntryProblem};
+use goreecloud_vault_passwords::{Entry, Field as Part, Own, OwnProblem, Problem as EntryProblem};
 pub use goreecloud_vault_records::kinds::Kind;
 use goreecloud_vault_records::kinds::{Doubt, Form, KIND, doubt, ending};
 use goreecloud_vault_records::places::{PLACE, Place};
-use goreecloud_vault_records::{Field, Problem, Record, is_label};
+use goreecloud_vault_records::{Field, Problem, Record, is_label, label_of};
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -69,10 +69,44 @@ struct Read {
     kind: Kind,
     title: String,
     fields: Vec<Field>,
-    /// What a person added to a login in the app and named. This preview of the
-    /// command line leaves it as it is, and tells nobody what is in it.
-    own: Vec<Own>,
+    /// The fields that a person added to a login, as the app calls them. Here
+    /// each has a label too.
+    own: Vec<Called>,
     changed: u64,
+}
+
+/// A field that a person added to a login and named.
+struct Called {
+    label: String,
+    name: String,
+    covered: bool,
+}
+
+/// What a login has here besides its title.
+const LOGIN: [&str; 4] = ["login", "site", "note", "password"];
+
+/// A label for each field that a person named, in the same order. Two of them
+/// never get the same one, and none gets that of another field of a login.
+fn labels(own: &[Own]) -> Vec<Called> {
+    let mut all: Vec<Called> = Vec::new();
+    for own in own {
+        let wanted = label_of(&own.name).unwrap_or_else(|| "field".into());
+        let taken = |label: &str| {
+            LOGIN.contains(&label)
+                || label.starts_with(RESERVED)
+                || all.iter().any(|one| one.label == label)
+        };
+        let others = (2..).map(|number| format!("{wanted}-{number}"));
+        let mut labels = std::iter::once(wanted.clone()).chain(others);
+        all.push(Called {
+            label: labels
+                .find(|label| !taken(label))
+                .unwrap_or_else(|| wanted.clone()),
+            name: own.name.clone(),
+            covered: own.covered,
+        });
+    }
+    all
 }
 
 pub struct Store {
@@ -125,6 +159,14 @@ fn entry(problem: EntryProblem) -> String {
         Part::Password => "password",
     };
     format!("The {part} {what}.")
+}
+
+/// How the app calls a field that got its label here: `student-number` is
+/// "Student number" there.
+fn spoken(label: &str) -> String {
+    let mut name = label.replace('-', " ");
+    name[..1].make_ascii_uppercase();
+    name
 }
 
 pub fn field(label: &str, text: &str, secret: bool) -> Field {
@@ -196,13 +238,19 @@ impl Store {
                 ("note", Part::Note, true),
                 ("password", Part::Password, true),
             ];
+            let mut fields: Vec<_> = parts
+                .map(|(label, part, secret)| field(label, entry.get(part), secret))
+                .into();
+            let own = labels(entry.own());
+            // The app never said that programs and assistants may see one that is not
+            // covered there. So each of them is a secret here.
+            let more = own.iter().zip(entry.own());
+            fields.extend(more.map(|(named, own)| field(&named.label, &own.text, true)));
             return Some(Read {
                 kind: Kind::Password,
                 title: entry.get(Part::Name).into(),
-                fields: parts
-                    .map(|(label, part, secret)| field(label, entry.get(part), secret))
-                    .into(),
-                own: entry.own().to_vec(),
+                fields,
+                own,
                 changed: entry.changed,
             });
         }
@@ -235,13 +283,6 @@ impl Store {
             let record = Record::new(&read.title, fields, now).map_err(record)?;
             return Ok(record.to_bytes());
         }
-        let known = ["login", "site", "note", "password"];
-        if let Some(other) = read.fields.iter().find(|f| !known.contains(&&*f.label)) {
-            return Err(format!(
-                "A password has the fields login, site, note and password, but not {}. For more, add a record of your own: gc-vault add other",
-                other.label
-            ));
-        }
         let get = |label| {
             let found = read.fields.iter().find(|field| field.label == label);
             found.map_or("", |field| &**field.text)
@@ -254,10 +295,21 @@ impl Store {
             get("password"),
         ];
         let made = Entry::new(parts, now).map_err(entry)?;
-        let made = made.with_own(read.own.clone());
-        Ok(made
-            .map_err(|_| "This is more than one password can hold.")?
-            .to_bytes())
+        let more = read.fields.iter().filter(|f| !LOGIN.contains(&&*f.label));
+        let more = more.map(|field| {
+            let named = read.own.iter().find(|own| own.label == field.label);
+            Own {
+                name: named.map_or_else(|| spoken(&field.label), |own| own.name.clone()),
+                text: field.text.clone(),
+                covered: named.map_or(field.secret, |own| own.covered),
+            }
+        });
+        let made = made.with_own(more.collect()).map_err(|why| match why {
+            OwnProblem::Hidden(_) => "A field has a character that nobody can see.",
+            OwnProblem::Twice(_) => "The app would show two fields with the same name.",
+            _ => "That is more than one password can hold.",
+        })?;
+        Ok(made.to_bytes())
     }
 
     /// By title.
