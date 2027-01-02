@@ -551,6 +551,7 @@ internal class Keeper(private val app: Application) {
 
     private fun codesOpened(now: Shown) {
         if (now.codes.lock == "open") help = help.takeIf { it != "codes" }
+        follow(now)
         val (secret, window) = (now.sealCodes ?: return goOn(now)) to (front ?: return goOn(now))
         fingerForCodes.seal(window, secret) { sealed ->
             secret.fill(0)
@@ -565,6 +566,32 @@ internal class Keeper(private val app: Application) {
             changing = false
             ask("new-passphrase")
         }
+    }
+
+    // Codes of another password manager get the same lock.
+
+    fun moveCodes() = ask("codes-move-in", slow = true, then = ::follow)
+
+    /** Vault decides what comes next: the lock, the end, or what went wrong. */
+    fun follow(now: Shown) {
+        val next = when (now.page) {
+            "codes-in" -> Spot.CodesIn
+            "codes-first" -> if (now.waiting?.things == null) Spot.CodesFirst else Spot.FileFirst
+            "codes-moved" -> Spot.CodesMoved
+            "found" -> Spot.Found
+            "moved" -> Spot.Moved
+            else -> return
+        }
+        if (!now.open || !spot.isStep || spot == next) return
+        arrive(next)
+        if (now.page == "codes-first" && now.codes.finger == "ready") openCodesWithFinger()
+    }
+
+    /** One step back. What was found stays, because nothing was decided yet. */
+    fun back(from: Spot) {
+        val up = from.up ?: Spot.Dashboard
+        if (from != Spot.CodesFirst && from != Spot.FileFirst) return go(up)
+        if (!busy) ask("code-leave", then = ::follow)
     }
 
     fun openCodesWithFinger() {
@@ -796,9 +823,7 @@ internal class Keeper(private val app: Application) {
         }
     }.getOrNull() ?: "The file"
 
-    fun bringIn(folders: Boolean) = ask("bring-in", "folders" to folders, slow = true) {
-        if (it.moved != null) arrive(Spot.Moved)
-    }
+    fun bringIn(folders: Boolean) = ask("bring-in", "folders" to folders, slow = true, then = ::follow)
 
     fun deleteExport() {
         val old = export ?: return

@@ -54,7 +54,9 @@ jobs:
           VAULT_PICTURES="$PWD/pictures" /usr/bin/python3 -I -B tests/window.py target/debug/goreecloud-vault
       - name: Move in from another app, and share a Wi-Fi
         run: VAULT_PICTURES="$PWD/pictures" /usr/bin/python3 -I -B tests/moving.py target/debug/goreecloud-vault
-      - name: Add, use, change and remove one-time codes
+      - name: Build a vault in which codes of another app lie covered
+        run: cargo +1.99.1 build --locked --manifest-path ../shared/Cargo.toml --example covered_codes
+      - name: Add, use, change and remove one-time codes, and let covered ones move
         run: VAULT_PICTURES="$PWD/pictures" /usr/bin/python3 -I -B tests/codes.py target/debug/goreecloud-vault
       - name: Open it on GNOME, and take pictures of the screen
         run: VAULT_PICTURES="$PWD/pictures" /usr/bin/python3 -I -B tests/gnome.py target/debug/goreecloud-vault

@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// One-time codes that came from another password manager: which ones get their own
+// lock, that lock, and the end.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { At, State } from "state.slint";
+import { Heading, Look, Press, Status, Words } from "parts.slint";
+import { Rule, Tile } from "rows.slint";
+import { Main, Old, Older, Other, Shut } from "codes.slint";
+import { Section, Two-lines, Way-back } from "moving.slint";
+
+/// A login whose code moves. Nothing of the code is shown.
+component Mover inherits VerticalLayout {
+    in property <string> name;
+    in property <string> text;
+    in property <string> letter;
+    vertical-stretch: 0;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text == "" ? root.name : root.name + ", " + root.text;
+    HorizontalLayout {
+        min-height: 66px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Tile { kind: 0; letter: root.letter; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.name; color: Theme.text; font-size: 17px; font-weight: 650; overflow: elide; min-width: 40px; accessible-role: none; }
+            if root.text != "" : Text { text: root.text; color: Theme.soft; font-size: 15px; overflow: elide; min-width: 40px; accessible-role: none; }
+        }
+    }
+    Rule { }
+}
+
+export component Codes-in inherits VerticalLayout {
+    in property <bool> narrow;
+    property <length> side: root.narrow ? 36px : 48px;
+    ScrollView {
+        vertical-stretch: 1;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, page.preferred-height);
+        page := VerticalLayout {
+            x: 0;
+            width: parent.visible-width;
+            alignment: start;
+            padding: root.side;
+            padding-top: root.narrow ? 20px : 28px;
+            padding-bottom: 20px;
+            Way-back { text: "Dashboard"; spoken: "Back to the dashboard"; clicked => { State.visit(At.dashboard); } }
+            Heading { text: "Move these codes to TOTP"; accessible-live-region: polite; }
+            Rectangle { height: 8px; }
+            HorizontalLayout {
+                Words { max-width: 760px; horizontal-stretch: 1; text: "They came from another app and lie covered beside your passwords. At TOTP they get a lock of their own, and Vault makes the codes."; font-size: 16px; color: Theme.soft; }
+                Rectangle { horizontal-stretch: 0; }
+            }
+            Rectangle { height: root.narrow ? 16px : 26px; }
+            HorizontalLayout {
+                spacing: root.narrow ? 40px : 56px;
+                Section {
+                    title: State.moving-codes.length == 0 ? "None moves" : State.moving-codes.length == 1 ? "This one moves" : "These " + State.moving-codes.length + " move";
+                    for one in State.moving-codes : Mover { name: one.name; text: one.user; letter: one.letter; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    if State.other-codes.length > 0 : Section {
+                        title: "Different";
+                        for one in State.other-codes : Two-lines { title: one.title; text: one.text; }
+                    }
+                    if State.other-codes.length > 0 : Rectangle { height: 20px; }
+                    Words { text: "Backups from before still have them beside the passwords. Make a new one afterwards."; font-size: 16px; font-weight: 600; color: Theme.warning; }
+                }
+            }
+        }
+    }
+    Rule { }
+    VerticalLayout {
+        padding-left: root.side;
+        padding-right: root.side;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 8px;
+        if State.note != "" : Status { text: State.note; tone: State.tone; }
+        HorizontalLayout {
+            height: 52px;
+            spacing: 12px;
+            alignment: end;
+            if State.move-codes-text == "" : Main { text: "Nothing can move. Go back"; clicked => { State.visit(At.dashboard); } }
+            if State.move-codes-text != "" : Other { text: "Not now"; enabled: !State.busy; clicked => { State.visit(At.dashboard); } }
+            if State.move-codes-text != "" : Main { text: State.busy ? "One moment" : State.move-codes-text; enabled: !State.busy; clicked => { State.move-codes-in(); } }
+        }
+    }
+}
+
+/// The lock of the codes, on the way to something else.
+export component Codes-first inherits Rectangle {
+    in property <bool> narrow;
+    in property <bool> low;
+    if State.code-copies.length > 0 : Old { narrow: root.narrow; low: root.low; }
+    if State.code-copies.length == 0 && State.first-older : Older { waited: true; narrow: root.narrow; low: root.low; }
+    if State.code-copies.length == 0 && !State.first-older : Shut { does: State.first-does; low: root.low; }
+}
+
+export component Codes-moved inherits Rectangle {
+    property <bool> one: State.codes-moved-one;
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: 480px;
+                spacing: 14px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 116px;
+                        height: 116px;
+                        border-radius: 58px;
+                        background: Theme.tonal;
+                        Image { source: @image-url("art/check.svg"); width: 60px; height: 60px; colorize: Theme.positive; accessible-role: none; }
+                    }
+                }
+                Rectangle { height: 4px; }
+                Words { text: State.codes-moved-title; font-size: 30px; font-weight: 700; horizontal-alignment: center; accessible-live-region: polite; }
+                Words { text: root.one ? "It has a lock of its own, and is still with its login." : "They have a lock of their own. Each is still with its login."; color: Theme.soft; horizontal-alignment: center; }
+                Words { text: root.one ? "Backups from before still have it beside the passwords. Make a new one." : "Backups from before still have them beside the passwords. Make a new one."; font-size: 16px; font-weight: 600; color: Theme.warning; horizontal-alignment: center; }
+                Status { text: State.note; tone: State.tone; font-size: 16px; horizontal-alignment: center; }
+                Main { text: "Make a backup"; clicked => { State.open-backups(); } }
+                HorizontalLayout { alignment: center; Press { text: "See the codes"; look: Look.link; size: 17px; height: 52px; clicked => { State.visit(At.totp); } } }
+            }
+        }
+    }
+}

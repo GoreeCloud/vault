@@ -132,6 +132,7 @@ internal fun Dashboard(
                 "twice" -> COPY to "twice"
                 "weak" -> "M12 3.5L21.5 20H2.5ZM12 9.5V14M12 17V17.1" to "weak"
                 "soon" -> CLOCK to "soon"
+                "codes" -> Spot.Totp.icon to null
                 else -> BOX to null
             }
             Row(
@@ -139,7 +140,11 @@ internal fun Dashboard(
                     .fillMaxWidth()
                     .ruled()
                     .clickable(role = Role.Button) {
-                        if (only == null) keeper.go(Spot.Backups) else keeper.go(Spot.Search, Filters(only = setOf(only)))
+                        when {
+                            only != null -> keeper.go(Spot.Search, Filters(only = setOf(only)))
+                            look.what == "codes" -> keeper.go(Spot.CodesIn)
+                            else -> keeper.go(Spot.Backups)
+                        }
                     }
                     .heightIn(min = 66.dp)
                     .padding(SIDE, 9.dp),

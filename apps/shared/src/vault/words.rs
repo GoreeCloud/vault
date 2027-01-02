@@ -88,7 +88,7 @@ pub fn explain(error: LiveError) -> &'static str {
 }
 
 /// After these, only opening the vault again shows what is stored.
-pub(super) fn uncertain(error: LiveError) -> bool {
+pub(crate) fn uncertain(error: LiveError) -> bool {
     use StoreError::*;
     let LiveError::Store(error) = error else {
         return false;

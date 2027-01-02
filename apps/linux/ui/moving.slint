@@ -8,7 +8,7 @@ import { Heading, Look, Press, Status, Words } from "parts.slint";
 import { Icons } from "icons.slint";
 import { Rule } from "rows.slint";
 
-component Two-lines inherits VerticalLayout {
+export component Two-lines inherits VerticalLayout {
     in property <string> title;
     in property <string> text;
     vertical-stretch: 0;
@@ -24,7 +24,7 @@ component Two-lines inherits VerticalLayout {
     Rule { }
 }
 
-component Section inherits VerticalLayout {
+export component Section inherits VerticalLayout {
     in property <string> title;
     alignment: start;
     horizontal-stretch: 1;
@@ -157,7 +157,7 @@ export component Found inherits VerticalLayout {
                         HorizontalLayout {
                             height: root.narrow ? 48px : 54px;
                             spacing: 14px;
-                            VerticalLayout { alignment: center; Image { source: Icons.kinds[one.kind]; width: 24px; height: 24px; colorize: Theme.brand; accessible-role: none; } }
+                            VerticalLayout { alignment: center; Image { source: one.kind < 0 ? @image-url("art/totp.svg") : Icons.kinds[one.kind]; width: 24px; height: 24px; colorize: Theme.brand; accessible-role: none; } }
                             Text { text: one.name; color: Theme.text; font-size: 17px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; accessible-role: none; }
                             Text { text: one.count; color: Theme.soft; font-size: 16px; vertical-alignment: center; accessible-role: none; }
                         }
@@ -219,12 +219,13 @@ export component Moved inherits Rectangle {
                 }
                 Rectangle { height: 4px; }
                 Words { text: State.moved-title; font-size: 30px; font-weight: 700; horizontal-alignment: center; accessible-live-region: polite; }
-                if State.export-name != "" : Words { text: "Now the other file has to go. It shows all of your passwords to anyone who opens it."; color: Theme.soft; horizontal-alignment: center; }
+                if State.moved-codes != "" : Words { text: State.moved-codes; font-weight: 650; horizontal-alignment: center; }
+                if State.export-name != "" : Words { text: State.moved-codes == "" ? "Now the other file has to go. It shows all of your passwords to anyone who opens it." : "Now the other file has to go. It shows all of your passwords and codes to anyone who opens it."; color: Theme.soft; horizontal-alignment: center; }
                 if State.export-name != "" : Words { text: State.export-name; font-weight: 650; horizontal-alignment: center; wrap: char-wrap; }
                 if State.export-name != "" : Press { text: "Delete the file"; look: Look.primary; size: 17px; height: 56px; clicked => { State.delete-export(); } }
                 Status { text: State.note; tone: State.tone; font-size: 16px; horizontal-alignment: center; }
                 HorizontalLayout { alignment: center; Press { text: "Look at the vault"; look: Look.link; size: 16px; clicked => { State.visit(At.dashboard); } } }
-                Words { text: "Keep the other app until you have tried a few logins. Copies of the file can also be in your mail, in a cloud or in the trash."; font-size: 15px; color: Theme.soft; horizontal-alignment: center; }
+                Words { text: (State.moved-codes == "" ? "Keep the other app until you have tried a few logins." : "Keep the other app until you have tried a few logins and codes.") + " Copies of the file can also be in your mail, in a cloud or in the trash."; font-size: 15px; color: Theme.soft; horizontal-alignment: center; }
             }
         }
     }

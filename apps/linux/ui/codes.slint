@@ -90,13 +90,15 @@ component Middle inherits VerticalLayout {
     }
 }
 
-component Main inherits Press { look: Look.primary; size: 17px; side: 26px; height: 52px; }
-component Other inherits Press { size: 17px; side: 26px; height: 52px; }
+export component Main inherits Press { look: Look.primary; size: 17px; side: 26px; height: 52px; }
+export component Other inherits Press { size: 17px; side: 26px; height: 52px; }
 
-component Shut inherits Middle {
+export component Shut inherits Middle {
+    /// What goes on once they are open. Empty if that is all.
+    in property <string> does;
     icon: @image-url("art/totp.svg");
-    title: "Open your codes";
-    text: "Your passwords are open. The codes have a lock of their own, and stay open until Vault locks.";
+    title: root.does == "" ? "Open your codes" : "Open the lock of your codes";
+    text: root.does == "" ? "Your passwords are open. The codes have a lock of their own, and stay open until Vault locks." : State.first-why;
     phrase := Field {
         label: "Your passphrase, once more";
         kind: InputType.password;
@@ -108,12 +110,13 @@ component Shut inherits Middle {
     function open() {
         if (phrase.text != "") { State.open-codes(phrase.text); phrase.text = ""; }
     }
-    Main { text: State.busy ? "One moment" : "Open the codes"; enabled: !State.busy; clicked => { open(); } }
+    Main { text: State.busy ? "One moment" : root.does == "" ? "Open the codes" : "Open it and " + root.does; enabled: !State.busy; clicked => { open(); } }
+    if root.does != "" : Press { text: "Cancel"; look: Look.link; size: 17px; height: 52px; enabled: !State.busy; clicked => { State.list-codes(); } }
     Status { text: State.note; tone: State.tone; min-height: 22px; horizontal-alignment: center; }
 }
 
 /// As for the vault itself: Vault never goes on with an old file by itself.
-component Old inherits Sheet {
+export component Old inherits Sheet {
     // There is nowhere to go back to: the codes stay shut until somebody chose.
     back: "";
     title: "These are not your latest codes";
@@ -144,8 +147,11 @@ component Old inherits Sheet {
 }
 
 /// For a vault that is older than its codes.
-component Older inherits Sheet {
+export component Older inherits Sheet {
     title: "A lock for your codes";
+    /// Something else waits for it.
+    in property <bool> waited;
+    back: root.waited ? State.first-back : "TOTP";
     left => { State.list-codes(); }
     function make() { State.make-codes(phrase.text, paper.text); }
     HorizontalLayout {

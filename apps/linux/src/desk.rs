@@ -75,7 +75,7 @@ pub fn tone(tone: Tone) -> i32 {
     }
 }
 
-fn letter(name: &str) -> SharedString {
+pub fn letter(name: &str) -> SharedString {
     let first = name.trim().chars().next();
     first.map_or_else(SharedString::default, |c| {
         c.to_uppercase().collect::<String>().into()
@@ -161,6 +161,12 @@ impl Desk {
         state.set_aside(Aside::None);
         state.set_menu(Menu::None);
         codes::leave(app);
+    }
+
+    fn open_backups(&mut self, app: &App) {
+        self.visit(app, At::Settings);
+        State::get(app).set_part(1);
+        self.ask(Ask::Go(vault::Page::Backups));
     }
 
     fn visit(&mut self, app: &App, at: At) {
@@ -369,6 +375,7 @@ impl Desk {
                 LookAt::Weak => 1,
                 LookAt::Soon => 2,
                 LookAt::Backup => 3,
+                LookAt::Codes => 4,
             },
         })));
         state.set_kinds(model(KINDS.iter().map(|(kind, _, many)| Sort {
@@ -619,15 +626,35 @@ fn moving(app: &App, desk: &Desk, view: &View) {
         state.set_found_from((&found.from).into());
         state.set_found_title(slint::format!("{} found", places::things(found.all)));
         state.set_found_new(found.new as i32);
-        state.set_found_kinds(model(found.kinds.iter().filter_map(|&(kind, count)| {
-            let at = places::index(Some(kind))?;
-            let (_, one, many) = KINDS[at];
-            Some(Amount {
-                name: if count == 1 { one } else { many }.into(),
-                count: count as i32,
-                kind: at as i32,
+        let mut kinds: Vec<_> = found
+            .kinds
+            .iter()
+            .filter_map(|&(kind, count)| {
+                let at = places::index(Some(kind))?;
+                let (_, one, many) = KINDS[at];
+                Some(Amount {
+                    name: if count == 1 { one } else { many }.into(),
+                    count: count as i32,
+                    kind: at as i32,
+                })
             })
-        })));
+            .collect();
+        if found.codes > 0 {
+            let last = found.kinds.last();
+            let other = last.is_some_and(|(kind, _)| *kind == Kind::Other);
+            let codes = Amount {
+                name: if found.codes == 1 {
+                    "One-time code"
+                } else {
+                    "One-time codes"
+                }
+                .into(),
+                count: found.codes as i32,
+                kind: -1,
+            };
+            kinds.insert(kinds.len() - usize::from(other), codes);
+        }
+        state.set_found_kinds(model(kinds));
         state.set_found_notes(model(found.notes.iter().map(|note| Line {
             title: (&note.title).into(),
             text: (&note.text).into(),
@@ -637,6 +664,11 @@ fn moving(app: &App, desk: &Desk, view: &View) {
     state.set_moved_title(match view.moved {
         Some(1) => "1 thing is in your vault".into(),
         count => slint::format!("{} things are in your vault", count.unwrap_or_default()),
+    });
+    state.set_moved_codes(match view.moved_codes {
+        0 => SharedString::default(),
+        1 => "1 one-time code is at TOTP, behind its own lock.".into(),
+        n => slint::format!("{n} one-time codes are at TOTP, behind their own lock."),
     });
     let export = desk.export.as_ref().map(Export::name);
     state.set_export_name(export.unwrap_or_default().into());
@@ -792,16 +824,18 @@ pub fn connect(app: &App, asks: &Sender<Ask>) {
         desk.fill_folder(app);
     });
     on!(on_look, |app, desk, at| {
-        let only = desk.looks.get(at as usize).and_then(places::about);
+        let look = desk.looks.get(at as usize);
+        let only = look.and_then(places::about);
         if only.is_some() {
             desk.visit(app, At::Search);
             desk.narrow.only = only;
+        } else if look.is_some_and(|look| look.what == LookAt::Codes) {
+            desk.ask(Ask::Go(vault::Page::CodesIn));
         } else {
-            desk.visit(app, At::Settings);
-            State::get(app).set_part(1);
-            desk.ask(Ask::Go(vault::Page::Backups));
+            desk.open_backups(app);
         }
     });
+    on!(on_open_backups, |app, desk| desk.open_backups(app));
     on!(on_open, |app, desk, id| {
         let id = id as u32;
         match desk.folder.filter(|_| desk.at == At::Folders) {

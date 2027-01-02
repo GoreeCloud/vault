@@ -5,7 +5,7 @@ use goreecloud_vault_app::codes::{Function, Other, Problem, Typed};
 use goreecloud_vault_app::vault::{
     Ask, Asking, Blank, Capture, Code, CodeAsk, CodeRow, Codes, CodesLock, Effect, Finger, Give,
     Home, Line, LookAt, New as NewPasskey, Page, PasskeyAsk, PasskeyRow, Place, Recipe, Row,
-    Secret, Setting, Tone, Vault, View, Website, WebsiteAsk,
+    Secret, Setting, Tone, Vault, View, Waiting, Website, WebsiteAsk,
 };
 use goreecloud_vault_passwords::Kinds;
 use goreecloud_vault_records::kinds::{Form, Kind};
@@ -132,6 +132,7 @@ enum Message {
         login: Option<u32>,
     },
     CodeLeave {},
+    CodesMoveIn {},
     /// Without a number it is the one that is new.
     CodeCopy {
         id: Option<u32>,
@@ -373,6 +374,7 @@ enum Tab {
     Backups,
     Settings,
     Screenshots,
+    CodesIn,
 }
 
 #[derive(Deserialize)]
@@ -428,6 +430,7 @@ impl From<Message> for Ask {
                 Tab::Backups => Page::Backups,
                 Tab::Settings => Page::Settings,
                 Tab::Screenshots => Page::Screenshots,
+                Tab::CodesIn => Page::CodesIn,
             }),
             Message::Search { text } => Self::Search(text),
             Message::Pick { id } => Self::Pick(id),
@@ -486,6 +489,7 @@ impl From<Message> for Ask {
             })),
             Message::CodeKeep { login } => Self::Code(CodeAsk::Keep(login)),
             Message::CodeLeave {} => Self::Code(CodeAsk::Leave),
+            Message::CodesMoveIn {} => Self::Code(CodeAsk::MoveIn),
             Message::CodeCopy { id } => Self::Code(CodeAsk::Copy(id)),
             Message::CodeManage { id } => Self::Code(CodeAsk::Manage(id)),
             Message::CodeEdit {
@@ -1012,9 +1016,26 @@ struct Found<'a> {
     from: &'a str,
     all: usize,
     new: usize,
+    codes: usize,
     kinds: Vec<Many<'a>>,
     notes: Vec<Words<'a>>,
     folders: &'a [String],
+}
+
+/// Codes that lie covered, and what would happen with each.
+#[derive(Serialize)]
+struct CodesIn<'a> {
+    moving: Vec<Words<'a>>,
+    different: Vec<Words<'a>>,
+    doubles: usize,
+}
+
+/// What goes on once the codes are open.
+#[derive(Serialize)]
+struct Waits {
+    codes: usize,
+    /// Only if a file is brought in.
+    things: Option<usize>,
 }
 
 /// A Wi-Fi, for somebody else's camera. Each row of the code is a text of 0 and 1.
@@ -1096,6 +1117,9 @@ struct Answer<'a> {
     blanks: Vec<Empty<'a>>,
     found: Option<Found<'a>>,
     moved: Option<usize>,
+    moved_codes: usize,
+    codes_in: Option<CodesIn<'a>>,
+    waiting: Option<Waits>,
     shared: Option<Shared<'a>>,
     /// Passkeys whose login is gone.
     loose: Vec<Passkey<'a>>,
@@ -1156,6 +1180,9 @@ impl<'a> Answer<'a> {
                 Page::Found => "found",
                 Page::Moved => "moved",
                 Page::Share => "share",
+                Page::CodesIn => "codes-in",
+                Page::CodesFirst => "codes-first",
+                Page::CodesMoved => "codes-moved",
             },
             tone: tone(view.note.tone),
             note: &view.note.text,
@@ -1212,6 +1239,7 @@ impl<'a> Answer<'a> {
                         LookAt::Twice => "twice",
                         LookAt::Weak => "weak",
                         LookAt::Soon => "soon",
+                        LookAt::Codes => "codes",
                         LookAt::Backup => "backup",
                     },
                     title: &look.title,
@@ -1237,6 +1265,7 @@ impl<'a> Answer<'a> {
                 from: &found.from,
                 all: found.all,
                 new: found.new,
+                codes: found.codes,
                 kinds: found
                     .kinds
                     .iter()
@@ -1256,6 +1285,22 @@ impl<'a> Answer<'a> {
                 folders: &found.folders,
             }),
             moved: view.moved,
+            moved_codes: view.moved_codes,
+            codes_in: view.codes_in.as_ref().map(|codes| CodesIn {
+                moving: words(&codes.moving),
+                different: words(&codes.different),
+                doubles: codes.doubles,
+            }),
+            waiting: view.waiting.map(|waiting| match waiting {
+                Waiting::Codes(codes) => Waits {
+                    codes,
+                    things: None,
+                },
+                Waiting::File { things, codes, .. } => Waits {
+                    codes,
+                    things: Some(things),
+                },
+            }),
             shared: view.shared.as_ref().map(|shared| Shared {
                 network: &shared.network,
                 password: shared.password.as_deref().map(String::as_str),

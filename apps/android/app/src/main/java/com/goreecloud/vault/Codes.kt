@@ -193,7 +193,7 @@ private fun named(code: OneTime) = if (code.account.isEmpty()) code.service else
 
 /** The lock of the codes, in its place or on a page of its own. */
 @Composable
-internal fun ClosedCodes(keeper: Keeper, shown: Shown, modifier: Modifier = Modifier) {
+internal fun ClosedCodes(keeper: Keeper, shown: Shown, modifier: Modifier = Modifier, waiting: Waiting? = null) {
     val colors = LocalColors.current
     val codes = shown.codes
     if (codes.copies.isNotEmpty()) {
@@ -208,19 +208,25 @@ internal fun ClosedCodes(keeper: Keeper, shown: Shown, modifier: Modifier = Modi
             Disc(
                 PRINT,
                 modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = keeper::openCodesWithFinger)
-                    .semantics { contentDescription = "Show your codes with your fingerprint" },
+                    .semantics { contentDescription = if (waiting == null) "Show your codes with your fingerprint" else "Use your fingerprint" },
             )
         }
         Title(
             when {
                 changing -> "First open your codes"
+                waiting != null && finger -> "Touch to ${does(waiting)}"
+                waiting != null -> "Open the lock of your codes"
                 finger -> "Touch to see your codes"
                 else -> "Open your codes"
             },
             size = 24,
         )
         Say(
-            if (changing) "They get the new passphrase and the new recovery key too." else "Your passwords are open. The codes have a lock of their own, and stay open until Vault locks.",
+            when {
+                changing -> "They get the new passphrase and the new recovery key too."
+                waiting == null -> "Your passwords are open. The codes have a lock of their own, and stay open until Vault locks."
+                else -> why(waiting)
+            },
             color = colors.soft, align = TextAlign.Center,
         )
         if (shown.note.isNotEmpty()) Said(shown, align = TextAlign.Center)
@@ -230,7 +236,10 @@ internal fun ClosedCodes(keeper: Keeper, shown: Shown, modifier: Modifier = Modi
             val field = rememberText()
             val open = { keeper.openCodes(field.text.toString()) }
             Field("Passphrase", field, Typing.HIDDEN, onDone = open) { keeper.touch() }
-            Press(if (keeper.busy) "Opening" else "Open the codes", Modifier.fillMaxWidth(), onClick = open)
+            Press(
+                if (keeper.busy) "Opening" else if (waiting == null) "Open the codes" else "Open it and ${does(waiting)}",
+                Modifier.fillMaxWidth(), onClick = open,
+            )
             if (codes.finger == "ready") Link("Use the fingerprint") { typing = false }
         }
     }
@@ -250,7 +259,7 @@ private fun OldCodes(keeper: Keeper, shown: Shown, modifier: Modifier) = Column(
         }
     }
     Said(shown)
-    Press(if (keeper.busy) "Working" else "Restore this copy", Modifier.fillMaxWidth()) { keeper.ask("codes-restore", slow = true) }
+    Press(if (keeper.busy) "Working" else "Restore this copy", Modifier.fillMaxWidth()) { keeper.ask("codes-restore", slow = true, then = keeper::follow) }
 }
 
 /** On the page of a login: that it has a code, or the code itself. */
@@ -680,19 +689,22 @@ private fun NoCamera(keeper: Keeper, window: MainActivity) = Told(
 /** For a vault that is older than its codes. */
 @Composable
 private fun SecondLock(keeper: Keeper, shown: Shown) = Beneath("A lock for your codes", keeper::codeBefore) {
+    Column(Modifier.padding(SIDE, 22.dp), Arrangement.spacedBy(16.dp)) { MakeTheLock(keeper, shown) }
+}
+
+@Composable
+internal fun MakeTheLock(keeper: Keeper, shown: Shown) {
     val soft = LocalColors.current.soft
     val phrase = rememberText()
     val paper = rememberText()
     val make = { keeper.makeCodes(phrase.text.toString(), paper.text.toString()) }
-    Column(Modifier.padding(SIDE, 22.dp), Arrangement.spacedBy(16.dp)) {
-        Say(
-            "This vault is from an earlier preview. Before the first code, Vault makes a second lock for the codes. The same passphrase and the same paper open it.",
-            size = 17, color = soft,
-        )
-        Field("Your passphrase", phrase, Typing.HIDDEN) { keeper.touch() }
-        Field("The recovery key from your paper", paper, Typing.SECRET, mono = true, onDone = make) { keeper.touch() }
-        Say("Eight groups of four. Spaces, dashes and small letters do not matter.", size = 15, color = soft)
-        if (shown.note.isNotEmpty()) Said(shown)
-        Press(if (keeper.busy) "Working" else "Make the lock", Modifier.fillMaxWidth(), onClick = make)
-    }
+    Say(
+        "This vault is from an earlier preview. Before the first code, Vault makes a second lock for the codes. The same passphrase and the same paper open it.",
+        size = 17, color = soft,
+    )
+    Field("Your passphrase", phrase, Typing.HIDDEN) { keeper.touch() }
+    Field("The recovery key from your paper", paper, Typing.SECRET, mono = true, onDone = make) { keeper.touch() }
+    Say("Eight groups of four. Spaces, dashes and small letters do not matter.", size = 15, color = soft)
+    if (shown.note.isNotEmpty()) Said(shown)
+    Press(if (keeper.busy) "Working" else "Make the lock", Modifier.fillMaxWidth(), onClick = make)
 }

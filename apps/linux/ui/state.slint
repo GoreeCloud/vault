@@ -2,7 +2,7 @@
 import { Cell } from "parts.slint";
 
 export enum Place { setting-up, locked, open, old-file }
-export enum Page { passwords, edit, backups, settings, screenshots, found, moved, share }
+export enum Page { passwords, edit, backups, settings, screenshots, found, moved, share, codes-in, codes-first, codes-moved }
 /// The places that the sidebar leads to, and the search.
 export enum At { dashboard, logins, send, generator, totp, favorites, types, folders, collections, hidden, settings, search }
 /// What is open in front of a place.
@@ -20,10 +20,11 @@ export struct Picked {
 export struct Part { label: string, name: string, text: string, secret: bool, shown: bool }
 /// A field of the form for it. `form` is 0 for one line, 1 for several, 2 for a choice.
 export struct Blank { name: string, text: string, form: int, secret: bool, choices: [string] }
-/// `what` is 0 for a password that is used twice, 1 weak, 2 runs out soon, 3 the backup.
+/// `what` is 0 for a password that is used twice, 1 weak, 2 runs out soon, 3 the backup,
+/// 4 codes that need their own lock.
 export struct Glance { title: string, text: string, what: int }
 export struct Sort { name: string, count: int }
-/// The same with the number of its drawing in `Icons.kinds`.
+/// The same with the number of its drawing in `Icons.kinds`, or -1 for one-time codes.
 export struct Amount { name: string, count: int, kind: int }
 export struct Folder { id: int, name: string, about: string }
 export struct Offer { text: string, on: bool, icon: int }
@@ -140,6 +141,22 @@ export global State {
     in property <[Line]> found-notes;
     in property <string> found-folders;
     in property <string> moved-title;
+    /// How many of them are one-time codes, in words. Empty without any.
+    in property <string> moved-codes;
+    /// Codes that lie covered, by the names of their logins.
+    in property <[Row]> moving-codes;
+    in property <[Line]> other-codes;
+    /// What would happen, as its button says it. Empty if nothing can move.
+    in property <string> move-codes-text;
+    /// What goes on once the codes are open, and why they have to be.
+    in property <string> first-does;
+    in property <string> first-why;
+    in property <string> first-back;
+    /// This vault has no lock for codes yet.
+    in property <bool> first-older;
+    in property <string> codes-moved-title;
+    /// Only one code moved.
+    in property <bool> codes-moved-one;
     /// The file that is still there. Empty without one.
     in property <string> export-name;
 
@@ -230,6 +247,9 @@ export global State {
     callback choose-file();
     callback bring-in(bool);
     callback delete-export();
+    callback move-codes-in();
+    /// The part of the settings with the backups.
+    callback open-backups();
     callback open-codes(string);
     callback make-codes(string, string);
     callback pick-code-copy(int);

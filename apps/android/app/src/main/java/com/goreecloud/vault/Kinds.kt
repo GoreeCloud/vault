@@ -63,6 +63,12 @@ internal sealed class Spot(val name: String, val icon: String = "", val page: St
     data object MoveIn : Spot("Move in", page = "settings")
     data object Found : Spot("What was found", page = "settings")
     data object Moved : Spot("Done", page = "settings")
+    data object CodesIn : Spot("Codes", page = "codes-in")
+
+    /** The lock of the codes has to be open first, for codes that are here or for those of a file. */
+    data object CodesFirst : Spot("Codes")
+    data object FileFirst : Spot("What was found")
+    data object CodesMoved : Spot("Done")
     data class OfKind(val word: String) : Spot(kind(word)?.many ?: "Items")
     data class InFolder(val id: Int) : Spot("Folder")
 
@@ -74,12 +80,15 @@ internal sealed class Spot(val name: String, val icon: String = "", val page: St
             is InFolder -> Folders
             Icons, Assistant, Labs, MoveIn -> Settings
             Found -> MoveIn
+            CodesFirst -> CodesIn
+            FileFirst -> Found
             else -> Dashboard
         }
 }
 
 /** One thing after the other, without the buttons that lead elsewhere. */
-internal val Spot.isStep get() = this == Spot.MoveIn || this == Spot.Found || this == Spot.Moved
+internal val Spot.isStep
+    get() = this in setOf(Spot.MoveIn, Spot.Found, Spot.Moved, Spot.CodesIn, Spot.CodesFirst, Spot.FileFirst, Spot.CodesMoved)
 
 /** The four buttons, and the sidebar. */
 internal val BUTTONS get() = listOf(Spot.Dashboard, Spot.Logins, Spot.Send, Spot.Generator)

@@ -127,10 +127,17 @@ internal data class Found(
     val from: String,
     val all: Int,
     val new: Int,
+    val codes: Int,
     val kinds: List<Pair<String, Int>>,
     val notes: List<Line>,
     val folders: List<String>,
 )
+
+/** One-time codes that lie covered beside their logins, and what happens with each. */
+internal data class CodesIn(val moving: List<Line>, val different: List<Line>, val doubles: Int)
+
+/** What goes on once the codes are open. Without `things` it is about codes that are here already. */
+internal data class Waiting(val codes: Int, val things: Int?)
 
 /** A Wi-Fi for somebody else's camera. Each row of the code is a text of 0 and 1. */
 internal data class Shared(val network: String, val password: String?, val code: List<String>, val message: String)
@@ -200,6 +207,9 @@ internal data class Shown(
     val blanks: List<Blank>,
     val found: Found?,
     val moved: Int?,
+    val movedCodes: Int,
+    val codesIn: CodesIn?,
+    val waiting: Waiting?,
     val shared: Shared?,
     val loose: List<Passkey>,
     val same: List<List<Int>>,
@@ -351,12 +361,15 @@ internal data class Shown(
                 },
                 found = optJSONObject("found")?.run {
                     Found(
-                        getString("from"), getInt("all"), getInt("new"),
+                        getString("from"), getInt("all"), getInt("new"), getInt("codes"),
                         getJSONArray("kinds").each { getJSONObject(it).run { getString("word") to getInt("count") } },
                         lines("notes"), getJSONArray("folders").each { getString(it) },
                     )
                 },
                 moved = if (isNull("moved")) null else getInt("moved"),
+                movedCodes = getInt("movedCodes"),
+                codesIn = optJSONObject("codesIn")?.run { CodesIn(lines("moving"), lines("different"), getInt("doubles")) },
+                waiting = optJSONObject("waiting")?.run { Waiting(getInt("codes"), if (isNull("things")) null else getInt("things")) },
                 shared = optJSONObject("shared")?.run {
                     Shared(getString("network"), text("password"), getJSONArray("code").each { getString(it) }, getString("message"))
                 },

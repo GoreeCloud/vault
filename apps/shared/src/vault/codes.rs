@@ -6,7 +6,8 @@ use super::copies::newest;
 use super::finger::Stored;
 use super::sorting::unless;
 use super::words::{bad, explain, good, plain};
-use super::{Copy, Effect, Finger, Line, Live, Place, Secret, Vault, chamber};
+use super::{Copy, Effect, Finger, Line, Live, Page, Place, Secret, Vault, chamber};
+use crate::covered::{read_code, settled_code, versions};
 use goreecloud_vault_catalog::{ChamberId, RecordKind};
 use goreecloud_vault_chamber::contents::{Contents, EditError, ItemId};
 use goreecloud_vault_chamber::live::LiveError;
@@ -37,8 +38,10 @@ pub enum CodeAsk {
     Type(Typed),
     /// Store it, for this login or for none.
     Keep(Option<u32>),
-    /// Forget what was read or typed.
+    /// Forget what was read or typed, or what waits for the codes to open.
     Leave,
+    /// Give the codes that lie covered beside the passwords their own place.
+    MoveIn,
     /// Copy the code of this moment: of a row, or of the one that is new.
     Copy(Option<u32>),
     /// Select one current item; it gets a handle for this selection only.
@@ -185,35 +188,6 @@ pub(super) fn codes_in(contents: &Contents) -> String {
     }
 }
 
-/// All versions of a record, in an order that is the same on every device. `None`
-/// if this version of Vault cannot read one of them.
-fn versions(contents: &Contents, item: ItemId) -> Option<Vec<Code>> {
-    let mut values: Vec<_> = contents.values(item).collect();
-    values.sort_by(|a, b| a.payload.cmp(&b.payload));
-    let read = values.into_iter().map(|value| {
-        Code::from_bytes(&value.payload)
-            .ok()
-            .filter(|_| value.kind == RecordKind::Totp)
-    });
-    read.collect()
-}
-
-/// What can be shown and copied. Two devices can have given it other names or
-/// another login. It still makes the same codes, and nobody may be kept out of a
-/// website because of a name.
-fn read_code(contents: &Contents, item: ItemId) -> Option<Code> {
-    let mut all = versions(contents, item)?.into_iter();
-    let first = all.next()?;
-    all.all(|other| other.same_as(&first)).then_some(first)
-}
-
-/// What can be changed or removed: only what nobody has to choose about first.
-fn settled_code(contents: &Contents, item: ItemId) -> Option<Code> {
-    let mut all = versions(contents, item)?;
-    let only = all.pop()?;
-    all.is_empty().then_some(only)
-}
-
 fn row(id: u32, code: &Code, login: Option<u32>, now: u64) -> CodeRow {
     let moment = code.at(now);
     CodeRow {
@@ -335,7 +309,11 @@ impl Vault {
             (CodeAsk::PrepareRemove(handle), true) => self.prepare_code_removal(&handle, true),
             (CodeAsk::CancelRemove(handle), true) => self.prepare_code_removal(&handle, false),
             (CodeAsk::Remove(handle), true) => self.remove_code(&handle),
-            (CodeAsk::Leave, _) => self.leave_code(),
+            (CodeAsk::Leave, _) => {
+                self.leave_code();
+                self.stop_waiting();
+            }
+            (CodeAsk::MoveIn, _) if self.view.page == Page::CodesIn => self.move_codes_in(),
             (CodeAsk::Copy(id), true) => return self.copy_code(id),
             (CodeAsk::PickCopy(at), false) if at < apart.copies.len() => apart.picked_copy = at,
             (CodeAsk::Restore, false) => self.restore_codes(),
@@ -628,7 +606,7 @@ impl Vault {
 
     /// A login says that it has a code, and nothing more. If that is not so, because
     /// something was interrupted, then the codes are right.
-    fn mark_logins(&mut self) -> bool {
+    pub(super) fn mark_logins(&mut self) -> bool {
         let Some(live) = self.apart.as_ref().and_then(|apart| apart.live.as_ref()) else {
             return false;
         };
@@ -648,10 +626,10 @@ impl Vault {
         let said: BTreeSet<_> = logins
             .filter(|&item| self.places.is_in(item, Sorted::Codes))
             .collect();
-        for &login in has.difference(&said) {
-            if self.read(login).is_ok() && !self.put(login, Sorted::Codes, true) {
-                return false;
-            }
+        let missing = has.difference(&said).copied();
+        let missing: Vec<_> = missing.filter(|&login| self.read(login).is_ok()).collect();
+        if !self.put_all(&missing, Sorted::Codes, true) {
+            return false;
         }
         // One that this version cannot read may belong to any login.
         let places: Vec<_> = self
@@ -675,7 +653,7 @@ impl Vault {
     }
 
     /// A new association must be an unambiguous visible password record.
-    fn eligible_login(&self, item: ItemId) -> bool {
+    pub(super) fn eligible_login(&self, item: ItemId) -> bool {
         let Some(live) = &self.live else { return false };
         live.contents().values(item).count() == 1
             && !self.places.is_place(item)

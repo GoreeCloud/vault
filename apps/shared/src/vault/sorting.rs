@@ -40,8 +40,16 @@ impl Vault {
         }
     }
 
-    /// Into the one place of this kind, or out of all of them.
     pub(super) fn put(&mut self, item: ItemId, place: Place, on: bool) -> bool {
+        self.put_all(&[item], place, on)
+    }
+
+    /// Into the one place of this kind, or out of all of them. This is one change,
+    /// because a counter allows only so many.
+    pub(super) fn put_all(&mut self, items: &[ItemId], place: Place, on: bool) -> bool {
+        if items.is_empty() {
+            return true;
+        }
         let there: Vec<_> = self.places.all(place).iter().map(|(id, _)| *id).collect();
         let Ok(new) = place.record(place.name(), (self.clock)()) else {
             return false;
@@ -52,10 +60,17 @@ impl Vault {
                     Some(&place) => place,
                     None => draft.add_record(RecordKind::CustomRecord, new.to_bytes())?,
                 };
-                return unless(EditError::AlreadyLinked, draft.link(place, item));
+                let mut items = items.iter();
+                return items.try_for_each(|&item| {
+                    unless(EditError::AlreadyLinked, draft.link(place, item))
+                });
             }
-            let mut there = there.into_iter();
-            there.try_for_each(|place| unless(EditError::NotLinked, draft.unlink(place, item)))
+            let mut links = there
+                .iter()
+                .flat_map(|&place| items.iter().map(move |&item| (place, item)));
+            links.try_for_each(|(place, item)| {
+                unless(EditError::NotLinked, draft.unlink(place, item))
+            })
         })
     }
 

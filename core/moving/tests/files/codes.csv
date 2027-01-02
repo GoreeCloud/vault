@@ -1,0 +1,6 @@
+title,url,username,password,notes,otpauth
+Mail,https://mail.example,ada@mail.example,made-Up-Mail-1!,,otpauth://totp/Mail:ada@mail.example?secret=KRSXG5CTMVRXEZLUKRSXG5CT&issuer=Mail
+School portal,https://school.example,parent@mail.example,made-Up-School-2!,,jbsw y3dp ehpk 3pxp krsx g5ct
+Town library,https://library.example,card 000-000,made-Up-Library-3!,,otpauth://totp/Town%20library:card%20000-000?secret=MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK&digits=8
+Game account,https://game.example,player-1,made-Up-Game-4!,,steam://JBSWY3DPEHPK3PXP
+Home router,https://192.0.2.1,admin,made-Up-Router-5!,,

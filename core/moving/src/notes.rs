@@ -86,15 +86,21 @@ fn said(why: Why, number: usize, names: &str) -> (String, String) {
             ),
             format!("{names}. Compare with the original."),
         ),
-        Why::Beside => (
+        Why::Beside | Why::Extra => (
             title(
                 "has more than a login of Vault holds",
                 "have more than a login of Vault holds",
             ),
-            text(
-                "One-time codes and extra fields are kept beside it, covered.",
-                "One-time codes and extra fields are kept beside them, covered.",
-            ),
+            match why {
+                Why::Extra => text(
+                    "Extra fields are kept beside it, covered.",
+                    "Extra fields are kept beside them, covered.",
+                ),
+                _ => text(
+                    "One-time codes and extra fields are kept beside it, covered.",
+                    "One-time codes and extra fields are kept beside them, covered.",
+                ),
+            },
         ),
         Why::Cleaned => (
             title(
@@ -142,6 +148,7 @@ impl Brought {
             Why::Unknown,
             Why::Line,
             Why::Beside,
+            Why::Extra,
             Why::Cleaned,
             Why::Alias,
             Why::Trash,

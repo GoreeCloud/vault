@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.13 |
-| Last edited | 2027-01-01T14:13:06-06:00 |
+| Internal revision | rev.14 |
+| Last edited | 2027-01-01T19:47:40-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -34,7 +34,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | TOTP | [One-time codes](../../docs/ONE-TIME-CODES.md) behind a lock of their own: a finger or the passphrase once more. A login shows its own code too. A code comes in with the camera, from a picture, from a link or by typing its key. [A page for one code](../../docs/ONE-TIME-CODE-DETAIL.md) changes its names and login, or removes it after asking |
 | Send, Collections, website icons, AI | Say that they come later. Nothing behind them is built |
 | Backups | A sealed copy on the phone, or in a place that you choose |
-| Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
+| Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. One-time codes in it [get a lock of their own](../../docs/ONE-TIME-CODES.md#moving-in), and so do those that came along before. Use made-up files only |
 | An old file | Noticed when an old vault file was put back, or all files of the app. The copies are compared, and a person picks one |
 | Settings | Locking after 1, 5 or 15 minutes, [opening with a fingerprint](../../docs/FINGERPRINT.md), whether Android asks Vault for passkeys, clearing the clipboard after 15, 30 or 60 seconds, light or dark, screenshots, a new passphrase, GoreeCloud Labs, support |
 | GoreeCloud Labs | Says that there is nothing to try yet, and whether the settings may show a dot once there is. Vault has no experiment |
@@ -100,7 +100,7 @@ python3 -B tests/guide.py 36
 python3 -B tests/codes.py 36
 ```
 
-The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). The fifth goes through the setup, the tips and the shortcuts, on Android 11 and 16. The sixth scans, types, opens, edits and removes one-time codes on the same two, with a camera that sees a picture in `tests/pictures-for-the-camera`. Use them only on a throwaway computer.
+The first uses a vault without any window, and the second with the messages that the app sends. The third starts a phone that does not exist, installs the app and uses it from setting up to restoring, by tapping and typing and with what a screen reader is told. It takes pictures too. In CI it runs with Android 11 and Android 16. The fourth saves passkeys for a made-up website and signs in with them, on Android 14 and 16, and needs [what judges the answers](../../qualification/passkeys/requirements.txt). The fifth goes through the setup, the tips and the shortcuts, on Android 11 and 16. The sixth scans, types, opens, edits and removes one-time codes on the same two, with a camera that sees a picture in `tests/pictures-for-the-camera`. It also lets codes of another password manager move in, and needs `cargo +1.99.1 build --locked --manifest-path ../shared/Cargo.toml --example covered_codes` first. Use them only on a throwaway computer.
 
 ## Limits
 

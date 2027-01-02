@@ -8,6 +8,7 @@ With VAULT_PICTURES=<folder> it also stores what the window looks like.
 import base64
 import hmac
 import pathlib
+import shutil
 import struct
 import subprocess
 import sys
@@ -22,6 +23,9 @@ from window import clipboard, covered, focused, rows, set_up, settings, through,
 WEBSITES = HERE.parents[1] / "android/tests/pictures-for-the-camera"
 MAIL = "JBSWY3DPEHPK3PXPJBSWY3DP"  # what the square code in website.png says
 CLUB = "KRSXG5CTMVRXEZLUKRSXG5CT"
+# Those of core/moving/tests/files/codes.csv.
+LIBRARY = "MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK"
+SCHOOL = "JBSWY3DPEHPK3PXPKRSXG5CT"
 DOOR = "That passphrase does not open your codes."
 COPIED = """
 import gi, sys
@@ -447,6 +451,96 @@ def older_vault(desk, phrase, paper):
     no_secret(desk, MAIL, CLUB, paper)
 
 
+def moving_in(desk):
+    """Codes that lie covered since before, and the same accounts in a file."""
+    phrase = "made-up words for a test"
+    maker = HERE.parents[1] / "shared/target/debug/examples/covered_codes"
+    old = desk.home / "covered"
+    paper = subprocess.run([maker, old], check=True, capture_output=True, text=True).stdout.strip()
+    folder = desk.home / "data/goreecloud-vault-preview"
+    desk.program.terminate()
+    desk.program.wait(10)
+    for name in ("chamber.db", "codes.db", "counter.txt", "backups"):
+        shutil.rmtree(folder / name, ignore_errors=True) if (folder / name).is_dir() else (folder / name).unlink(missing_ok=True)
+        if (old / name).exists():
+            shutil.move(old / name, folder / name)
+    desk.start()
+    unlock(desk, phrase)
+    look = "3 codes need a lock of their own, Covered beside your passwords"
+    desk.sees(look)
+    desk.picture("120-moving-dashboard")
+    desk.press(look)
+    desk.sees("Move these codes to TOTP")
+    desk.sees("These 3 move")
+    desk.sees("School portal, parent@mail.example")
+    desk.sees("Stays covered. Vault cannot make this kind.")
+    no_secret(desk, LIBRARY, SCHOOL)
+    desk.picture("121-moving-codes")
+    desk.press("Not now")
+    desk.press(look)
+    desk.press("Move 3 codes")
+    desk.sees("A lock for your codes")
+    desk.press("Back to Codes")
+    desk.sees("These 3 move")
+    desk.press("Move 3 codes")
+    desk.wait(lambda: focused(desk) == "Your passphrase", "the passphrase cannot be typed at once")
+    desk.type(phrase)
+    desk.key("Tab")
+    desk.type(paper)
+    desk.key("Return")
+    desk.sees("3 codes are at TOTP now")
+    desk.sees("Backups from before still have them beside the passwords. Make a new one.")
+    desk.picture("122-moving-done")
+    desk.press("See the codes")
+    right(desk, "Copy the code: Town library, card 000-000. ", LIBRARY, digits=8)
+    right(desk, "Copy the code: School portal, parent@mail.example. ", SCHOOL)
+    desk.picture("123-moving-list")
+    desk.press("Dashboard")
+    # The previous accessibility tree is disposed while the dashboard opens.
+    # A vanished node is not proof that the migration offer has gone away:
+    # wait for a complete fresh tree with the dashboard present and no offer.
+    def moved_from_dashboard():
+        names = []
+        on_dashboard = False
+        for _, node in desk.everything():
+            name = node.get_name()
+            names.append(name)
+            if name == "Dashboard" and node.get_role_name() == "page tab":
+                on_dashboard = desk.has(node, "SELECTED")
+        return on_dashboard and "6 things in your vault." in names and "Changed lately" in names and look not in names
+    desk.wait(moved_from_dashboard, "they can move once more, or the dashboard did not open")
+    desk.press("Logins")
+    desk.press("Town library, card 000-000")
+    label(desk, LIBRARY, digits=8)
+
+    # Nobody has to open them for a file while they are open. All of it is here.
+    def choose(title):
+        settings(desk, "Your vault")
+        desk.press("Move in from another app, Open")
+        with Chooser(HERE.parents[2] / "core/moving/tests/files/codes.csv"):
+            desk.press("Choose the file")
+            desk.sees(title)
+    choose("Nothing is new. Go back")
+    desk.sees("3 codes are at TOTP already")
+    desk.press("Lock now")
+    unlock(desk, phrase)
+    choose("Bring in 3 things")
+    desk.picture("124-moving-found")
+    settings(desk, "This app")
+    desk.press("Appearance, Light")
+    desk.resize(1080, 680)
+    choose("Bring in 3 things")
+    desk.picture("125-moving-found-dark")
+    desk.press("Bring in 3 things")
+    desk.wait(lambda: focused(desk) == "Your passphrase, once more", "the passphrase cannot be typed at once")
+    desk.picture("126-moving-first-dark")
+    desk.type(phrase)
+    desk.key("Return")
+    desk.sees("All of it is here already.")
+    desk.press("Nothing is new. Go back")
+    desk.resize(1280, 800)
+
+
 def main():
     program = str(pathlib.Path(sys.argv[1]).resolve())
     sys.argv[1] = program
@@ -469,6 +563,7 @@ def main():
         recovery_codes(desk)
         old_file(desk, phrase)
         older_vault(desk, phrase, paper)
+        moving_in(desk)
         unnamed = [line for line in desk.outline() if line.strip().startswith(("push button ''", "button ''", "entry ''", "check box ''"))]
         assert not unnamed, unnamed
         desk.program.terminate()

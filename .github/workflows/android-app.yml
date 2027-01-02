@@ -210,6 +210,8 @@ jobs:
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" ./native.sh
       - name: Build the app
         run: gradle --no-daemon :app:assembleDebug
+      - name: Build a vault in which codes of another app lie covered
+        run: cargo +1.99.1 build --manifest-path ../shared/Cargo.toml --locked --example covered_codes
       - name: Scan, type and open one-time codes, with a camera that sees a picture
         run: |
           sudo chown "$(id -u)" /dev/kvm

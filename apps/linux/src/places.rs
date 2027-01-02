@@ -206,14 +206,14 @@ pub fn hero(rows: &[Row], total: usize, looks: &[Look]) -> (String, String, f32)
     (title, text, part)
 }
 
-/// What a search has to be narrowed down to, to see what a look is about. A backup
-/// is no search.
+/// What a search has to be narrowed down to, to see what a look is about. Codes
+/// and a backup are no search.
 pub fn about(look: &Look) -> Option<Only> {
     match look.what {
         LookAt::Twice => Some(Only::Twice),
         LookAt::Weak => Some(Only::Weak),
         LookAt::Soon => Some(Only::Soon),
-        LookAt::Backup => None,
+        LookAt::Codes | LookAt::Backup => None,
     }
 }
 
