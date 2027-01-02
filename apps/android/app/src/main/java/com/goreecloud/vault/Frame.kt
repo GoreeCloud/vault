@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -165,6 +166,7 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         keeper.help == "report" -> ({ keeper.help = "support" })
         keeper.help == "join" -> keeper::leaveBoth
         keeper.help != null -> ({ keeper.help = null })
+        shown.page == "edit" && keeper.over != null -> keeper.over
         shown.page == "edit" || shown.shared != null -> keeper::leaveForm
         keeper.managingCode && shown.codes.managed != null -> keeper::managedCodeBefore
         keeper.isCoding(shown) -> keeper::codeBefore
@@ -256,12 +258,12 @@ private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity, wide: Bool
 
 /** A screen that is read from top to bottom and has no frame around it. */
 @Composable
-internal fun Page(sides: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(sides: Boolean = true, read: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(LocalColors.current.surface), Alignment.TopCenter) {
         Column(
             Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(read)
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 .padding(horizontal = if (sides) SIDE else 0.dp, vertical = 12.dp),

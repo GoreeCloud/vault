@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.13 |
-| Last edited | 2027-01-01T19:47:40-06:00 |
+| Internal revision | rev.14 |
+| Last edited | 2027-01-02T11:54:02-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -31,6 +31,7 @@ It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folde
 | Tips | Three, each once and at the real button. Support shows them again |
 | Locked | Opening with the passphrase, or with the recovery key and then a new passphrase |
 | Sidebar | Dashboard, Logins, Send and Generator, then TOTP, Favorites, Types, Folders, Collections, Hidden Items and Settings. Send and Collections only say that they come later |
+| Fields of your own | In the form of a login, with a name that you choose. A covered one is shown only after "Show". Each can be renamed, moved and removed, and nothing changes before the login is saved |
 | TOTP | [One-time codes](../../docs/ONE-TIME-CODES.md) behind a lock of their own: the passphrase once more. A login shows its own code too. A code comes from a picture, from what you copied, or by typing its key. There is no camera. Each code has a page to change its names and login, or to remove it after asking |
 | Dashboard | What needs a look, favorites, what changed lately, a button that adds something, and the profile |
 | Lists | A list, and beside it what is picked. Copy, show with numbered characters, change, hide, remove, and the star of a favorite |

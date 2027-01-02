@@ -5,8 +5,8 @@
 use goreecloud_vault_app::folder::Folder;
 use goreecloud_vault_app::places::Places;
 use goreecloud_vault_app::vault::{
-    Ask, Clock, Device, Home, NewPasskey, Page, PasskeyAsk, PasskeyRow, Place, Secret, This, Tone,
-    Vault, View,
+    Ask, Clock, Device, Home, NewPasskey, Own, Page, PasskeyAsk, PasskeyRow, Place, Secret, This,
+    Tone, Vault, View,
 };
 use goreecloud_vault_catalog::RecordKind;
 use goreecloud_vault_chamber::contents::{Contents, ItemId};
@@ -506,6 +506,64 @@ fn joining_fills_what_was_empty_and_leaves_nothing_behind() {
     phone.ask(Ask::ShowPassword(true));
     assert_eq!(phone.view().password, password);
     assert!(phone.view().picked.as_ref().unwrap().1.with.is_empty());
+}
+
+#[test]
+fn joining_keeps_the_fields_that_people_named() {
+    let mut phone = Phone::ready();
+    let add = |phone: &mut Phone, name: &str, fields: &[(&str, &str, bool)]| {
+        let id = phone.login(name, "ada", SITE);
+        phone.pick(id);
+        phone.ask(Ask::Edit(true));
+        let own = |&(name, text, covered): &(&str, &str, bool)| Own {
+            name: name.into(),
+            text: secret(text),
+            covered,
+        };
+        let parts = [name, "ada", SITE, ""].map(String::from);
+        phone.ask(Ask::SaveWith(parts, fields.iter().map(own).collect()));
+        assert_eq!(phone.note(), "Saved.");
+        id
+    };
+    let keep = add(
+        &mut phone,
+        "One",
+        &[
+            ("PIN", "1", true),
+            ("Number", "7", false),
+            ("PIN 2", "3", true),
+        ],
+    );
+    let other = add(
+        &mut phone,
+        "Two",
+        &[
+            ("pin", "2", true),
+            ("number", "7", true),
+            ("Color", "blue", false),
+        ],
+    );
+    phone.pick(keep);
+    phone.passkey(PasskeyAsk::Join(other));
+    let lines = phone.view().joining.clone().unwrap().lines;
+    let more = lines.iter().find(|line| line.title == "More fields");
+    assert_eq!(more.unwrap().text, "pin 3, Color");
+    phone.passkey(PasskeyAsk::Join(other));
+    assert_eq!(phone.note(), "They are one login now.");
+    phone.pick(keep);
+    let own = phone.view().picked.as_ref().unwrap().1.own.clone();
+    let own: Vec<_> = own.iter().map(|o| (&*o.name, o.text.as_deref())).collect();
+    let expected = [
+        ("PIN", None),
+        // It was covered in one of them.
+        ("Number", None),
+        ("PIN 2", None),
+        ("pin 3", None),
+        ("Color", Some("blue")),
+    ];
+    assert_eq!(own, expected);
+    phone.ask(Ask::ShowPart(Some("own-3".into())));
+    assert_eq!(&*phone.view().part.as_ref().unwrap().1, "2");
 }
 
 #[test]

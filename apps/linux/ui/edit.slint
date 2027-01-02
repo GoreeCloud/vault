@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { State } from "state.slint";
-import { Characters, Choice, Field, Heading, Look, Press, Slider, Status, Words } from "parts.slint";
+import { Area, Characters, Choice, Field, Heading, Look, Press, Slider, Status, Words } from "parts.slint";
 
 export component Edit inherits HorizontalLayout {
     // Room for everything, also in the smallest window.
     in property <bool> low;
     in property <bool> narrow;
-    property <int> length: 20;
-    property <bool> letters: true;
-    property <bool> digits: true;
-    property <bool> symbols: true;
-    function again() { State.make-another(self.length, self.letters, self.digits, self.symbols); }
+    function again() { State.make-another(State.make-length, State.make-letters, State.make-digits, State.make-symbols); }
+    // Whoever goes through the fields with the keyboard sees where they are.
+    function follow(y: length, high: length) {
+        if (y - 6px + view.content-y < 0px) {
+            view.content-y = min(0px, 6px - y);
+        } else if (y + high + 6px + view.content-y > view.visible-height) {
+            view.content-y = view.visible-height - y - high - 6px;
+        }
+    }
+    init => {
+        if (State.own-back) { State.own-back = false; add.focus(); } else { name.take-focus(); }
+    }
     padding: root.narrow ? 40px : 64px;
     padding-top: root.low ? 36px : 52px;
     padding-bottom: 28px;
@@ -19,15 +27,44 @@ export component Edit inherits HorizontalLayout {
         spacing: 24px;
         Heading { text: State.editing ? "Change " + State.form-name : "New login"; overflow: elide; wrap: no-wrap; }
         HorizontalLayout {
+            vertical-stretch: 1;
             spacing: root.narrow ? 40px : 56px;
-            VerticalLayout {
+            Rectangle {
                 width: root.narrow ? 260px : 300px;
-                alignment: start;
-                spacing: 18px;
-                Field { label: "Name"; text <=> State.form-name; init => { self.take-focus(); } }
-                Field { label: "User name"; text <=> State.form-user; }
-                Field { label: "Website"; text <=> State.form-site; }
-                Field { label: "Note"; text <=> State.form-note; }
+                // Room beside the fields for the bar, and for the ring around the one that is used.
+                view := ScrollView {
+                    x: -5px;
+                    y: -5px;
+                    width: parent.width + 25px;
+                    height: parent.height + 10px;
+                    content-width: self.visible-width;
+                    content-height: max(self.visible-height, fields.preferred-height);
+                    fields := VerticalLayout {
+                        x: 0;
+                        y: 0;
+                        width: root.narrow ? 270px : 310px;
+                        padding: 5px;
+                        alignment: start;
+                        spacing: 18px;
+                        name := Field { label: "Name"; text <=> State.form-name; changed focused => { if (self.focused) { root.follow(self.y, self.height); } } }
+                        user := Field { label: "User name"; text <=> State.form-user; changed focused => { if (self.focused) { root.follow(self.y, self.height); } } }
+                        site := Field { label: "Website"; text <=> State.form-site; changed focused => { if (self.focused) { root.follow(self.y, self.height); } } }
+                        for own[i] in State.own-fields : one := HorizontalLayout {
+                            function reached() { root.follow(one.y, one.height); }
+                            spacing: 4px;
+                            if !own.lines : Field { horizontal-stretch: 1; changed focused => { if (self.focused) { one.reached(); } } label: own.name; text: own.text; kind: own.covered ? InputType.password : InputType.text; edited(text) => { State.type-own(i, text); } }
+                            if own.lines : Area { horizontal-stretch: 1; changed focused => { if (self.focused) { one.reached(); } } label: own.name; text: own.text; kind: own.covered ? InputType.password : InputType.text; font: own.covered ? Theme.mono : ""; edited(text) => { State.type-own(i, text); } }
+                            VerticalLayout {
+                                alignment: end;
+                                padding-bottom: 2px;
+                                Press { spoken: "More about: " + own.name; icon: @image-url("art/more.svg"); look: Look.link; side: 11px; changed focused => { if (self.focused) { one.reached(); } } clicked => { State.open-own(i); } }
+                            }
+                        }
+                        add := Press { text: State.own-fields.length < 30 ? "Add a field" : "A login holds 30 fields"; enabled: State.own-fields.length < 30; icon: @image-url("art/add.svg"); height: 48px; changed focused => { if (self.focused) { root.follow(self.y, self.height); } } clicked => { State.open-own(State.own-fields.length); } }
+                        note := Field { label: "Note"; text <=> State.form-note; changed focused => { if (self.focused) { root.follow(self.y, self.height); } } }
+                        if State.own-fields.length > 0 : Words { font-size: 14px; color: Theme.soft; text: "Your own fields stay with this login. They are as well protected as its password."; }
+                    }
+                }
             }
             VerticalLayout {
                 horizontal-stretch: 1;
@@ -48,17 +85,16 @@ export component Edit inherits HorizontalLayout {
                     Text { text: "Length"; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-stretch: 1; }
                     Text { text: State.fresh.length + " characters"; color: Theme.text; font-size: 15px; font-weight: 600; }
                 }
-                Slider { label: "Length"; minimum: 12; maximum: 40; value <=> length; changed-to(to) => { again(); } }
+                Slider { label: "Length"; minimum: 12; maximum: 40; value <=> State.make-length; changed-to(to) => { again(); } }
                 HorizontalLayout {
                     spacing: 10px;
-                    Choice { text: "Letters"; ink: Theme.text; on: letters; flipped => { if (!letters || digits || symbols) { letters = !letters; again(); } } }
-                    Choice { text: "Digits"; ink: Theme.digit; on: digits; flipped => { if (!digits || letters || symbols) { digits = !digits; again(); } } }
-                    Choice { text: "Symbols"; ink: Theme.sign; on: symbols; flipped => { if (!symbols || letters || digits) { symbols = !symbols; again(); } } }
+                    Choice { text: "Letters"; ink: Theme.text; on: State.make-letters; flipped => { if (!State.make-letters || State.make-digits || State.make-symbols) { State.make-letters = !State.make-letters; again(); } } }
+                    Choice { text: "Digits"; ink: Theme.digit; on: State.make-digits; flipped => { if (!State.make-digits || State.make-letters || State.make-symbols) { State.make-digits = !State.make-digits; again(); } } }
+                    Choice { text: "Symbols"; ink: Theme.sign; on: State.make-symbols; flipped => { if (!State.make-symbols || State.make-letters || State.make-digits) { State.make-symbols = !State.make-symbols; again(); } } }
                 }
                 Words { font-size: 15px; color: Theme.soft; text: "This preview makes every password itself. Typing one that you use comes later, when Vault can protect it."; }
             }
         }
-        Rectangle { vertical-stretch: 1; }
         HorizontalLayout {
             spacing: 12px;
             Press { text: "Save in your vault"; look: Look.primary; size: 17px; side: 30px; height: 52px; clicked => { State.save(State.form-name, State.form-user, State.form-site, State.form-note); } }

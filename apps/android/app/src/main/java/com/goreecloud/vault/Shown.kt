@@ -109,6 +109,9 @@ internal data class Look(val what: String, val title: String, val text: String)
 /** A field of an item that is no password. Without a text it is a secret. */
 internal data class Part(val label: String, val name: String, val text: String?, val ending: String?)
 
+/** A field that a person added to a login and named, with what is in it. */
+internal data class Own(val name: String, val text: String, val covered: Boolean)
+
 /** A field of a form. */
 internal data class Blank(
     val label: String,
@@ -153,6 +156,8 @@ internal data class Entry(
     val kind: String,
     val kindName: String,
     val parts: List<Part>,
+    /** The fields that a person added to a login. */
+    val own: List<Part>,
     val hidden: Boolean,
     val hasPassword: Boolean,
     val passkeys: List<Passkey>,
@@ -205,6 +210,7 @@ internal data class Shown(
     val made: Made?,
     val formName: String?,
     val blanks: List<Blank>,
+    val own: List<Own>,
     val found: Found?,
     val moved: Int?,
     val movedCodes: Int,
@@ -251,6 +257,10 @@ internal data class Shown(
                     getBoolean("ready"), getBoolean("aside"), getString("number"),
                 )
             }
+        }
+
+        private fun JSONObject.parts(name: String) = getJSONArray(name).each {
+            getJSONObject(it).run { Part(getString("label"), getString("name"), text("text"), text("ending")) }
         }
 
         private fun JSONObject.named(name: String) = getJSONArray(name).each {
@@ -316,9 +326,7 @@ internal data class Shown(
                         getInt("id"), getString("name"), getString("user"), getString("site"),
                         getString("note"), getString("changed"), getBoolean("readable"),
                         getString("kind"), getString("kindName"),
-                        getJSONArray("parts").each {
-                            getJSONObject(it).run { Part(getString("label"), getString("name"), text("text"), text("ending")) }
-                        },
+                        parts("parts"), parts("own"),
                         getBoolean("hidden"), getBoolean("hasPassword"), passkeys("passkeys"), named("with"),
                     )
                 },
@@ -358,6 +366,9 @@ internal data class Shown(
                             getJSONArray("choices").each { at -> getString(at) }, getBoolean("secret"),
                         )
                     }
+                },
+                own = getJSONArray("own").each {
+                    getJSONObject(it).run { Own(getString("name"), getString("text"), getBoolean("covered")) }
                 },
                 found = optJSONObject("found")?.run {
                     Found(

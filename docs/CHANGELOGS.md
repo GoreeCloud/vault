@@ -2,14 +2,18 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.65 |
-| Last edited | 2027-01-02T06:35:24-06:00 |
+| Internal revision | rev.68 |
+| Last edited | 2027-01-02T12:00:34-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2027-01-02
 
+- The Linux login form now uses password inputs for covered custom fields, including new drafts and multi-line values. A synthetic screen-reader regression checks that a PIN is not read aloud before saving or after renaming it.
+
+- A login gets fields that a person adds and names, in the previews for Android and Linux, as the owner asked and approved the drawings. A field can be covered like a password, renamed, moved and removed, and nothing changes before "Save". A login without any is stored as before, byte for byte. One with some has a newer version of its format, which an earlier build leaves alone. Joining two logins keeps the fields of both. The command line keeps them and does not show them yet.
+- A review fix for fields of a person’s own: a rejected field name is identified by position, without echoing hidden characters or overlong text in the error. Synthetic regression covers both refusals and keeps the stored login unchanged.
 - The phone-preview workflow builds separate ARM64 and x86-64 APKs so that full Android lint stays enforced. Only the checked unsigned ARM64 APK is retained; debug builds are unchanged.
 - The unsigned phone-preview package gate now refuses Android APK signing blocks as well as JAR signature material. Synthetic tests cover an unsigned package, both signature formats and another architecture. No real signing keys or phone data are used.
 - GitHub builds the Android preview for real phones too, unsigned, with a number that rises with each build. A check refuses it if it asks Android for more than before, such as the network, or if a cable could read its files. Made-up data only, and no release.

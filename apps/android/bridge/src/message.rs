@@ -70,6 +70,8 @@ enum Message {
         user: String,
         site: String,
         note: String,
+        /// The fields that a person added. Without it, they stay as they are.
+        own: Option<Vec<Own>>,
     },
     Remove {},
     PasskeyName {
@@ -457,7 +459,14 @@ impl From<Message> for Ask {
                 user,
                 site,
                 note,
-            } => Self::Save([name, user, site, note]),
+                own,
+            } => {
+                let parts = [name, user, site, note];
+                match own {
+                    None => Self::Save(parts),
+                    Some(own) => Self::SaveWith(parts, own.into_iter().map(Into::into).collect()),
+                }
+            }
             Message::Remove {} => Self::Remove,
             Message::PasskeyName { id, name } => Self::Passkey(PasskeyAsk::Rename(id, name)),
             Message::PasskeyDevice { id, name } => Self::Passkey(PasskeyAsk::Device(id, name)),
@@ -935,6 +944,53 @@ struct Part<'a> {
     ending: Option<&'a str>,
 }
 
+impl<'a> Part<'a> {
+    fn new(part: &'a goreecloud_vault_app::vault::Part) -> Self {
+        Self {
+            label: &part.label,
+            name: &part.name,
+            text: part.text.as_deref(),
+            ending: part.ending.as_deref(),
+        }
+    }
+}
+
+/// A field that a person adds to a login and names, in both directions.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Own {
+    name: String,
+    text: Secret,
+    covered: bool,
+}
+
+impl From<Own> for goreecloud_vault_app::vault::Own {
+    fn from(own: Own) -> Self {
+        Self {
+            name: own.name,
+            text: own.text,
+            covered: own.covered,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct OwnNow<'a> {
+    name: &'a str,
+    text: &'a str,
+    covered: bool,
+}
+
+impl<'a> OwnNow<'a> {
+    fn new(own: &'a goreecloud_vault_app::vault::Own) -> Self {
+        Self {
+            name: &own.name,
+            text: &own.text,
+            covered: own.covered,
+        }
+    }
+}
+
 /// A field of a form.
 #[derive(Serialize)]
 struct Empty<'a> {
@@ -998,6 +1054,8 @@ struct Whole<'a> {
     kind: &'a str,
     kind_name: &'a str,
     parts: Vec<Part<'a>>,
+    /// The fields that a person added to a login and named.
+    own: Vec<Part<'a>>,
     hidden: bool,
     has_password: bool,
     passkeys: Vec<Passkey<'a>>,
@@ -1115,6 +1173,7 @@ struct Answer<'a> {
     /// The kind that the form is for, unless it is a password.
     form_name: Option<&'a str>,
     blanks: Vec<Empty<'a>>,
+    own: Vec<OwnNow<'a>>,
     found: Option<Found<'a>>,
     moved: Option<usize>,
     moved_codes: usize,
@@ -1145,16 +1204,8 @@ impl<'a> Answer<'a> {
             readable: picked.readable,
             kind: picked.kind.map_or("", |kind| kind.facts().word),
             kind_name: picked.kind.map_or("", |kind| kind.facts().name),
-            parts: picked
-                .parts
-                .iter()
-                .map(|part| Part {
-                    label: &part.label,
-                    name: &part.name,
-                    text: part.text.as_deref(),
-                    ending: part.ending.as_deref(),
-                })
-                .collect(),
+            parts: picked.parts.iter().map(Part::new).collect(),
+            own: picked.own.iter().map(Part::new).collect(),
             hidden: picked.hidden,
             has_password: picked.has_password,
             passkeys: picked.passkeys.iter().map(Passkey::new).collect(),
@@ -1261,6 +1312,7 @@ impl<'a> Answer<'a> {
             }),
             form_name: view.form_kind.map(|kind| kind.facts().name),
             blanks: view.blanks.iter().map(Empty::new).collect(),
+            own: view.own.iter().map(OwnNow::new).collect(),
             found: view.found.as_ref().map(|found| Found {
                 from: &found.from,
                 all: found.all,

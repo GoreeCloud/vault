@@ -10,7 +10,10 @@
 mod entry;
 mod generate;
 
-pub use entry::{Entry, Field, Problem, Unreadable};
+pub use entry::{
+    Entry, Field, MAX_BYTES, MAX_OWN, MAX_OWN_NAME, MAX_OWN_TEXT, Own, OwnProblem, Problem,
+    Unreadable,
+};
 pub use generate::{
     DIGITS, Kinds, LETTERS, MAX_LENGTH, MAX_PIN, MAX_WORDS, MIN_LENGTH, MIN_PIN, MIN_WORDS,
     NoRandomness, SYMBOLS, generate, network_password, phrase, pin, user_name,

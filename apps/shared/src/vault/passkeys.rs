@@ -12,7 +12,7 @@ use crate::places::Places;
 use crate::when;
 use goreecloud_vault_catalog::RecordKind;
 use goreecloud_vault_chamber::contents::{Contents, Draft, EditError, ItemId, Named};
-use goreecloud_vault_passwords::{Entry, Field};
+use goreecloud_vault_passwords::{Entry, Field, Own};
 use goreecloud_vault_records::passkeys::{
     Asked, Card, Fit, Found, Here, Keeper, Login, Reach, choose, homes, host, same_account,
 };
@@ -610,14 +610,21 @@ impl Vault {
             true => theirs.get(field),
             false => mine.get(field),
         });
-        let filled = Entry::account(filled, now).ok();
-        let filled = filled.filter(|_| !empty.is_empty());
+        let own = both_own(&mine, &theirs);
+        let more = own != mine.own();
+        let filled = match Entry::account(filled, now).map(|entry| entry.with_own(own)) {
+            Ok(Ok(entry)) => (more || !empty.is_empty()).then_some(entry),
+            _ => {
+                self.view.note = bad(TOO_MUCH);
+                return;
+            }
+        };
         let rest = match left.is_empty() {
             true => None,
             false => match earlier(&theirs, &left, now) {
                 Some(bytes) => Some(bytes),
                 None => {
-                    self.view.note = bad("Vault cannot store that. Nothing was changed.");
+                    self.view.note = bad(TOO_MUCH);
                     return;
                 }
             },
@@ -672,6 +679,13 @@ impl Vault {
             0 => {}
             1 => lines.push(line("1 passkey".into(), names[0].into())),
             n => lines.push(line(format!("{n} passkeys"), names.join(", "))),
+        }
+        if let (Ok(mine), Ok(theirs)) = (self.read(keep), self.read(other)) {
+            let own = both_own(&mine, &theirs).split_off(mine.own().len());
+            let names: Vec<_> = own.iter().map(|own| &*own.name).collect();
+            if !names.is_empty() {
+                lines.push(line("More fields".into(), names.join(", ")));
+            }
         }
         let what: Vec<_> = left.iter().map(|field| spoken(*field)).collect();
         if let Some((last, first)) = what.split_last() {
@@ -849,6 +863,35 @@ fn spoken(field: Field) -> &'static str {
 }
 
 /// What was different in the login that went into another one.
+const TOO_MUCH: &str = "Vault cannot store that. Nothing was changed.";
+
+/// The fields that people added to either login. One that is the same in both
+/// comes once. One with the same name and another text gets a number.
+fn both_own(mine: &Entry, theirs: &Entry) -> Vec<Own> {
+    let mut all = mine.own().to_vec();
+    for own in theirs.own() {
+        let named = |all: &[Own], name: &str| {
+            let name = name.to_lowercase();
+            all.iter().position(|own| own.name.to_lowercase() == name)
+        };
+        let mut own = own.clone();
+        let same = named(&all, &own.name);
+        if let Some(at) = same.filter(|&at| all[at].text == own.text) {
+            // Whoever covered it in one of them wanted it covered.
+            all[at].covered |= own.covered;
+            continue;
+        }
+        let first = own.name.clone();
+        let mut number = 2;
+        while named(&all, &own.name).is_some() {
+            own.name = format!("{first} {number}");
+            number += 1;
+        }
+        all.push(own);
+    }
+    all
+}
+
 fn earlier(entry: &Entry, left: &[Field], now: u64) -> Option<Bytes> {
     let field = |&field: &Field| {
         let (label, secret) = match field {

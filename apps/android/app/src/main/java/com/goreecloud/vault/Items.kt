@@ -18,12 +18,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,6 +141,7 @@ private fun Login(keeper: Keeper, shown: Shown, item: Entry) {
         if (item.user.isNotEmpty()) Link("Copy", says = "Copy the user name") { keeper.ask("copy-user") }
     }
     Fact("Website", item.site, Modifier.fillMaxWidth().ruled(top = true).padding(vertical = 12.dp))
+    Parts(keeper, shown, item.own, first = false)
     Passkeys(keeper, item)
     AlsoHere(keeper, shown, item)
     Fact("Note", item.note, Modifier.fillMaxWidth().ruled(top = true).padding(vertical = 12.dp))
@@ -159,17 +162,18 @@ private fun WifiPassword(keeper: Keeper, shown: Shown, password: Part) {
     }
 }
 
-/** The fields of anything that is no password. A secret is covered until somebody taps Show. */
+/** The fields of anything that is no password, and those that a person added to a login. A secret is covered until somebody taps Show. */
 @Composable
-private fun Parts(keeper: Keeper, shown: Shown, parts: List<Part>) {
+private fun Parts(keeper: Keeper, shown: Shown, parts: List<Part>, first: Boolean = true) {
     val colors = LocalColors.current
     parts.forEachIndexed { at, part ->
         val open = shown.part?.takeIf { it.title == part.label }?.text
-        Row(Modifier.fillMaxWidth().ruled(top = at == 0).heightIn(min = 66.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().ruled(top = first && at == 0).heightIn(min = 66.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                 Say(part.name, size = 14, weight = 600, color = colors.soft)
                 when {
-                    part.text != null -> Say(part.text, size = 18)
+                    part.text != null -> Say(part.text.ifEmpty { "None" }, size = 18)
+                    open == "" -> Say("None", size = 18)
                     open != null -> Say(open, size = if (open.length > 80) 14 else 20, weight = 600, mono = true)
                     part.ending != null -> Say("Ends with ${part.ending}", size = 18)
                     else -> Say("Covered", size = 18, color = colors.soft)
@@ -303,9 +307,22 @@ internal fun Edit(keeper: Keeper, shown: Shown) {
         "make", "length" to length,
         "letters" to ("letters" in kinds), "digits" to ("digits" in kinds), "symbols" to ("symbols" in kinds),
     )
-    val save = { keeper.save(name.text.toString(), user.text.toString(), site.text.toString(), note.text.toString()) }
+    val own = remember { shown.own.map(::Draft).toMutableStateList() }
+    var at by remember { mutableStateOf<Int?>(null) }
+    val read = rememberScrollState()
+    val open = at
+    DisposableEffect(open == null) {
+        keeper.over = if (open == null) null else ({ at = null })
+        onDispose { keeper.over = null }
+    }
+    if (open != null) {
+        // What somebody typed there stays when the field moves up or down.
+        key(own.getOrNull(open)) { OwnField(keeper, shown, own, open) { at = it } }
+        return
+    }
+    val save = { keeper.save(name.text.toString(), user.text.toString(), site.text.toString(), note.text.toString(), own.map { it.now }) }
     val typed = { _: String -> keeper.touch() }
-    Page {
+    Page(read = read) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Link("Cancel", onClick = keeper::leaveForm)
             Title(if (shown.editing) "Change" else "New login", size = 19)
@@ -340,7 +357,15 @@ internal fun Edit(keeper: Keeper, shown: Shown) {
                 Say("Vault makes every password itself until it can protect a real one.", size = 14, color = colors.soft)
             }
             Field("Website", site, onChange = typed)
+            OwnFields(keeper, own) {
+                // What was said before is not about this field.
+                keeper.say("plain", "")
+                at = it
+            }
             Field("Note", note, onDone = save, onChange = typed)
+            if (own.isNotEmpty()) {
+                Say("Your own fields stay with this login. They are as well protected as its password.", size = 15, color = colors.soft)
+            }
         }
     }
 }

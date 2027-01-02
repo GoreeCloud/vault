@@ -93,6 +93,9 @@ internal class Keeper(private val app: Application) {
     var reading by mutableStateOf(false)
     var help by mutableStateOf<String?>(null)
 
+    /** The way back from a page over a form, while there is one. */
+    var over by mutableStateOf<(() -> Unit)?>(null)
+
     /** The passkey that is open while `help` says so. */
     var passkey by mutableStateOf<Int?>(null)
         private set
@@ -318,8 +321,10 @@ internal class Keeper(private val app: Application) {
         ask("search", "text" to text)
     }
 
-    fun save(name: String, user: String, site: String, note: String) =
-        ask("save", "name" to name, "user" to user, "site" to site, "note" to note, then = ::saved)
+    fun save(name: String, user: String, site: String, note: String, own: List<Own>) {
+        val list = JSONArray(own.map { JSONObject(mapOf("name" to it.name, "text" to it.text, "covered" to it.covered)) })
+        ask("save", "name" to name, "user" to user, "site" to site, "note" to note, "own" to list, then = ::saved)
+    }
 
     fun saveItem(name: String, parts: List<Pair<String, String>>) {
         val list = JSONArray(parts.map { (label, text) -> JSONArray(listOf(label, text)) })

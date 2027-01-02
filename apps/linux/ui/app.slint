@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Amount, Aside, At, Blank, Code, CodesPage, Folder, Glance, Guide, Line, LoginFor, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State } from "state.slint";
+import { Amount, Aside, At, Blank, Code, CodesPage, Folder, Glance, Guide, Line, LoginFor, Menu, Offer, Extra, Page, Part, Picked, Place, Row, Sort, Spot, State } from "state.slint";
 import { Cell } from "parts.slint";
 import { Door } from "door.slint";
 import { Check, Locked, Old-file, Paper, Phrase } from "outside.slint";
@@ -13,6 +13,7 @@ import { Item-form } from "form.slint";
 import { Open-menu } from "menu.slint";
 import { Later, Said } from "rows.slint";
 import { Edit } from "edit.slint";
+import { Own-page } from "own.slint";
 import { Found, Move-in, Moved } from "moving.slint";
 import { Share } from "share.slint";
 import { Codes } from "codes.slint";
@@ -21,7 +22,7 @@ import { Backups, Not-yet, Screenshots, Settings, Support } from "more.slint";
 import { Inside, Welcome } from "guide.slint";
 import { Tip } from "tips.slint";
 
-export { Amount, Aside, At, Blank, Cell, Code, CodesPage, Folder, Glance, Guide, Line, LoginFor, Menu, Offer, Page, Part, Picked, Place, Row, Sort, Spot, State, Theme }
+export { Amount, Aside, At, Blank, Cell, Code, CodesPage, Folder, Glance, Guide, Line, LoginFor, Menu, Offer, Extra, Page, Part, Picked, Place, Row, Sort, Spot, State, Theme }
 
 export component App inherits Window {
     title: "Vault (preview)";
@@ -63,6 +64,10 @@ export component App inherits Window {
             State.touched();
             if (event.text == Key.Escape && root.guided) {
                 Guide.back();
+                return accept;
+            }
+            if (event.text == Key.Escape && State.page == Page.edit && State.own-at >= 0 && !root.at-the-door) {
+                State.close-own();
                 return accept;
             }
             if (event.text == Key.Escape && State.place == Place.setting-up && State.step == 1 && Guide.begun) {
@@ -115,7 +120,8 @@ export component App inherits Window {
                 if State.at == At.collections : Later { icon: @image-url("art/collections.svg"); title: "Sharing comes later"; text: "A collection shares things with other people. That needs Vault on more than one device first. Folders sort things for you alone."; }
                 if State.note != "" && (State.at == At.dashboard || State.at == At.folders || (State.at == At.totp && (State.codes-page == CodesPage.list || State.codes-page == CodesPage.empty))) : Said { room: parent.width; y: parent.height - self.height - 24px; }
             }
-            if State.page == Page.edit && State.form-kind == "" : Edit { low: root.low; narrow: root.narrow; }
+            if State.page == Page.edit && State.form-kind == "" && State.own-at < 0 : Edit { low: root.low; narrow: root.narrow; }
+            if State.page == Page.edit && State.form-kind == "" && State.own-at >= 0 : Own-page { low: root.low; narrow: root.narrow; }
             if State.page == Page.edit && State.form-kind != "" : Item-form { low: root.low; narrow: root.narrow; }
             if State.page == Page.backups : Backups { }
             if State.page == Page.settings && State.aside == Aside.none : Settings { narrow: root.narrow; low: root.low; }

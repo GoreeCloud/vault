@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.18 |
-| Last edited | 2027-01-02T06:21:44-06:00 |
+| Internal revision | rev.19 |
+| Last edited | 2027-01-02T11:54:02-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -25,7 +25,7 @@ It needs Android 11 or later. Android shows it as "Vault preview", and it is an 
 | Dashboard | Search, the profile, what needs a look, what was changed lately, and favorites. Vault notices passwords that are used twice or easy to guess, things that run out within four months, and changes that no backup has |
 | Search | By name, user name and website, and narrowed down by kind, folder, what is wrong and when it was changed. `kind:card`, `folder:home`, `is:weak` and `is:favorite` can be typed too. Never in secrets |
 | Logins, Types, Folders, Favorites | Lists. The button at the end of a line copies without opening it |
-| One item | Add, change, remove, show and copy, for [every kind](../../docs/ITEM-KINDS.md). Only the command line adds records with fields of your own. Secret fields are covered until you tap Show |
+| One item | Add, change, remove, show and copy, for [every kind](../../docs/ITEM-KINDS.md). A login gets fields of your own: give each a name, and cover it if it is a secret. Only the command line adds them to other kinds. Secret fields are covered until you tap Show |
 | Passkeys of a login | How many there are, what works on this phone, and a page for each: rename, move, put aside, remove. Two logins of one account can be joined. "Add" writes down a security key |
 | Over a website | From Android 14 on: [saving a passkey and signing in](../../docs/ANDROID-PASSKEYS.md), after a person chose Vault for this in Android's settings. **Made-up websites only: no real browser is on Vault's list** |
 | Hidden Items | On no list and in no search. Vault shows them after the passphrase or a finger, and covers them again when you go somewhere else |
@@ -110,7 +110,7 @@ The first uses a vault without any window, and the second with the messages that
 - Hidden items are not encrypted apart from the others. Vault keeps them off the screen, no more.
 - Cards and documents do not ask again who is there before a secret is shown. That is planned.
 - [Opening with a fingerprint](../../docs/FINGERPRINT.md) was tried only on phones that do not exist. The page that asks for the passphrase before turning it on is not on the approved screens yet.
-- It was installed on one real phone with Android 17, on January 2, 2027, and its first page opens there. No person has used it beyond that yet, or with a real screen reader.
+- It was installed on one real phone with Android 17, on January 2, 2027, and one person tried it there. Nobody has used it with a real screen reader.
 - On Android 11, choosing files and pictures outside of Vault is not part of the test. No real camera has scanned a code yet.
 - Nothing is signed for release, and there is no release.
 - Entries that came from another device in two versions are not handled, because this preview has only one device.

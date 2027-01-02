@@ -12,7 +12,7 @@ use goreecloud_vault_chamber::live::{LiveChamber, LiveError};
 use goreecloud_vault_chamber::roster::DeviceName;
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{Passphrase, Unlock};
-use goreecloud_vault_passwords::{Entry, Field as Part, Problem as EntryProblem};
+use goreecloud_vault_passwords::{Entry, Field as Part, Own, Problem as EntryProblem};
 pub use goreecloud_vault_records::kinds::Kind;
 use goreecloud_vault_records::kinds::{Doubt, Form, KIND, doubt, ending};
 use goreecloud_vault_records::places::{PLACE, Place};
@@ -69,6 +69,9 @@ struct Read {
     kind: Kind,
     title: String,
     fields: Vec<Field>,
+    /// What a person added to a login in the app and named. This preview of the
+    /// command line leaves it as it is, and tells nobody what is in it.
+    own: Vec<Own>,
     changed: u64,
 }
 
@@ -199,6 +202,7 @@ impl Store {
                 fields: parts
                     .map(|(label, part, secret)| field(label, entry.get(part), secret))
                     .into(),
+                own: entry.own().to_vec(),
                 changed: entry.changed,
             });
         }
@@ -214,6 +218,7 @@ impl Store {
             kind,
             title: record.name().into(),
             fields,
+            own: Vec::new(),
             changed: record.changed,
         })
     }
@@ -248,7 +253,11 @@ impl Store {
             get("note"),
             get("password"),
         ];
-        Ok(Entry::new(parts, now).map_err(entry)?.to_bytes())
+        let made = Entry::new(parts, now).map_err(entry)?;
+        let made = made.with_own(read.own.clone());
+        Ok(made
+            .map_err(|_| "This is more than one password can hold.")?
+            .to_bytes())
     }
 
     /// By title.
@@ -416,6 +425,7 @@ impl Store {
             kind,
             title: title.into(),
             fields,
+            own: Vec::new(),
             changed: 0,
         };
         let bytes = self.write(&read)?;

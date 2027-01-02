@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// One field that a person adds to a login and names. Nothing is stored before the form is saved.
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { Field, Heading, Look, Press, Status, Switch, Words } from "parts.slint";
+
+export component Own-page inherits VerticalLayout {
+    in property <bool> low;
+    in property <bool> narrow;
+    property <bool> new: State.own-at == State.own-fields.length;
+    function idea(name: string, covered: bool) {
+        State.own-name = name;
+        State.own-covered = covered;
+        State.own-wrong = "";
+    }
+    horizontal-stretch: 1;
+    padding: root.narrow ? 40px : 64px;
+    padding-top: root.low ? 36px : 52px;
+    padding-bottom: 28px;
+    spacing: 22px;
+    init => { name.take-focus(); }
+    Heading { text: root.new ? "Add a field" : "This field"; overflow: elide; wrap: no-wrap; }
+    HorizontalLayout {
+        alignment: start;
+        vertical-stretch: 1;
+        VerticalLayout {
+            width: root.narrow ? 480px : 560px;
+            alignment: start;
+            spacing: 16px;
+            name := Field { label: "What is it called?"; placeholder: "Any name you like"; text <=> State.own-name; edited => { State.own-wrong = ""; } accepted => { State.keep-own(); } }
+            if State.own-wrong != "" : Status { text: State.own-wrong; tone: 2; }
+            if root.new : VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Press { text: "Customer number"; clicked => { root.idea(self.text, false); } }
+                    Press { text: "PIN"; clicked => { root.idea(self.text, true); } }
+                    Press { text: "Security question"; clicked => { root.idea(self.text, true); } }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Press { text: "Account number"; clicked => { root.idea(self.text, false); } }
+                    Press { text: "Phone number"; clicked => { root.idea(self.text, false); } }
+                }
+            }
+            if root.new : Field { label: "What is in it?"; text <=> State.own-text; kind: State.own-covered ? InputType.password : InputType.text; font: State.own-covered ? Theme.mono : ""; accepted => { State.keep-own(); } }
+            Switch { text: "Cover it"; about: "Like a password. Vault shows it only when you choose Show."; on: State.own-covered; flipped => { State.own-covered = !State.own-covered; } }
+            if !root.new : HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Press { text: "Move up"; clicked => { State.move-own(-1); } }
+                Press { text: "Move down"; clicked => { State.move-own(1); } }
+                Press { text: "Remove this field"; look: Look.danger; clicked => { State.drop-own(); } }
+            }
+            if !root.new : Words { font-size: 15px; color: Theme.soft; text: "Nothing changes in your vault before you save the login."; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Press { text: root.new ? "Add it" : "Done"; look: Look.primary; size: 17px; side: 30px; height: 52px; clicked => { State.keep-own(); } }
+        Press { text: "Cancel"; look: Look.link; size: 16px; height: 52px; clicked => { State.close-own(); } }
+        Status { text: State.note; tone: State.tone; vertical-alignment: center; horizontal-stretch: 1; min-width: 100px; }
+    }
+}

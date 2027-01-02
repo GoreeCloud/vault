@@ -1165,7 +1165,7 @@ fn it_locks_by_itself() {
 #[test]
 fn the_app_opens_the_same_vault() {
     use goreecloud_vault_app::folder::Folder;
-    use goreecloud_vault_app::vault::{Ask, Device, Vault};
+    use goreecloud_vault_app::vault::{Ask, Device, Own, Vault};
     let desk = Desk::ready();
     desk.words(&["add", "note", "plan", "--title", "A plan"], "x")
         .good();
@@ -1205,6 +1205,15 @@ fn the_app_opens_the_same_vault() {
             String::new(),
         ]));
     }
+    // A field that a person named there. The command line leaves it alone.
+    let more = |text: &str| Own {
+        name: "Made-up field".into(),
+        text: Secret::new(text.into()),
+        covered: true,
+    };
+    app.handle(Ask::Edit(false));
+    let parts = ["Named", "", "", ""].map(String::from);
+    app.handle(Ask::SaveWith(parts, vec![more("kept as it is")]));
     // What a person hides there is not on the list here.
     app.handle(Ask::NewFolder("Made up".into()));
     let diary = ["Diary", "", "", ""].map(String::from);
@@ -1252,6 +1261,24 @@ fn the_app_opens_the_same_vault() {
     desk.say("add token lamp", "").bad();
     desk.say("name lamp lamp", "").good();
     assert_eq!(desk.get("lamp"), lamp);
+
+    desk.say("name Named named", "").good();
+    desk.say("set named.login --open --stdin", "me").good();
+    assert!(!desk.say("show named", "").good().contains("kept as"));
+    drop(helper);
+    desk.say("lock", "").good();
+    let mut app = Vault::new(
+        Folder::open(&folder).unwrap(),
+        gc_vault::serve::clock(),
+        Device::Computer,
+    );
+    app.handle(Ask::Unlock(Secret::new(PHRASE.into()), false));
+    let rows = &app.view().rows;
+    let named = rows.iter().find(|row| row.name == "Named").unwrap();
+    assert_eq!(named.user, "me");
+    app.handle(Ask::Pick(named.id));
+    app.handle(Ask::ShowPart(Some("own-0".into())));
+    assert_eq!(&*app.view().part.as_ref().unwrap().1, "kept as it is");
 }
 
 #[test]
