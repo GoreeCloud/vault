@@ -949,6 +949,17 @@ fn a_login_has_fields_that_a_person_named() {
         assert_eq!(phone.view().page, Page::Edit);
         phone.ask(Ask::Go(Page::Passwords));
     }
+    // Never echo a rejected field name in the error, including bidi controls.
+    for invalid in ["PIN\u{202e}Invalid".to_owned(), "X".repeat(101)] {
+        phone.ask(Ask::Edit(true));
+        phone.ask(Ask::SaveWith(parts(), vec![own(&invalid, "1", true)]));
+        assert_eq!(
+            phone.said(),
+            "The name of field 1 is too long, or has a character that nobody can see."
+        );
+        assert_eq!(phone.view().page, Page::Edit);
+        phone.ask(Ask::Go(Page::Passwords));
+    }
     phone.pick("School portal");
     assert_eq!(shown(&phone), expected);
 

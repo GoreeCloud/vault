@@ -104,9 +104,11 @@ pub(super) fn own_problem(problem: OwnProblem, names: &[String]) -> String {
     let name = |at: usize| format!("\u{201c}{}\u{201d}", names.get(at).map_or("", |name| name));
     match problem {
         OwnProblem::NoName(_) => "Give each of your own fields a name first.".into(),
+        // The rejected name can itself contain a bidi override or other hidden text.
+        // Identify the field by position instead of putting that name on the screen.
         OwnProblem::BadName(at) => format!(
-            "The name {} is too long, or has a character that nobody can see.",
-            name(at)
+            "The name of field {} is too long, or has a character that nobody can see.",
+            at + 1
         ),
         OwnProblem::Twice(at) => {
             format!(
