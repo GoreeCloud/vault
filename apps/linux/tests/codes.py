@@ -500,8 +500,14 @@ def moving_in(desk):
     # A vanished node is not proof that the migration offer has gone away:
     # wait for a complete fresh tree with the dashboard present and no offer.
     def moved_from_dashboard():
-        names = [node.get_name() for _, node in desk.everything()]
-        return "Look for anything" in names and look not in names
+        names = []
+        on_dashboard = False
+        for _, node in desk.everything():
+            name = node.get_name()
+            names.append(name)
+            if name == "Dashboard" and node.get_role_name() == "page tab":
+                on_dashboard = desk.has(node, "SELECTED")
+        return on_dashboard and "6 things in your vault." in names and "Changed lately" in names and look not in names
     desk.wait(moved_from_dashboard, "they can move once more, or the dashboard did not open")
     desk.press("Logins")
     desk.press("Town library, card 000-000")
