@@ -94,6 +94,7 @@ impl Vault {
         self.view.made = None;
         self.view.form_kind = None;
         self.view.blanks.clear();
+        self.view.own.clear();
         self.view.found = None;
         self.view.moved = None;
         self.view.moved_codes = 0;
@@ -354,7 +355,10 @@ impl Vault {
         self.view.editing = existing;
         self.view.form += 1;
         match entry {
-            Some(entry) => self.view.fresh = Some(entry.get(Field::Password).to_owned().into()),
+            Some(entry) => {
+                self.view.fresh = Some(entry.get(Field::Password).to_owned().into());
+                self.view.own = entry.own().to_vec();
+            }
             None => self.make(20, Kinds::ALL),
         }
     }

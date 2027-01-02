@@ -131,7 +131,7 @@ internal fun WhatWasFound(keeper: Keeper, shown: Shown, found: Found) = Column(M
 
 /** What somebody decides stays in reach, with what Vault says about it. */
 @Composable
-private fun Below(shown: Shown, buttons: @Composable RowScope.() -> Unit) = Column(
+internal fun Below(shown: Shown, buttons: @Composable RowScope.() -> Unit) = Column(
     Modifier
         .fillMaxWidth()
         .background(LocalColors.current.surface)

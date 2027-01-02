@@ -444,6 +444,9 @@ pub struct View {
     /// The form is for an item of this kind. `None` for a password.
     pub form_kind: Option<Kind>,
     pub blanks: Vec<Blank>,
+    /// The fields of a person's own in the login that a form is open for, with
+    /// what is in them.
+    pub own: Vec<Own>,
     /// Only while a person decides about it.
     pub found: Option<Found>,
     /// How many things were stored just now.

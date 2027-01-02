@@ -290,6 +290,7 @@ internal fun Field(
     typing: Typing = Typing.WORDS,
     mono: Boolean = false,
     lines: Boolean = false,
+    bad: Boolean = false,
     onDone: (() -> Unit)? = null,
     onChange: (String) -> Unit,
 ) {
@@ -311,7 +312,7 @@ internal fun Field(
             Modifier
                 .heightIn(min = 52.dp)
                 .background(colors.surface, RoundedCornerShape(16.dp))
-                .border(2.dp, colors.edge, RoundedCornerShape(16.dp))
+                .border(2.dp, if (bad) colors.bad else colors.edge, RoundedCornerShape(16.dp))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = if (lines) Alignment.TopStart else Alignment.CenterStart,
         ) { field() }

@@ -790,3 +790,55 @@ fn incomplete_portable_backup_keeps_setup_open() {
         assert!(!phone.path.join("brought-codes.db").exists());
     }
 }
+
+#[test]
+fn a_login_has_fields_that_a_person_named() {
+    let mut phone = Phone::ready("own");
+    phone.add("School portal");
+    let shown = phone.ask(json!({"ask": "edit", "existing": true}));
+    assert_eq!(shown["own"], json!([]));
+    let own = json!([
+        {"name": "Student number", "text": "000-123", "covered": false},
+        {"name": "PIN", "text": "0\n0", "covered": true},
+    ]);
+    let save = |own: Option<&Value>| {
+        let mut save = json!({
+            "ask": "save", "name": "School portal", "user": "", "site": "", "note": "",
+        });
+        if let Some(own) = own {
+            save["own"] = own.clone();
+        }
+        save
+    };
+    let saved = phone.ask(save(Some(&own)));
+    assert_eq!(
+        (&saved["note"], &saved["own"]),
+        (&json!("Saved."), &json!([]))
+    );
+    // Nothing that is covered is told before somebody asks for it.
+    let expected = json!([
+        {"label": "own-0", "name": "Student number", "text": "000-123", "ending": null},
+        {"label": "own-1", "name": "PIN", "text": null, "ending": null},
+    ]);
+    assert_eq!(saved["picked"]["own"], expected);
+    let open = phone.ask(json!({"ask": "show-part", "label": "own-1"}));
+    assert_eq!(open["part"]["text"], "0\n0");
+
+    let shown = phone.ask(json!({"ask": "edit", "existing": true}));
+    assert_eq!(shown["own"], own);
+    let saved = phone.ask(save(None));
+    assert_eq!(saved["picked"]["own"], expected);
+    phone.ask(json!({"ask": "edit", "existing": true}));
+    let twice = json!([
+        {"name": "PIN", "text": "", "covered": true},
+        {"name": "Pin", "text": "", "covered": true},
+    ]);
+    let shown = phone.ask(save(Some(&twice)));
+    assert_eq!(
+        (&shown["tone"], &shown["page"]),
+        (&json!("bad"), &json!("edit"))
+    );
+    phone.ask(json!({"ask": "edit", "existing": true}));
+    let saved = phone.ask(save(Some(&json!([]))));
+    assert_eq!(saved["picked"]["own"], json!([]));
+}
