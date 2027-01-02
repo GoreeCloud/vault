@@ -53,7 +53,7 @@ export component Edit inherits HorizontalLayout {
                             function reached() { root.follow(one.y, one.height); }
                             spacing: 4px;
                             if !own.lines : Field { horizontal-stretch: 1; changed focused => { if (self.focused) { one.reached(); } } label: own.name; text: own.text; kind: own.covered ? InputType.password : InputType.text; edited(text) => { State.type-own(i, text); } }
-                            if own.lines : Area { horizontal-stretch: 1; changed focused => { if (self.focused) { one.reached(); } } label: own.name; text: own.text; font: own.covered ? Theme.mono : ""; edited(text) => { State.type-own(i, text); } }
+                            if own.lines : Area { horizontal-stretch: 1; changed focused => { if (self.focused) { one.reached(); } } label: own.name; text: own.text; kind: own.covered ? InputType.password : InputType.text; font: own.covered ? Theme.mono : ""; edited(text) => { State.type-own(i, text); } }
                             VerticalLayout {
                                 alignment: end;
                                 padding-bottom: 2px;

@@ -678,9 +678,11 @@ def own_fields(desk):
     desk.press("PIN")
     desk.wait(lambda: desk.has(desk.find("check-box", "Cover it", begins=True), "CHECKED"), "a PIN is not covered from the start")
     write(desk, "What is in it?", "0042")
+    assert "0042" not in (desk.text("What is in it?") or ""), "a covered draft is read aloud"
     desk.picture("60-own-add")
     desk.press("Add it")
     desk.sees("More about: PIN")
+    assert "0042" not in (desk.text("PIN") or ""), "a covered edit field is read aloud"
     desk.picture("61-own-form")
     desk.press("Add a field")
     desk.wait(lambda: focused(desk) == "What is it called?", "the next field cannot be named")
@@ -698,6 +700,7 @@ def own_fields(desk):
     write(desk, "What is it called?", "PIN for the door", over=True)
     desk.picture("63-own-field")
     desk.press("Done")
+    assert "0042" not in (desk.text("PIN for the door") or ""), "the renamed covered field is read aloud"
     first, second = (desk.edges(desk.wait(lambda: desk.find("push-button button", "More about: " + name), name))[0] for name in ("PIN for the door", "Student number"))
     assert first < second, "the field did not move"
     desk.press("Save in your vault")

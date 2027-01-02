@@ -45,7 +45,7 @@ export component Own-page inherits VerticalLayout {
                     Press { text: "Phone number"; clicked => { root.idea(self.text, false); } }
                 }
             }
-            if root.new : Field { label: "What is in it?"; text <=> State.own-text; font: State.own-covered ? Theme.mono : ""; accepted => { State.keep-own(); } }
+            if root.new : Field { label: "What is in it?"; text <=> State.own-text; kind: State.own-covered ? InputType.password : InputType.text; font: State.own-covered ? Theme.mono : ""; accepted => { State.keep-own(); } }
             Switch { text: "Cover it"; about: "Like a password. Vault shows it only when you choose Show."; on: State.own-covered; flipped => { State.own-covered = !State.own-covered; } }
             if !root.new : HorizontalLayout {
                 alignment: start;

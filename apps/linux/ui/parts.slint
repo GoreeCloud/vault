@@ -196,6 +196,7 @@ export component Area inherits VerticalLayout {
     in property <string> label;
     in property <string> text;
     in property <string> font;
+    in property <InputType> kind: InputType.text;
     callback edited(string);
     spacing: 8px;
     Text { text: root.label; color: Theme.text; font-size: 14px; font-weight: 600; accessible-role: none; }
@@ -217,6 +218,7 @@ export component Area inherits VerticalLayout {
                 accessible-label: root.label;
                 text: root.text;
                 single-line: false;
+                input-type: root.kind;
                 wrap: word-wrap;
                 font-family: root.font;
                 font-size: 16px;
