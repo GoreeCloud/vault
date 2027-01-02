@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// GitHub counts the builds for real phones, so that a newer one always replaces an older one.
+val phoneBuild = (findProperty("vaultBuild") as String?)?.toInt() ?: 1
+
 android {
     namespace = "com.goreecloud.vault"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -11,8 +14,21 @@ android {
         applicationId = "com.goreecloud.vault.preview"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.0.0-preview.1"
+        versionCode = phoneBuild
+        versionName = "0.0.0-preview.$phoneBuild"
+    }
+    // The phone workflow builds both supported ABIs for full lint qualification.
+    // Only the ARM64 output is checked and kept for signing; ordinary debug builds
+    // remain unchanged. No signing configuration or lint exemption is introduced.
+    splits {
+        abi {
+            isEnable = project.hasProperty("vaultBuild")
+            if (isEnable) {
+                reset()
+                include("arm64-v8a", "x86_64")
+                isUniversalApk = false
+            }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -2,14 +2,17 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.62 |
-| Last edited | 2027-01-02T06:21:12-06:00 |
+| Internal revision | rev.65 |
+| Last edited | 2027-01-02T06:35:24-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2027-01-02
 
+- The phone-preview workflow builds separate ARM64 and x86-64 APKs so that full Android lint stays enforced. Only the checked unsigned ARM64 APK is retained; debug builds are unchanged.
+- The unsigned phone-preview package gate now refuses Android APK signing blocks as well as JAR signature material. Synthetic tests cover an unsigned package, both signature formats and another architecture. No real signing keys or phone data are used.
+- GitHub builds the Android preview for real phones too, unsigned, with a number that rises with each build. A check refuses it if it asks Android for more than before, such as the network, or if a cable could read its files. Made-up data only, and no release.
 - The README shows real pictures of the previews for Android and Linux, with made-up data.
 
 ## 2027-01-01

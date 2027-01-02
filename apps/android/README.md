@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.14 |
-| Last edited | 2027-01-01T19:47:40-06:00 |
+| Internal revision | rev.18 |
+| Last edited | 2027-01-02T06:21:44-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -89,6 +89,8 @@ ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" ./native.sh
 gradle :app:assembleDebug
 ```
 
+GitHub also builds the version for real phones, `:app:assembleRelease -PvaultBuild=<run number>`. The build checks both 64-bit architectures and keeps only the ARM64 unsigned APK for the owner. Other programs cannot read its files over a cable, and it is only for phones with a 64-bit ARM chip. [`tests/package.py`](tests/package.py) checks its name, its number and what it asks Android for. It is not signed there: no key is on GitHub. The package gate refuses both JAR signature material and Android APK signing blocks, with synthetic regression tests.
+
 ## Tests
 
 ```sh
@@ -108,7 +110,7 @@ The first uses a vault without any window, and the second with the messages that
 - Hidden items are not encrypted apart from the others. Vault keeps them off the screen, no more.
 - Cards and documents do not ask again who is there before a secret is shown. That is planned.
 - [Opening with a fingerprint](../../docs/FINGERPRINT.md) was tried only on phones that do not exist. The page that asks for the passphrase before turning it on is not on the approved screens yet.
-- No person has used it on a real phone yet, or with a real screen reader.
+- It was installed on one real phone with Android 17, on January 2, 2027, and its first page opens there. No person has used it beyond that yet, or with a real screen reader.
 - On Android 11, choosing files and pictures outside of Vault is not part of the test. No real camera has scanned a code yet.
 - Nothing is signed for release, and there is no release.
 - Entries that came from another device in two versions are not handled, because this preview has only one device.
