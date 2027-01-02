@@ -822,6 +822,15 @@ def own_fields(phone, passed):
     def back():
         phone.key("KEYCODE_BACK")
 
+    # The earlier clipboard-expiry test intentionally left the 15-second setting.
+    # Use the supported 60-second setting for the positive paste test, because
+    # visiting the list and search through UI automation can take over 15 seconds.
+    phone.place("Settings")
+    phone.see("15 seconds")
+    phone.tap("Clear the clipboard")
+    phone.tap("Clear the clipboard")
+    phone.see("60 seconds")
+    back()
     phone.logins()
     phone.tap("School portal")
     phone.tap("Change")
@@ -866,9 +875,13 @@ def own_fields(phone, passed):
     phone.tap("Show: PIN for the door")
     passed("and shows it when somebody wants it", "0042" in phone.said())
     phone.tap("Hide: PIN for the door")
+    start = time.monotonic()
     phone.tap("Copy: Student number")
-    phone.find("Student number copied.")
-    passed("a field can be copied", phone.pasted() == "000-123")
+    phone.see("Student number copied. Vault clears the clipboard after 60 seconds.")
+    copied = phone.pasted()
+    assert copied == "000-123", f"the copied test field did not arrive after {time.monotonic() - start:.0f} seconds"
+    passed("a field can be copied")
+    phone.tap("School portal")  # pasted() leaves us on the list
     phone.tap("Change")
     phone.tap("More about: Student number")
     phone.tap("Remove this field")
@@ -884,6 +897,12 @@ def own_fields(phone, passed):
     passed("a field can be removed", not phone.look("Student number"))
     back()
     phone.see("Add something")
+    # Restore the setting used by the rest of the suite.
+    phone.place("Settings")
+    phone.tap("Clear the clipboard")
+    phone.see("15 seconds")
+    back()
+    phone.logins()
 
 
 def everything(phone, passed):
