@@ -2,14 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.60 |
-| Last edited | 2027-01-01T20:32:00-06:00 |
+| Internal revision | rev.61 |
+| Last edited | 2027-01-02T02:47:06-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2027-01-01
 
+- A review fix for the Linux codes preview: cancelling typed entry discards the draft immediately. If the clock moves outside the two cached code intervals, the screen waits for fresh digits instead of presenting an old code. Copy still asks Vault itself for the current code. Synthetic qualification only.
 - Review fix for moving in: if a readable version of an unresolved one-time code already makes the same digits, moving in waits instead of storing a duplicate. The covered source and existing versions are left unchanged. Equivalent versions that make the same digits remain usable as before.
 - One-time codes that come from another password manager get a lock of their own, on Android and Linux, as the owner approved the drawings. If a file has some, Vault asks for the finger or the passphrase before it stores anything. Codes that came along before lie covered beside the passwords. The dashboard offers to move them, and says that earlier backups still have them. Codes that Vault cannot make, such as those of Steam, stay covered. Several logins learn in one step that they have a code, because a counter allows only so many changes. The command line keeps them covered as before.
 - GitHub now checks the browser preview too: the page without a connection, who may ask about backup formats, and a backup that goes from Android's part to the browser and back.
