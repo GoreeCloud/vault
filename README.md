@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.8 |
-| Last edited | 2027-01-01T15:43:13-06:00 |
+| Internal revision | rev.9 |
+| Last edited | 2027-01-02T06:21:05-06:00 |
 | External edition | Not assigned |
 
 **Your credentials. Your devices. Your control.**
@@ -17,6 +17,23 @@ GoreeCloud Vault is a local-first credential management product for passwords, p
 - a catalog of 24 kinds of credentials, an imported library for one-time codes and a reference for generating passwords.
 
 The apps make every password themselves, so there is no place in them for a real one. The command line lets you type one. Type only made-up ones. [A small terminal program](qualification/trial/README.md) lets you try the less common situations by hand. It writes its own sample items.
+
+## How it looks
+
+Taken from the running previews, with made-up data only. Nothing is drawn or retouched.
+
+**Android:** the preview on an emulated phone with Android 16, January 2, 2027.
+
+<img src="docs/pictures/android-dashboard.png" width="200" alt="The dashboard on a phone: one thing needs a look, and what was changed lately">
+<img src="docs/pictures/android-codes-move-in.png" width="200" alt="A page that offers to move three one-time codes behind a lock of their own">
+<img src="docs/pictures/android-generator-dark.png" width="200" alt="The password generator in dark, with length, letters, digits and symbols">
+<img src="docs/pictures/android-dashboard-dark.png" width="200" alt="The dashboard in dark: a card runs out soon, and there is no backup yet">
+
+**Linux:** the preview in a window of 1280 by 800, January 1, 2027.
+
+<img src="docs/pictures/linux-dashboard.png" width="410" alt="The dashboard on a computer, with the list of places at the side">
+<img src="docs/pictures/linux-login.png" width="410" alt="A login with its covered password and its one-time code">
+<img src="docs/pictures/linux-codes.png" width="410" alt="Three one-time codes, each with the ring that shows how long it lasts">
 
 ## Check a sample Android backup
 
