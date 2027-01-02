@@ -526,11 +526,29 @@ def check(phone):
         phone.picture("moving-codes-list")
         passed("they make the right codes", is_right(LIBRARY, 8))
         passed("with the names of their logins", is_right(SCHOOL))
-        again()
+        # A restored vault can offer its Search tip on the next opening.
+        # Dismiss that specific optional tip, then verify the dashboard and
+        # the separate codes lock as before. Do not accept recovery prompts.
+        phone.stop()
+        phone.start()
+        phone.see("Your vault is locked")
+        if phone.look("Use the passphrase"):
+            phone.tap("Use the passphrase")
+        phone.open()
+        end = time.time() + 60
+        while not phone.look("Your profile"):
+            nodes = phone.nodes()
+            if phone.look("Look for anything", nodes=nodes) and phone.look("No more tips", nodes=nodes):
+                phone.tap("No more tips")
+            elif phone.look("Search for", nodes=nodes) and phone.look("Open the sidebar", nodes=nodes):
+                phone.place("Dashboard")
+            assert time.time() < end, phone.said()
+            time.sleep(0.5)
         phone.see("Your profile")
-        passed("nothing is left to move", not phone.look("3 codes need"))
+        passed("nothing is left to move", not any("need a lock of their own" in word for word in phone.said()))
         codes()
         phone.see("Tap a code to copy it.", 60)
+        passed("moved codes survive reopening both locks", is_right(LIBRARY, 8) and is_right(SCHOOL))
 
     def old_file():
         again()
