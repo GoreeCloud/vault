@@ -5,7 +5,7 @@ use goreecloud_vault_app::folder::Folder;
 use goreecloud_vault_app::names::Names;
 use goreecloud_vault_app::vault::{
     Ask, Boot, Capture, CodeAsk, CodeRow, CodesLock, Device, Effect, Finger, LookAt, Page, Place,
-    Secret, Setting, Tone, Vault, View,
+    Secret, Setting, Tone, Vault, View, Waiting,
 };
 use goreecloud_vault_codes::{Other, Problem, Typed, read};
 use std::collections::BTreeSet;
@@ -1116,4 +1116,432 @@ fn says_that_the_codes_have_another_passphrase() {
     phone.unlock("the third made-up words");
     phone.open_codes("the third made-up words");
     drop(paper);
+}
+
+// Moving in.
+
+const KEY: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+
+/// Six logins of another password manager. Made-up keys only.
+fn export() -> String {
+    let mut table = String::from("title,username,password,otpauth,pin\n");
+    for (name, user, code, pin) in [
+        ("Example Mail", "ada@mail.example", MAIL, ""),
+        ("School", "parent", "jbsw y3dp ehpk 3pxp", "0000"),
+        ("Photo club", "ada", CLUB, ""),
+        ("Game", "player", "steam://JBSWY3DPEHPK3PXP", ""),
+        ("Forum", "ada", "", ""),
+        (
+            "Counter",
+            "x",
+            "otpauth://hotp/C:x?secret=JBSWY3DPEHPK3PXP&counter=1",
+            "1",
+        ),
+    ] {
+        table.push_str(&format!("{name},{user},made-Up-{name}-12,{code},{pin}\n"));
+    }
+    table
+}
+
+impl Phone {
+    fn look_into(&mut self, file: &str) {
+        let file = std::io::Cursor::new(file.as_bytes().to_vec());
+        self.ask(Ask::LookInto(Box::new(file)));
+        assert_eq!(self.view().page, Page::Found, "{:?}", self.said());
+    }
+
+    fn notes(&self) -> Vec<(&str, &str)> {
+        let notes = self.view().found.iter().flat_map(|found| &found.notes);
+        notes.map(|note| (&*note.title, &*note.text)).collect()
+    }
+
+    /// Everything that is on a list, by name.
+    fn names(&self) -> Vec<&str> {
+        let mut names: Vec<_> = self.view().rows.iter().map(|row| &*row.name).collect();
+        names.sort_unstable();
+        names
+    }
+
+    /// As it was before Vault had a place for codes: they lie covered.
+    fn with_covered_codes(file: &str) -> (Self, String) {
+        let mut phone = Self::empty();
+        phone.start_with(false);
+        let paper = phone.choose(PHRASE);
+        phone.unlock(PHRASE);
+        phone.look_into(file);
+        phone.ask(Ask::BringIn(true));
+        assert_eq!(phone.view().page, Page::Moved);
+        phone.start();
+        phone.unlock(PHRASE);
+        (phone, paper)
+    }
+
+    fn lines(&self, different: bool) -> Vec<(&str, &str)> {
+        let all = self.view().codes_in.as_ref().expect("this page has them");
+        let lines = match different {
+            true => &all.different,
+            false => &all.moving,
+        };
+        lines
+            .iter()
+            .map(|line| (&*line.title, &*line.text))
+            .collect()
+    }
+}
+
+const LEFT: [&str; 9] = [
+    "Counter",
+    "Counter, more",
+    "Example Mail",
+    "Forum",
+    "Game",
+    "Game, more",
+    "Photo club",
+    "School",
+    "School, more",
+];
+
+#[test]
+fn a_file_with_codes_opens_their_lock_before_anything_is_stored() {
+    let (mut phone, _) = Phone::ready();
+    phone.look_into(&export());
+    let found = phone.view().found.clone().unwrap();
+    // Six logins, three that have more, and three codes.
+    assert_eq!((found.all, found.new, found.codes), (12, 12, 3));
+    assert_eq!(
+        phone.notes()[..3],
+        [
+            (
+                "3 codes get a lock of their own",
+                "They go to TOTP, each with its login."
+            ),
+            (
+                "2 codes stay covered beside their logins",
+                "Game and Counter. Vault cannot make them."
+            ),
+            (
+                "2 have more than a login of Vault holds",
+                "Extra fields are kept beside them, covered."
+            ),
+        ]
+    );
+    assert_eq!(phone.notes().len(), 3);
+    phone.ask(Ask::BringIn(true));
+    let waiting = Waiting::File {
+        things: 12,
+        codes: 3,
+        folders: true,
+    };
+    assert_eq!(
+        (phone.view().page, phone.view().waiting),
+        (Page::CodesFirst, Some(waiting))
+    );
+    assert!(phone.view().covered_when_left(), "a passphrase is typed");
+    assert_eq!(phone.view().total, 0, "nothing is stored yet");
+    // A wrong passphrase changes nothing, and somebody can go back.
+    phone.code(CodeAsk::Open(secret("not the right words")));
+    assert_eq!(
+        (phone.view().page, phone.said().0, phone.view().total),
+        (Page::CodesFirst, Tone::Bad, 0)
+    );
+    phone.code(CodeAsk::Leave);
+    assert_eq!(
+        (phone.view().page, phone.view().waiting),
+        (Page::Found, None)
+    );
+    phone.ask(Ask::BringIn(true));
+    phone.code(CodeAsk::Open(secret(PHRASE)));
+    assert_eq!(
+        (
+            phone.view().page,
+            phone.view().moved,
+            phone.view().moved_codes
+        ),
+        (Page::Moved, Some(12), 3),
+        "{:?}",
+        phone.said()
+    );
+    assert_eq!(phone.names(), LEFT);
+    assert_eq!(phone.services(), ["Example Mail", "Photo club", "School"]);
+    for row in phone.rows() {
+        assert_eq!(row.login, Some(phone.id(&row.service)));
+    }
+    let mut marked = phone.marked();
+    marked.sort_unstable();
+    assert_eq!(marked, ["Example Mail", "Photo club", "School"]);
+    assert_eq!(phone.says(LookAt::Codes), None);
+    // It is all in the files, and a second time nothing is new.
+    phone.start();
+    phone.unlock(PHRASE);
+    assert_eq!(phone.names(), LEFT);
+    phone.look_into(&export());
+    let found = phone.view().found.clone().unwrap();
+    assert_eq!((found.new, found.new_codes), (3, 3), "nobody can tell yet");
+    phone.ask(Ask::BringIn(true));
+    phone.code(CodeAsk::Open(secret(PHRASE)));
+    assert_eq!(
+        (phone.view().page, phone.said()),
+        (Page::Found, (Tone::Plain, "All of it is here already."))
+    );
+    let found = phone.view().found.clone().unwrap();
+    assert_eq!((found.all, found.new, found.new_codes), (12, 0, 0));
+    assert!(
+        phone
+            .notes()
+            .contains(&("3 codes are at TOTP already", "They are not added again."))
+    );
+    assert_eq!((phone.rows().len(), phone.view().total), (3, 9));
+}
+
+#[test]
+fn a_file_without_codes_asks_for_nothing() {
+    let (mut phone, _) = Phone::ready();
+    phone.look_into("title,password\nForum,made-Up-1");
+    phone.ask(Ask::BringIn(true));
+    assert_eq!(
+        (phone.view().page, phone.view().moved),
+        (Page::Moved, Some(1))
+    );
+    assert_eq!(
+        (phone.view().moved_codes, phone.lock()),
+        (0, CodesLock::Shut)
+    );
+}
+
+#[test]
+fn what_waits_is_forgotten_when_somebody_goes_elsewhere() {
+    let (mut phone, _) = Phone::ready();
+    for page in [Page::CodesFirst, Page::CodesMoved] {
+        phone.ask(Ask::Go(page));
+        assert_eq!(phone.view().page, Page::Passwords);
+    }
+    let ways: [fn(&mut Phone); 2] = [
+        |phone| drop(phone.ask(Ask::Go(Page::Settings))),
+        |phone| {
+            phone.ask(Ask::Lock);
+            phone.unlock(PHRASE);
+        },
+    ];
+    for go in ways {
+        phone.look_into(&export());
+        phone.ask(Ask::BringIn(true));
+        go(&mut phone);
+        assert_eq!(phone.view().waiting, None);
+        phone.open_codes(PHRASE);
+        assert_eq!((phone.view().total, phone.rows().len()), (0, 0));
+        phone.ask(Ask::Lock);
+        phone.unlock(PHRASE);
+    }
+}
+
+#[test]
+fn covered_codes_get_their_own_lock() {
+    let (mut phone, paper) = Phone::with_covered_codes(&export());
+    assert!(phone.names().contains(&"Example Mail, more"));
+    assert_eq!(
+        phone.says(LookAt::Codes),
+        Some("3 codes need a lock of their own")
+    );
+    // Only on its page.
+    phone.code(CodeAsk::MoveIn);
+    assert_eq!(phone.view().page, Page::Passwords);
+    phone.ask(Ask::Go(Page::CodesIn));
+    assert_eq!(
+        phone.lines(false),
+        [
+            ("Example Mail", "ada@mail.example"),
+            ("Photo club", "ada"),
+            ("School", "parent")
+        ]
+    );
+    let stays = "Stays covered. Vault cannot make this kind.";
+    assert_eq!(phone.lines(true), [("Counter", stays), ("Game", stays)]);
+    phone.code(CodeAsk::MoveIn);
+    assert_eq!(
+        (phone.view().page, phone.view().waiting),
+        (Page::CodesFirst, Some(Waiting::Codes(3)))
+    );
+    phone.code(CodeAsk::Leave);
+    assert_eq!(phone.view().page, Page::CodesIn);
+    phone.code(CodeAsk::MoveIn);
+    // This vault has no second lock yet.
+    assert_eq!(phone.lock(), CodesLock::Missing);
+    phone.code(CodeAsk::Make(secret(PHRASE), secret(&paper)));
+    assert_eq!(
+        (phone.view().page, phone.view().moved_codes),
+        (Page::CodesMoved, 3),
+        "{:?}",
+        phone.said()
+    );
+    assert_eq!(phone.names(), LEFT);
+    assert_eq!(phone.services(), ["Example Mail", "Photo club", "School"]);
+    assert_eq!(phone.says(LookAt::Codes), None);
+    // What had more keeps it, and the codes are those of the file.
+    let more = phone.id("School, more");
+    phone.ask(Ask::Pick(more));
+    let parts = &phone.view().picked.as_ref().unwrap().1.parts;
+    let labels: Vec<_> = parts.iter().map(|part| &*part.label).collect();
+    assert_eq!(labels, ["pin"]);
+    let club = read(CLUB).ok().unwrap().at(NOON).now;
+    assert_eq!(phone.rows()[1].now, club);
+    phone.start();
+    phone.unlock(PHRASE);
+    phone.open_codes(PHRASE);
+    assert_eq!((phone.names(), phone.rows().len()), (LEFT.to_vec(), 3));
+}
+
+#[test]
+fn one_that_is_at_its_place_is_not_there_twice() {
+    let (mut phone, paper) = Phone::with_covered_codes(&export());
+    phone.code(CodeAsk::Make(secret(PHRASE), secret(&paper)));
+    // Somebody set it up again, without its login.
+    phone.keep(MAIL, None);
+    phone.ask(Ask::Go(Page::CodesIn));
+    assert_eq!(phone.lines(false).len(), 2);
+    let text = "At TOTP already. The covered copy goes.";
+    assert!(phone.lines(true).contains(&("Example Mail", text)));
+    assert_eq!(phone.view().codes_in.as_ref().unwrap().doubles, 1);
+    phone.code(CodeAsk::MoveIn);
+    assert_eq!(phone.view().page, Page::CodesMoved);
+    assert_eq!((phone.rows().len(), phone.names()), (3, LEFT.to_vec()));
+    assert_eq!(phone.rows()[0].login, Some(phone.id("Example Mail")));
+}
+
+/// Wherever the phone stops, each code is somewhere, and doing it again is enough.
+#[test]
+fn moving_codes_can_stop_anywhere() {
+    for file in [false, true] {
+        for changes in 1.. {
+            let (mut phone, paper) = match file {
+                true => Phone::ready(),
+                false => Phone::with_covered_codes(&export()),
+            };
+            if !file {
+                phone.code(CodeAsk::Make(secret(PHRASE), secret(&paper)));
+                phone.ask(Ask::Go(Page::CodesIn));
+            } else {
+                phone.open_codes(PHRASE);
+                phone.look_into(&export());
+            }
+            let again = |phone: &mut Phone| {
+                if file {
+                    phone.ask(Ask::BringIn(true));
+                } else {
+                    phone.code(CodeAsk::MoveIn);
+                }
+            };
+            phone.keys.left.store(changes, Ordering::Relaxed);
+            again(&mut phone);
+            let finished = !phone.keys.is_off();
+            phone.start();
+            phone.unlock(PHRASE);
+            let covered = phone
+                .names()
+                .iter()
+                .filter(|n| n.ends_with(", more"))
+                .count();
+            phone.open_codes(PHRASE);
+            let apart = phone.rows().len();
+            let logins = phone.view().total > 0;
+            assert!(
+                apart == 3 || covered == 5 || (file && !logins),
+                "after {changes}"
+            );
+            if file {
+                phone.look_into(&export());
+            } else {
+                phone.ask(Ask::Go(Page::CodesIn));
+            }
+            again(&mut phone);
+            assert_eq!(phone.names(), LEFT, "after {changes}");
+            assert_eq!(phone.services(), ["Example Mail", "Photo club", "School"]);
+            for row in phone.rows() {
+                assert_eq!(row.login, Some(phone.id(&row.service)), "after {changes}");
+            }
+            assert_eq!(phone.marked().len(), 3);
+            if finished {
+                break;
+            }
+            assert!(changes < 20);
+        }
+    }
+}
+
+/// The vault refuses, so its codes must not stay behind.
+#[test]
+fn a_file_is_stored_whole_or_not_at_all() {
+    let (mut phone, _) = Phone::ready();
+    phone.open_codes(PHRASE);
+    // One such file fits into the vault, and two do not.
+    let long = "x".repeat(59_000);
+    let table = |from: usize, code: &str| -> String {
+        let lines = (from..from + 600).map(|n| format!("Site {n},made-Up-{n},{long},{code}\n"));
+        String::from("title,password,filler,otpauth\n") + &lines.collect::<String>()
+    };
+    phone.look_into(&table(0, ""));
+    phone.ask(Ask::BringIn(true));
+    assert_eq!(phone.view().moved, Some(1_200), "{:?}", phone.said());
+    phone.look_into(&table(600, CLUB));
+    phone.ask(Ask::BringIn(true));
+    assert_eq!(phone.said().0, Tone::Bad, "{:?}", phone.view().moved);
+    assert_eq!((phone.view().total, phone.rows().len()), (1_200, 0));
+    assert_eq!(phone.view().page, Page::Found);
+}
+
+#[test]
+fn nobody_guesses_whose_code_it_is() {
+    let file = format!(
+        "title,username,password,otpauth\n\
+         Mail,ada,made-Up-1,otpauth://totp/Mail:ada?secret={KEY}\n\
+         Mail,bob,made-Up-2,jbsw y3dp ehpk 3pxp\n\
+         Secret,ada,made-Up-3,{MAIL}\n"
+    );
+    let (mut phone, paper) = Phone::with_covered_codes(&file);
+    let secret_one = phone.id("Secret");
+    phone.ask(Ask::Pick(secret_one));
+    phone.ask(Ask::Hide(true));
+    // What belongs to a hidden login stays where it is, and nobody mentions it.
+    assert_eq!(
+        phone.says(LookAt::Codes),
+        Some("2 codes need a lock of their own")
+    );
+    phone.ask(Ask::Go(Page::CodesIn));
+    assert_eq!(phone.lines(false), [("Mail", ""), ("Mail", "ada")]);
+    phone.code(CodeAsk::MoveIn);
+    phone.code(CodeAsk::Make(secret(PHRASE), secret(&paper)));
+    let rows = phone.rows().iter().map(|row| (&*row.account, row.login));
+    let ada = phone.view().rows.iter().find(|row| row.user == "ada");
+    assert_eq!(
+        rows.collect::<Vec<_>>(),
+        [("", None), ("ada", ada.map(|row| row.id))]
+    );
+    assert!(phone.names().contains(&"Secret, more"));
+    // From a file, the login is known: it stands right before.
+    let (mut phone, _) = Phone::ready();
+    phone.open_codes(PHRASE);
+    phone.look_into(&file);
+    phone.ask(Ask::BringIn(true));
+    let users: Vec<_> = phone
+        .rows()
+        .iter()
+        .map(|row| {
+            let login = row.login.expect("each has one");
+            let mut rows = phone.view().rows.iter();
+            &*rows.find(|other| other.id == login).unwrap().user
+        })
+        .collect();
+    assert_eq!(users, ["ada", "ada", "bob"]);
+}
+
+/// Everything about codes that is shown before they are open.
+#[test]
+fn what_is_said_about_covered_codes_has_no_secret() {
+    let (mut phone, _) = Phone::with_covered_codes(&export());
+    phone.ask(Ask::Go(Page::CodesIn));
+    let mut said = format!("{:?} {:?}", phone.view().codes_in, phone.view().looks);
+    phone.look_into(&export());
+    said += &format!("{:?}", phone.view().found);
+    for secret in ["JBSW", "jbsw", "GEZD", "secret=", "made-Up"] {
+        assert!(!said.contains(secret), "{secret}");
+    }
 }

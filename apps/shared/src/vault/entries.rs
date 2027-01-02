@@ -83,6 +83,8 @@ impl Vault {
         self.view.blanks.clear();
         self.view.found = None;
         self.view.moved = None;
+        self.view.moved_codes = 0;
+        self.view.waiting = None;
         self.view.shared = None;
         self.moving = None;
         self.leave_code();

@@ -5,6 +5,7 @@
 mod codes;
 mod coming;
 mod copies;
+mod covered;
 mod entries;
 mod finger;
 mod looks;
@@ -23,6 +24,7 @@ use crate::moving::{Found, Moving};
 use crate::places::Places;
 use codes::Apart;
 pub use codes::{CodeAsk, CodeRow, Codes, CodesLock, LoginFor, ManagedCode, NewCode, Wrong};
+pub use covered::{CodesIn, Waiting};
 pub use finger::Boot;
 use finger::Stored;
 use goreecloud_vault_catalog::ChamberId;
@@ -44,7 +46,8 @@ use std::sync::Arc;
 pub(crate) use websites::key;
 pub use websites::{Account, Asking, DeviceKeys, New, Saving, Website, WebsiteAsk};
 pub use words::explain;
-use words::{bad, plain, uncertain};
+pub(crate) use words::uncertain;
+use words::{bad, plain};
 use zeroize::Zeroizing;
 
 pub type Secret = Zeroizing<String>;
@@ -228,6 +231,13 @@ pub enum Page {
     Moved,
     /// A Wi-Fi, for somebody else's camera.
     Share,
+    /// The codes that came from another password manager and lie covered.
+    CodesIn,
+    /// The lock of the codes has to be open before something goes on, see
+    /// [`View::waiting`].
+    CodesFirst,
+    /// They are at their place.
+    CodesMoved,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -343,6 +353,8 @@ pub enum LookAt {
     Twice,
     Weak,
     Soon,
+    /// One-time codes lie covered beside the passwords.
+    Codes,
     Backup,
 }
 
@@ -430,6 +442,12 @@ pub struct View {
     pub found: Option<Found>,
     /// How many things were stored just now.
     pub moved: Option<usize>,
+    /// How many codes got their own place just now.
+    pub moved_codes: usize,
+    /// Only on the page for them.
+    pub codes_in: Option<CodesIn>,
+    /// What goes on once the codes are open.
+    pub waiting: Option<Waiting>,
     /// Only on the page for it, and not longer than [`SHARED_FOR`].
     pub shared: Option<Shared>,
     /// Passkeys whose login is gone. They are never removed with it.
@@ -469,7 +487,7 @@ impl View {
             || self.shared.is_some()
             // They can be on any page of a login.
             || self.codes.lock == CodesLock::Open
-            || self.page == Page::Edit
+            || matches!(self.page, Page::Edit | Page::CodesFirst)
     }
 }
 
@@ -600,6 +618,7 @@ impl Vault {
     /// Do one thing. The view says how it went.
     pub fn handle(&mut self, ask: Ask) -> Effect {
         let effect = self.act(ask);
+        self.view.codes_in = self.codes_in_now();
         self.view.finger = self.finger_now();
         self.view.just_made = self.just_made();
         self.view.codes = self.codes_now();
@@ -674,7 +693,15 @@ impl Vault {
                 self.view.replacing = true;
             }
             Ask::Go(page)
-                if !matches!(page, Page::Edit | Page::Found | Page::Moved | Page::Share) =>
+                if !matches!(
+                    page,
+                    Page::Edit
+                        | Page::Found
+                        | Page::Moved
+                        | Page::Share
+                        | Page::CodesFirst
+                        | Page::CodesMoved
+                ) =>
             {
                 self.leave_page();
                 self.cover();
@@ -702,7 +729,11 @@ impl Vault {
             Ask::Save(parts) if self.view.page == Page::Edit => self.save(&parts),
             Ask::Remove => self.remove_picked(sure),
             Ask::Passkey(ask) => self.passkey(ask, sure),
-            Ask::Code(ask) => return self.code(ask),
+            Ask::Code(ask) => {
+                let effect = self.code(ask);
+                self.go_on();
+                return effect;
+            }
             Ask::Website(ask) => return self.website(ask),
             Ask::Favorite(on) => self.favorite(on),
             Ask::Hide(on) => self.hide(on),

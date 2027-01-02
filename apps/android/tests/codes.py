@@ -10,16 +10,21 @@ import hmac
 import pathlib
 import re
 import shutil
+import subprocess
 import tempfile
 import time
 
 from phone import APK, APP, OTHER, PHRASE, PIN, main
 
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 PICTURES = pathlib.Path(__file__).resolve().parent / "pictures-for-the-camera"
 SEEN = pathlib.Path(tempfile.mkdtemp()) / "seen.png"
 KEY = "JBSWY3DPEHPK3PXPJBSWY3DP"
 CLUB = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 LINK = f"otpauth://totp/Photo%20club:ada?secret={CLUB}&digits=8"
+# Those of core/moving/tests/files/codes.csv.
+LIBRARY = "MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK"
+SCHOOL = "JBSWY3DPEHPK3PXPKRSXG5CT"
 THIRD = "the third made-up words"
 
 
@@ -415,6 +420,118 @@ def check(phone):
         phone.see("There are no codes yet", 60)
         passed("a vault from before gets a lock for its codes")
 
+    def moving_file():
+        """A file of another password manager. Its codes go behind their lock at once."""
+        if phone.api < 34:
+            return  # this one has no app for choosing files
+        phone.adb("push", str(ROOT / "core/moving/tests/files/codes.csv"), "/sdcard/Download/made-up-codes.csv")
+
+        def choose():
+            again()
+            phone.place("Settings")
+            phone.tap("Move in from another app")
+            phone.tap("Choose the file")
+            time.sleep(2)
+            if not phone.look("made-up-codes"):
+                phone.tap("Show roots")
+                phone.tap("Downloads")
+            phone.tap("made-up-codes")
+            phone.see("What was found", 30)
+
+        def bring_in(things, pictures=False):
+            """A finger if there is one, and otherwise the passphrase."""
+            phone.tap(f"Bring in {things} things")
+            end = time.time() + 60
+            while not phone.look("Show your codes") and not phone.look("Open the lock of your codes"):
+                assert time.time() < end, phone.said()
+            if not phone.look("Show your codes"):
+                phone.type("Passphrase", PHRASE)
+                phone.tap(f"Open it and bring in {things} things")
+                return
+            if pictures:
+                back()
+                phone.see(f"Touch to bring in {things} things")
+                phone.picture("moving-touch")
+                back()
+                phone.see(f"{things} things found")
+                phone.tap(f"Bring in {things} things")
+                phone.see("Show your codes", 60)
+            phone.finger(1)
+
+        choose()
+        # Five logins, three codes, and the one that Vault cannot make.
+        phone.see("9 things found")
+        phone.picture("moving-found")
+        bring_in(9, pictures=True)
+        phone.see("9 things are in your vault", 90)
+        phone.see("3 one-time codes are at TOTP, behind their own lock.")
+        phone.picture("moving-done")
+        phone.tap("Look at the vault")
+        phone.place("TOTP")
+        phone.find("Town library")
+        passed("codes of a file go to their place at once", is_right(LIBRARY, 8))
+        choose()
+        bring_in(3)
+        phone.see("Nothing is new. Go back", 90)
+        passed("the same file again has nothing new", phone.look("All of it is here already."))
+        phone.tap("Nothing is new. Go back")
+
+    def moving_covered():
+        """A vault from before, in which such codes lie covered beside their logins."""
+        make = ROOT / "apps/shared/target/debug/examples/covered_codes"
+        with tempfile.TemporaryDirectory() as there:
+            paper = subprocess.run([make, f"{there}/vault"], check=True, timeout=120, capture_output=True, text=True).stdout.strip()
+            subprocess.run(["tar", "-cf", f"{there}/covered.tar", "-C", there, "vault"], check=True)
+            phone.adb("push", f"{there}/covered.tar", "/data/local/tmp/covered.tar")
+        phone.shell("pm", "clear", APP)
+        phone.start()
+        phone.stop()
+        phone.files("rm -r files/vault")
+        phone.shell(f"cat /data/local/tmp/covered.tar | run-as {APP} sh -c 'cd files && tar xf -'")
+        phone.files('echo "screenshots always" > files/vault/settings.txt; echo "secret-screenshots always" >> files/vault/settings.txt; echo "lock 15" >> files/vault/settings.txt')
+        phone.start()
+        phone.open()
+        end = time.time() + 90
+        while not phone.look("3 codes need a lock of their own"):
+            # A phone that keeps its counter outside of the folder does not know this
+            # vault. The tips come once.
+            for button in ("Restore this copy", "No more tips", "Not now"):
+                if phone.look(button):
+                    phone.tap(button)
+                    break
+            assert time.time() < end, phone.said()
+            time.sleep(1)
+        phone.see("3 codes need a lock of their own")
+        phone.picture("moving-dashboard")
+        phone.tap("3 codes need a lock of their own")
+        phone.see("Move these codes to TOTP")
+        phone.see("These 3 move")
+        words = phone.said()
+        passed("codes that lie covered are named and not shown", "parent@mail.example" in words and not any("KRSX" in word.upper() for word in words))
+        phone.picture("moving-codes")
+        phone.find("Stays covered. Vault cannot make this kind.")
+        phone.tap("Move 3 codes")
+        phone.see("A lock for your codes")
+        back()
+        phone.see("These 3 move")
+        phone.tap("Move 3 codes")
+        phone.type("Your passphrase", PHRASE)
+        phone.type("The recovery key from your paper", paper.replace("-", "").lower(), check_mask=False)
+        phone.tap("Make the lock")
+        phone.see("3 codes are at TOTP now", 90)
+        phone.see("Backups from before still have them")
+        phone.picture("moving-codes-done")
+        phone.tap("See the codes")
+        phone.see("Tap a code to copy it.", 60)
+        phone.picture("moving-codes-list")
+        passed("they make the right codes", is_right(LIBRARY, 8))
+        passed("with the names of their logins", is_right(SCHOOL))
+        again()
+        phone.see("Your profile")
+        passed("nothing is left to move", not phone.look("3 codes need"))
+        codes()
+        phone.see("Tap a code to copy it.", 60)
+
     def old_file():
         again()
         phone.place("Settings")
@@ -570,7 +687,7 @@ def check(phone):
         phone.see("Tap a code to copy it.", 60)
         passed("a new phone gets the codes back", is_right(KEY))
 
-    for run in (typing, camera, link, pictures, manage, old_file, finger, new_passphrase, picture, new_phone, older_vault):
+    for run in (typing, camera, link, pictures, manage, old_file, finger, moving_file, new_passphrase, picture, new_phone, moving_covered, older_vault):
         part(run)
     crash = phone.shell("logcat", "-d", "-b", "crash")
     if APP in crash:

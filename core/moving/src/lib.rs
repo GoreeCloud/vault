@@ -63,6 +63,8 @@ pub enum Why {
     Line,
     /// It has more than a login of Vault, and the rest is kept beside it.
     Beside,
+    /// The same, without a one-time code.
+    Extra,
     /// Signs that nobody can see were taken out.
     Cleaned,
     /// Another company forwards the mail of an address.

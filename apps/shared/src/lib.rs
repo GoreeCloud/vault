@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod bundle;
+mod covered;
 pub mod folder;
 pub mod moving;
 pub mod names;

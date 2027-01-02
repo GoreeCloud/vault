@@ -345,6 +345,48 @@ fn an_export_is_looked_into_and_brought_in() {
 }
 
 #[test]
+fn codes_of_an_export_wait_for_their_lock() {
+    let export = include_bytes!("../../../../core/moving/tests/files/bitwarden.json");
+    let mut phone = Phone::ready("codes-in");
+    let out = look_into(&mut phone.vault, &export[..]).unwrap();
+    let shown: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(shown["found"]["codes"], 1);
+    let things = shown["found"]["new"].clone();
+    let shown = phone.ask(json!({"ask": "bring-in", "folders": true}));
+    assert_eq!(
+        (&shown["page"], &shown["waiting"], &shown["total"]),
+        (
+            &json!("codes-first"),
+            &json!({"codes": 1, "things": things}),
+            &json!(0)
+        )
+    );
+    assert_eq!(shown["private"], true);
+    let shown = phone.ask(json!({"ask": "code-leave"}));
+    assert_eq!(
+        (&shown["page"], &shown["waiting"]),
+        (&json!("found"), &Value::Null)
+    );
+    phone.ask(json!({"ask": "bring-in", "folders": true}));
+    let shown = phone.ask(json!({"ask": "codes-open", "secret": PHRASE}));
+    assert_eq!(
+        (&shown["page"], &shown["moved"], &shown["movedCodes"]),
+        (&json!("moved"), &things, &json!(1))
+    );
+    assert_eq!(shown["codes"]["rows"][0]["service"], "Home router");
+    let shown = phone.ask(json!({"ask": "go", "page": "codes-in"}));
+    assert_eq!(
+        (&shown["page"], &shown["codesIn"]),
+        (
+            &json!("codes-in"),
+            &json!({"moving": [], "different": [], "doubles": 0})
+        )
+    );
+    let shown = phone.ask(json!({"ask": "codes-move-in"}));
+    assert_eq!(shown["page"], "codes-in", "there is nothing to move");
+}
+
+#[test]
 fn a_wifi_is_shown_to_somebody() {
     let mut phone = Phone::ready("sharing");
     phone.ask(json!({"ask": "new", "kind": "wifi"}));

@@ -90,6 +90,17 @@ pub(super) fn looks(rows: &[Row], days: &BTreeMap<u32, (i64, String)>) -> Vec<Lo
 impl Vault {
     pub(super) fn look_around(&mut self, days: &BTreeMap<u32, (i64, String)>) {
         let mut looks = looks(&self.view.rows, days);
+        match self.covered_codes() {
+            0 => {}
+            n => looks.push(Look {
+                what: LookAt::Codes,
+                title: match n {
+                    1 => "1 code needs a lock of its own".into(),
+                    n => format!("{n} codes need a lock of their own"),
+                },
+                text: "Covered beside your passwords".into(),
+            }),
+        }
         if self.view.total > 0 && (!self.backed_up || self.codes_need_backup()) {
             let title = match (self.view.backups.is_empty(), self.backed_up) {
                 (true, _) => "There is no backup yet",

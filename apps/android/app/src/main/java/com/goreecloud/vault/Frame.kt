@@ -170,7 +170,7 @@ private fun Screens(keeper: Keeper, shown: Shown?, window: MainActivity) {
         keeper.isCoding(shown) -> keeper::codeBefore
         shown.page == "screenshots" -> ({ keeper.go(Spot.Settings) })
         keeper.reading -> keeper::closeItem
-        up != null -> ({ keeper.go(up) })
+        up != null -> ({ keeper.back(keeper.spot) })
         else -> null
     }
     BackHandler(back != null) { back?.invoke() }
@@ -230,6 +230,9 @@ private fun Spots(keeper: Keeper, shown: Shown, window: MainActivity, wide: Bool
         Spot.MoveIn -> MoveIn(keeper, shown, window)
         Spot.Found -> shown.found?.let { WhatWasFound(keeper, shown, it) }
         Spot.Moved -> shown.moved?.let { MovedIn(keeper, shown, it) }
+        Spot.CodesIn -> shown.codesIn?.let { MoveCodesIn(keeper, shown, it) }
+        Spot.CodesFirst, Spot.FileFirst -> shown.waiting?.let { CodesFirst(keeper, shown, it) }
+        Spot.CodesMoved -> CodesMoved(keeper, shown, window)
         Spot.Totp -> OneTimeCodes(keeper, shown)
         Spot.Send -> Later(
             spot.icon, "Sending comes later",
@@ -425,7 +428,7 @@ internal fun Bar(content: @Composable RowScope.() -> Unit) = Row(
 private fun Header(keeper: Keeper, shown: Shown, spot: Spot, wide: Boolean) = Bar {
     val deep = spot.up.let { it != null && it != Spot.Dashboard } || spot == Spot.Adding || spot == Spot.Backups || spot.isStep
     when {
-        deep -> Tool(LEFT, "Back", RING) { keeper.go(spot.up ?: Spot.Dashboard) }
+        deep -> Tool(LEFT, "Back", RING) { keeper.back(spot) }
         !wide -> Tool(MENU, "Open the sidebar", RING) { keeper.sidebar = true }
         else -> Box(Modifier.size(12.dp))
     }
