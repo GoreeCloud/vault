@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.5 |
-| Last edited | 2027-01-01T19:47:40-06:00 |
+| Internal revision | rev.6 |
+| Last edited | 2027-01-02T12:28:34-06:00 |
 | External edition | Not assigned |
 
 Status: December 27, 2026. The previews for Android and Linux have the screens for it, which the owner approved, and the command line has `gc-vault import`. The part that reads the files is in [`core/moving`](../core/moving/src/lib.rs). All of it was tested with made-up exports in each form, and no real export was tried. **Do not bring a real vault into a preview of Vault.** The drawings for [Android](https://claude.ai/artifact/7HVSNP7DjDyerqJNyxSDqb) and [Linux](https://claude.ai/artifact/Stpx5ZcQhkhX3MmkF5tAhr) are private to the owner.
@@ -28,11 +28,12 @@ Not yet: exports that are protected with a password, KeePass databases (`.kdbx`)
 ## Rules
 
 1. **Nothing is lost without a word.** What does not come along is named, item by item: passkeys, files, links to other items, what was in the trash, earlier passwords.
-2. **What has no place in a login is kept beside it.** A login of Vault has a name, a user name, a website, a note and a password. More websites and extra fields go into a record called "Name, more". In the apps, [one-time codes get a lock of their own](ONE-TIME-CODES.md#moving-in). The command line has no place for them and keeps them in that record, too.
-3. **A password is never changed.** Not even a space at its end. If it has a sign that nobody can see, the item is not brought along, and Vault says which one. In names and notes such signs are taken out, and Vault says that too.
-4. **First look, then store.** If there are one-time codes, their lock has to be open before anything is stored. A person sees how many there are of each kind, what is different and what is here already, and then agrees. All of it is stored in one step, or none of it. What is the same in every field is not added again, whatever its date. Until then nothing is written, and locking or going elsewhere forgets it.
-5. **No secret is repeated** in what Vault says about a file, nor in an error.
-6. **A file from elsewhere is not trusted.** At most 256 MB is read and 64 MB of text unpacked. A damaged archive or one that promises too much is refused.
+2. **Extra fields stay with their login.** More websites and every field that a person or the other product added become [fields of your own](PASSWORD-ENTRY.md#fields-of-your-own), with the names of the file. If two names differ only in capital letters, the second one gets a number. What does not fit, such as a text of more than 2,000 bytes, a tab or a 31st field, goes into a record called "Name, more" beside it, and Vault says so.
+3. **One-time codes never go into the login.** In the apps [they get a lock of their own](ONE-TIME-CODES.md#moving-in). The command line has no place for them and keeps them in "Name, more". A file that somebody brought in before January 2, 2027 left the extra fields there too. They stay there, and bringing in the same file again adds those logins a second time, because they hold more now.
+4. **A password is never changed.** Not even a space at its end. If it has a sign that nobody can see, the item is not brought along, and Vault says which one. In names and notes such signs are taken out, and Vault says that too.
+5. **First look, then store.** If there are one-time codes, their lock has to be open before anything is stored. A person sees how many there are of each kind, what is different and what is here already, and then agrees. All of it is stored in one step, or none of it. What is the same in every field is not added again, whatever its date. Until then nothing is written, and locking or going elsewhere forgets it.
+6. **No secret is repeated** in what Vault says about a file, nor in an error.
+7. **A file from elsewhere is not trusted.** At most 256 MB is read and 64 MB of text unpacked. A damaged archive or one that promises too much is refused.
 
 ## The file itself
 

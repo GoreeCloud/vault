@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.52 |
-| Last edited | 2027-01-02T11:54:02-06:00 |
+| Internal revision | rev.53 |
+| Last edited | 2027-01-02T12:28:34-06:00 |
 | External edition | Not assigned |
 
 The browser preview is a test, and not a feature that anybody should rely on. The [local web preview](../README.md#check-a-sample-android-backup) distinguishes one and two parts by reading at most 27 bytes. Chromium exercised offline reload with synthetic files. Android bridge tests cover refusal during setup. The browser checks three bridge-generated exports and refuses a truncated copy of each. A separate loopback test reads format support with synthetic Identity tokens. No physical device qualification or live sign-in.
@@ -25,7 +25,7 @@ Nothing here may hold a real password. "Implemented" means that the code is on `
 | Making a passkey, and signing in with it | [`core/passkeys`](PASSKEYS.md) | Tested component, made-up data |
 | Saving a passkey for a website, and signing in with it | [`apps/shared`, `apps/android`](ANDROID-PASSKEYS.md) | Part of the preview for Android, from Android 14 on. Made-up browser and websites only |
 | Several passkeys in one login, choosing one, and joining two logins | [`core/records`, `apps/shared`, `apps/android`](MANY-PASSKEYS.md) | Part of the preview for Android, made-up data. No real passkey is made or used |
-| Fields that a person adds to a login and names | [`core/passwords`](PASSWORD-ENTRY.md#fields-of-your-own), `apps/shared`, `apps/android`, `apps/linux` | Part of the previews for Android and Linux, made-up data. The command line keeps them and does not show them |
+| Fields that a person adds to a login and names | [`core/passwords`](PASSWORD-ENTRY.md#fields-of-your-own), `apps/shared`, `apps/android`, `apps/linux` | Part of all three previews, made-up data |
 | A command line, secrets for programs, and a server for AI assistants | [`apps/cli`](../apps/cli/README.md) | Preview for Linux, made-up data |
 | A first app for Android | [`apps/android`](../apps/android/README.md) | Preview, as for Linux. Can also store a backup elsewhere and bring it back |
 | Opening with a fingerprint, on Android | [`core/chamber`, `apps/shared`, `apps/android`](FINGERPRINT.md) | Part of the preview. Tested on an emulator only |

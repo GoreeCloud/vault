@@ -2,17 +2,18 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.68 |
-| Last edited | 2027-01-02T12:00:34-06:00 |
+| Internal revision | rev.69 |
+| Last edited | 2027-01-02T12:28:34-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2027-01-02
 
+- Fields that come from another password manager go into their login, with the names of the file, instead of a record beside it. One-time codes still get a lock of their own, and only what does not fit stays beside the login. The command line shows the fields of a login by a label, always as secrets, and can set and remove them. An assistant learns their labels and never what is in them.
 - The Linux login form now uses password inputs for covered custom fields, including new drafts and multi-line values. A synthetic screen-reader regression checks that a PIN is not read aloud before saving or after renaming it.
 
-- A login gets fields that a person adds and names, in the previews for Android and Linux, as the owner asked and approved the drawings. A field can be covered like a password, renamed, moved and removed, and nothing changes before "Save". A login without any is stored as before, byte for byte. One with some has a newer version of its format, which an earlier build leaves alone. Joining two logins keeps the fields of both. The command line keeps them and does not show them yet.
+- A login gets fields that a person adds and names, in the previews for Android and Linux, as the owner asked and approved the drawings. A field can be covered like a password, renamed, moved and removed, and nothing changes before "Save". A login without any is stored as before, byte for byte. One with some has a newer version of its format, which an earlier build leaves alone. Joining two logins keeps the fields of both.
 - A review fix for fields of a person’s own: a rejected field name is identified by position, without echoing hidden characters or overlong text in the error. Synthetic regression covers both refusals and keeps the stored login unchanged.
 - The phone-preview workflow builds separate ARM64 and x86-64 APKs so that full Android lint stays enforced. Only the checked unsigned ARM64 APK is retained; debug builds are unchanged.
 - The unsigned phone-preview package gate now refuses Android APK signing blocks as well as JAR signature material. Synthetic tests cover an unsigned package, both signature formats and another architecture. No real signing keys or phone data are used.

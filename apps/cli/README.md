@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.3 |
-| Last edited | 2026-12-25T03:23:43-06:00 |
+| Internal revision | rev.4 |
+| Last edited | 2027-01-02T12:29:02-06:00 |
 | External edition | Not assigned |
 
 A preview of `gc-vault`. **Made-up data only.** Its counter is an ordinary file, like that of [the Linux app](../linux/README.md), and it opens the same vault. Unlike the apps, it lets you type a password or token of your own. Type only made-up ones until Vault has a counter for real use.
@@ -22,6 +22,7 @@ gc-vault help
 gc-vault setup                                  # once
 gc-vault unlock                                 # asks for the passphrase
 gc-vault add password home-router --title "Home router" --login admin
+gc-vault set home-router.front-door              # a field of your own, a secret
 gc-vault add ssh-key deploy                     # shows the public part
 gc-vault add note plan                          # reads until Ctrl-D
 gc-vault list
