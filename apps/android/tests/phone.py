@@ -641,8 +641,9 @@ def check(phone):
         phone.see("Open your codes")
         phone.type("Passphrase", OTHER)
         phone.tap("Open the codes")
-        phone.see("There are no codes yet", 60)
-        passed("the restored empty codes chamber has its own lock")
+        # The export had one, so the backup that was made afterwards has it too.
+        phone.see("Tap a code to copy it.", 60)
+        passed("the restored codes have their own lock, and the code of the export is there", phone.look("Home router"))
     else:
         phone.stop()
         phone.start()

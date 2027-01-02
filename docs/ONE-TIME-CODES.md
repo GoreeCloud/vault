@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.11 |
-| Last edited | 2027-01-01T19:47:40-06:00 |
+| Internal revision | rev.12 |
+| Last edited | 2027-01-02T01:22:19-06:00 |
 | External edition | Not assigned |
 
 Status: January 1, 2027. Built in the previews for Android and Linux, with made-up data only. Tested on an emulator and on a screen that nobody sees. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), approved this way and its drawings for Android on December 27, and those for Linux on January 1, 2027.
@@ -166,6 +166,8 @@ What stays where it is, and is said:
 - **Kinds that Vault cannot make,** such as Steam and codes that count. They stay covered.
 - **Codes of a login that somebody hid.** Vault does not mention them, because a name at TOTP would give the login away.
 - **Earlier backups.** They still have the keys beside the passwords. Vault asks for a new backup.
+
+If a code is at TOTP already in two versions that do not make the same codes, nothing moves. Vault says so, and changes nothing. Choosing between the two [is not built yet](PLANNED%20FEATURES.md).
 
 If two logins have the same name, the user name in the link decides. If that does not help, the code stands by itself. In a file the login is known, because it stands right before.
 
