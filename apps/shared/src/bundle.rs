@@ -49,6 +49,11 @@ pub fn make(parts: Vec<(Part, File)>, to: &mut File) -> io::Result<()> {
 pub fn open(mut from: File, place: impl Fn(Part) -> io::Result<File>) -> io::Result<()> {
     let mut start = Vec::new();
     (&from).take(9).read_to_end(&mut start)?;
+    if start.is_empty()
+        || (start.len() < 9 && (MAGIC.starts_with(&start) || start.starts_with(MAGIC)))
+    {
+        return Err(wrong());
+    }
     let Some(&[version, count]) = start.strip_prefix(MAGIC) else {
         from.seek(SeekFrom::Start(0))?;
         return io::copy(&mut from, &mut place(Part::Vault)?).map(drop);
@@ -65,7 +70,21 @@ pub fn open(mut from: File, place: impl Fn(Part) -> io::Result<File>) -> io::Res
         if kind != [part.kind()] {
             return Err(wrong());
         }
-        parts.push((part, u64::from_le_bytes(length)));
+        let size = u64::from_le_bytes(length);
+        if size == 0 {
+            return Err(wrong());
+        }
+        parts.push((part, size));
+    }
+    // Reject a bad table before creating either restore file.
+    let end = parts
+        .iter()
+        .try_fold(from.stream_position()?, |offset, (_, size)| {
+            offset.checked_add(*size)
+        })
+        .ok_or_else(wrong)?;
+    if end != from.metadata()?.len() {
+        return Err(wrong());
     }
     for (part, length) in parts {
         let copied = io::copy(&mut (&from).take(length), &mut place(part)?)?;
@@ -138,10 +157,23 @@ mod tests {
         assert_eq!(scratch.open(&both), whole);
         // One from before is nothing but the vault.
         assert_eq!(scratch.open(vault), Some((vault.to_vec(), None)));
-        assert_eq!(scratch.open(b""), Some((Vec::new(), None)));
-        for length in 7..both.len() {
+        assert_eq!(scratch.open(b""), None);
+        for invalid in [
+            scratch.make(&[(Part::Vault, b"")]),
+            scratch.make(&[(Part::Vault, vault), (Part::Codes, b"")]),
+            both[..both.len() - 1].to_vec(),
+            [one.as_slice(), b"x"].concat(),
+        ] {
+            assert!(
+                open(scratch.file("invalid", &invalid), |_| panic!(
+                    "created output for invalid table"
+                ))
+                .is_err()
+            );
+        }
+        for length in 0..both.len() {
             let short = scratch.open(&both[..length]);
-            assert!(length < 9 || short.is_none(), "{length}");
+            assert!(short.is_none(), "{length}");
         }
         assert_eq!(scratch.open(&[&both[..], b"x"].concat()), None);
         for (at, byte) in [

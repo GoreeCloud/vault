@@ -519,6 +519,16 @@ fn a_website_makes_a_passkey_and_uses_it() {
     assert_eq!(saved["website"], json!({"refused": "NotAllowedError"}));
 }
 
+fn check_in_browser(file: &std::path::Path, expected: &str) {
+    let status = std::process::Command::new("node")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web"))
+        .args(["bridge-check.mjs", expected])
+        .stdin(std::fs::File::open(file).unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
 #[test]
 fn managing_one_code_needs_the_second_lock_and_fresh_confirmation() {
     let mut phone = Phone::ready("manage-code");
@@ -568,9 +578,32 @@ fn managing_one_code_needs_the_second_lock_and_fresh_confirmation() {
 
 #[test]
 fn one_time_codes_have_their_own_lock() {
+    let browser = std::env::var("VAULT_WEB_CHECK").as_deref() == Ok("1");
     let mut phone = Phone::ready("codes");
     let (_, saved) = phone.add("Example Mail");
     let login = saved["picked"]["id"].clone();
+    if browser {
+        let empty = phone.path.join("empty-codes");
+        phone.ask(json!({"ask": "back-up"}));
+        let result = phone.ask(json!({"ask": "pack", "path": empty}));
+        assert_eq!(result["tone"], "good");
+        // A new phone has a sealed codes chamber even before its first code.
+        assert_eq!(std::fs::read(&empty).unwrap()[8], 2);
+        check_in_browser(&empty, "paired");
+
+        // Pack a copy of the vault by itself, as with an older backup.
+        let legacy = phone.path.join("legacy");
+        let folder = Folder::open(&legacy).unwrap();
+        std::fs::copy(
+            phone.path.join("backups/backup-1.db"),
+            legacy.join("backups/backup-1.db"),
+        )
+        .unwrap();
+        let single = phone.path.join("single");
+        folder.pack(&single).unwrap();
+        assert_eq!(std::fs::read(&single).unwrap()[8], 1);
+        check_in_browser(&single, "single");
+    }
     let link = "otpauth://totp/Example%20Mail:ada?secret=JBSWY3DPEHPK3PXPJBSWY3DP";
     assert_eq!(saved["codes"]["lock"], "shut");
     let shut = phone.ask(json!({"ask": "code-read", "text": link}));
@@ -659,6 +692,25 @@ fn one_time_codes_have_their_own_lock() {
     assert!(std::fs::read(&file).unwrap().starts_with(b"GCVBACK"));
     // A portable backup must bring back both chambers, not just the logins.
     let mut restored = Phone::new("packed-codes");
+    let broken = restored.path.join("incomplete");
+    let bytes = std::fs::read(&file).unwrap();
+    // Only the synthetic export crosses this test boundary. The bridge
+    // and Android app have no runtime dependency on Node or Chromium.
+    if browser {
+        check_in_browser(&file, "paired");
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    }
+    for end in [7, 8, bytes.len() - 1] {
+        std::fs::write(&broken, &bytes[..end]).unwrap();
+        let refused = restored.ask(json!({"ask": "bring", "path": broken}));
+        assert_eq!(refused["brought"], false);
+        assert_eq!(
+            refused["note"],
+            "The file could not be read. Nothing was changed."
+        );
+        assert!(!restored.path.join("brought.db").exists());
+        assert!(!restored.path.join("brought-codes.db").exists());
+    }
     assert_eq!(
         restored.ask(json!({"ask": "bring", "path": file}))["brought"],
         true
@@ -673,4 +725,26 @@ fn one_time_codes_have_their_own_lock() {
     assert_eq!(shown["codes"]["rows"].as_array().unwrap().len(), 1);
     assert_eq!(shown["codes"]["rows"][0]["login"], login);
     assert_eq!(shown["codes"]["rows"][0]["now"], now);
+}
+
+#[test]
+fn incomplete_portable_backup_keeps_setup_open() {
+    let mut phone = Phone::new("short-backup");
+    std::fs::create_dir_all(&phone.path).unwrap();
+    let file = phone.path.join("sample.bin");
+    for bytes in [
+        b"GCVBACK\x01".as_slice(),
+        b"GCVBACK\x01\x01\x01\x01\0\0\0\0\0\0\0",
+    ] {
+        std::fs::write(&file, bytes).unwrap();
+        let shown = phone.ask(json!({"ask": "bring", "path": file}));
+        assert_eq!(shown["place"], "setting-up");
+        assert_eq!(shown["brought"], false);
+        assert_eq!(
+            shown["note"],
+            "The file could not be read. Nothing was changed."
+        );
+        assert!(!phone.path.join("brought.db").exists());
+        assert!(!phone.path.join("brought-codes.db").exists());
+    }
 }

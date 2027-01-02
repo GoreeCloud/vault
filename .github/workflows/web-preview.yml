@@ -1,0 +1,60 @@
+name: Web preview
+on:
+  push:
+    branches: [main]
+    paths: ["apps/web/**", "apps/shared/**", "apps/android/bridge/**", "apps/linux/ui/art/app-icon.svg", "core/**", "engines/mfa/**", "qualification/trial/**", ".github/workflows/web-preview.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["apps/web/**", "apps/shared/**", "apps/android/bridge/**", "apps/linux/ui/art/app-icon.svg", "core/**", "engines/mfa/**", "qualification/trial/**", ".github/workflows/web-preview.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web-preview:
+    name: web-preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      # Only for the test. Identity's reference stays in its own folder.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: GoreeCloud/identity
+          ref: 2a18348ce9d98f26ce0ed6fcc044d072fdb2900d
+          path: identity-for-the-test
+          sparse-checkout: integrations/oidc/consumer-fixture
+          persist-credentials: false
+      # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.19.0
+          package-manager-cache: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Fetch locked dependencies, without running their scripts
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          cargo +1.99.1 fetch --locked --manifest-path ../android/bridge/Cargo.toml
+          (cd ../../identity-for-the-test/integrations/oidc/consumer-fixture && npm ci --ignore-scripts)
+      # Ubuntu forbids the sandbox of a browser that it did not install. The tests
+      # want the sandbox, so the machine allows it. It is thrown away afterwards.
+      - name: Install the browser of the tests, and let it use its sandbox
+        run: |
+          npx --no-install playwright install --with-deps --only-shell chromium
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Use the page without a connection, and refuse what it should
+        run: npm test
+      - name: Only people with permission can ask which backups it reads
+        run: VAULT_IDENTITY_FIXTURE="$GITHUB_WORKSPACE/identity-for-the-test/integrations/oidc/consumer-fixture" node --test identity.test.mjs
+      - name: Take a backup from Android's part to the browser and back
+        run: >
+          VAULT_WEB_CHECK=1 cargo +1.99.1 test --locked --offline
+          --manifest-path ../android/bridge/Cargo.toml --test messages one_time_codes_have_their_own_lock

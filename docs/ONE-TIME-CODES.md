@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.9 |
-| Last edited | 2027-01-01T16:26:56-06:00 |
+| Internal revision | rev.10 |
+| Last edited | 2027-01-01T17:21:16-06:00 |
 | External edition | Not assigned |
 
 Status: January 1, 2027. Built in the previews for Android and Linux, with made-up data only. Tested on an emulator and on a screen that nobody sees. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), approved this way and its drawings for Android on December 27, and those for Linux on January 1, 2027.
@@ -76,6 +76,10 @@ Both files get new locks and a new key. Two files cannot change in one step, so 
 Changing needs the codes to be open first. There is one exception: whoever opens the vault with the recovery key, while the codes have another one after an older vault was brought back, changes the vault alone. Otherwise somebody who forgot the passphrase of the codes could never change that of the vault. When somebody opens the codes later, Vault says that they still have another passphrase.
 
 ### Backups
+
+Each declared part must be nonempty. The native reader checks the total length before extracting either part and still checks each copy. The browser checks only the version 1 table and file size. Older files need the native app. The [round-trip check](../README.md#check-a-sample-android-backup) uses a synthetic export from the Android bridge. Only the native restore tests whether both chambers open and the code still belongs to the original login.
+
+The phone may already have a sealed second file before anyone adds a code. Its presence says nothing about the number of saved codes. The browser reports only the sections and whether their lengths fit.
 
 A backup becomes one file with both sealed files in it, so that nobody can forget one. It says how many parts it has and how long each is, in this order: `GCVBACK`, the version 1 and the number of parts, then for each part its kind (1 is the vault, 2 are the codes, in this order) and its length in 8 bytes, lowest first, then the parts. Whatever does not fit exactly is refused. Backups from before hold only the vault. They can still be brought back, and Vault says that no codes are in them. On the phone itself, a backup is two files beside each other.
 

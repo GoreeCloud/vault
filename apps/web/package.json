@@ -1,0 +1,1 @@
+{"name":"vault-web","private":true,"license":"GPL-3.0-only","type":"module","scripts":{"test":"node --test test.mjs","start":"node server.mjs"},"dependencies":{"react":"19.3.1","react-dom":"19.3.1"},"devDependencies":{"esbuild":"0.28.2","playwright":"1.66.1"}}

@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.1 |
-| Last edited | 2026-12-23T07:12:45-06:00 |
+| Internal revision | rev.2 |
+| Last edited | 2026-12-30T20:34:30-06:00 |
 | External edition | Not assigned |
 
 Status: proposal, December 22, 2026. Built and tested as [a separate crate](../qualification/open-sync) with made-up data, against Open Sync at `30a4f3b`. No app uses it, and Open Sync has no network connection yet. The rules for combining copies are in [one chamber on several devices](SHARED-CHAMBERS.md).
@@ -22,7 +22,7 @@ There is no queue. The chamber file is what waits to be sent, so a device that w
 | --- | --- |
 | What does the server see? | Sealed bytes, how many devices there are, when each one stores something, and roughly how much. Not the items, their names, or the device names inside record names. |
 | Where is a copy kept? | Collection `vault` / `chamber-<number>` / `copies`. Records are named after the store label, which is random and already readable on the outside of a copy. |
-| What if a copy is larger than a record? | It is cut into pieces of 64 KiB. A piece says which save it belongs to and how many there are. The chamber authenticates the whole. |
+| What if a copy is larger than a record? | It is cut into pieces of 64 KiB. A piece says which save it belongs to and how many there are. The chamber authenticates the whole. Every piece except the last must fill its data area. The last must contain data and fit in a record. The complete copy must fit the chamber limit before upload and during assembly. |
 | What if an upload breaks off? | Each device has two places and writes to the one that does not hold its latest complete copy, as the chamber file does. The earlier copy stays until the new one is complete, and the upload continues where it stopped. |
 | What if an answer is lost? | The device looks again. A repeated request has the same name, so it is never stored twice. |
 | What if the server loses data or goes back in time? | The next exchange fills it again. Old copies add nothing. |

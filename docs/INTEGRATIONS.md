@@ -2,11 +2,21 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.9 |
-| Last edited | 2027-01-01T16:26:56-06:00 |
+| Internal revision | rev.11 |
+| Last edited | 2027-01-01T17:21:16-06:00 |
 | External edition | Not assigned |
 
+The browser reads the version 1 Android export table locally. Its loopback server has no upload or account endpoints. It uses the Linux app icon. Identity, Open Sync, Mesh, Wardveil and GoreeShield have no live connection to the preview.
+
 No integration is live. No secrets, addresses or accounts belong in this file.
+
+## Backup format access test
+
+The test alone supplies a handler for GET /api/v1/backup-capabilities. Its answer describes the portable format, with upload and sync disabled. It cannot accept a backup. The normal preview has no such handler.
+
+Use the [Identity consumer fixture](https://github.com/GoreeCloud/identity/tree/2a18348ce9d98f26ce0ed6fcc044d072fdb2900d/integrations/oidc/consumer-fixture) from that exact checkout in a separate disposable directory. Run `npm ci --ignore-scripts` there. From Vault's apps/web with its dependencies installed, set `VAULT_IDENTITY_FIXTURE` to the absolute fixture directory and run `node --test identity.test.mjs`. The test checks the verifier and dependency lock hashes before import. Identity's reference is Apache-2.0 and stays in its own checkout. Its jose and oauth4webapi dependencies are MIT.
+
+The test uses ephemeral signatures, a synthetic issuer and simulated introspection. It requires an active person token for vault-api, a listed client, the exact vault.backup.inspect scope and local permission for the subject. It checks revocation on every read and fails closed on an outage. These client names and permissions are test proposals. No registered clients, real credentials, browser tokens, live Identity requests or persistent keys. Real service use requires reviewed HTTPS, Identity enrollment, consent and security controls.
 
 ## GoreeCloud platforms
 
@@ -14,7 +24,7 @@ No integration is live. No secrets, addresses or accounts belong in this file.
 | --- | --- | --- |
 | GoreeCloud UI | Shared components and accessibility for every screen | The Linux preview uses its corner sizes and status colors. GoreeCloud UI has no shared parts for Slint yet, except one for unavailable actions, so the preview has its own. The window controls of GoreeCloud UI are not used |
 | GoreeCloud Mesh | Narrow access for other services; never secrets in events | Not started. [The server for assistants](../apps/cli/README.md#for-assistants) works on one computer only, and is what Mesh could offer later |
-| GoreeCloud Identity | Who a person and a device are. Signing in never opens a vault | Not started |
+| GoreeCloud Identity | Who a person and a device are. Signing in never opens a vault | A local test verifies access to backup format information. No live accounts or sign-in. |
 | Open Sync | Carries sealed copies between devices and cannot read them | [Proposal](OPEN-SYNC-EXCHANGE.md), tested against a private instance |
 | Wardveil | Security events without secrets | Not started |
 | GoreeShield | Consent, and keeping data to a minimum | Not started |
