@@ -17,10 +17,17 @@ android {
         versionCode = phoneBuild
         versionName = "0.0.0-preview.$phoneBuild"
     }
-    buildTypes {
-        release {
-            // For real phones. It is signed elsewhere, so no key is ever on GitHub.
-            ndk { abiFilters += "arm64-v8a" }
+    // The phone workflow builds both supported ABIs for full lint qualification.
+    // Only the ARM64 output is checked and kept for signing; ordinary debug builds
+    // remain unchanged. No signing configuration or lint exemption is introduced.
+    splits {
+        abi {
+            isEnable = project.hasProperty("vaultBuild")
+            if (isEnable) {
+                reset()
+                include("arm64-v8a", "x86_64")
+                isUniversalApk = false
+            }
         }
     }
     compileOptions {

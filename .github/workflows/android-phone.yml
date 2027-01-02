@@ -45,11 +45,11 @@ jobs:
       - name: Test the unsigned package gate
         run: python3 -I -B tests/test_package.py
       - name: Look at what was built
-        run: python3 -I -B tests/package.py "$ANDROID_HOME/build-tools/36.0.0" app/build/outputs/apk/release/app-release-unsigned.apk "$GITHUB_RUN_NUMBER"
+        run: python3 -I -B tests/package.py "$ANDROID_HOME/build-tools/36.0.0" app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk "$GITHUB_RUN_NUMBER"
       - name: Keep it for signing
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: vault-preview-unsigned
-          path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: apps/android/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
           retention-days: 7
           if-no-files-found: error

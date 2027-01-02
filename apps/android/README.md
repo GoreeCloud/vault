@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.16 |
-| Last edited | 2027-01-02T03:01:36-06:00 |
+| Internal revision | rev.17 |
+| Last edited | 2027-01-02T04:03:10-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's app for phones. **Made-up data only. It is not a password manager yet.**
@@ -89,7 +89,7 @@ ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" ./native.sh
 gradle :app:assembleDebug
 ```
 
-GitHub also builds the version for real phones, `:app:assembleRelease`. Other programs cannot read its files over a cable, and it is only for phones with a 64-bit ARM chip. [`tests/package.py`](tests/package.py) checks its name, its number and what it asks Android for. It is not signed there: no key is on GitHub. The package gate refuses both JAR signature material and Android APK signing blocks, with synthetic regression tests.
+GitHub also builds the version for real phones, `:app:assembleRelease -PvaultBuild=<run number>`. The build checks both 64-bit architectures and keeps only the ARM64 unsigned APK for the owner. Other programs cannot read its files over a cable, and it is only for phones with a 64-bit ARM chip. [`tests/package.py`](tests/package.py) checks its name, its number and what it asks Android for. It is not signed there: no key is on GitHub. The package gate refuses both JAR signature material and Android APK signing blocks, with synthetic regression tests.
 
 ## Tests
 

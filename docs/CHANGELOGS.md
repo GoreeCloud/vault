@@ -2,13 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.63 |
-| Last edited | 2027-01-02T03:01:36-06:00 |
+| Internal revision | rev.64 |
+| Last edited | 2027-01-02T04:03:10-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
 
 ## 2027-01-02
+
+- The phone-preview workflow builds separate ARM64 and x86-64 APKs so that full Android lint stays enforced. Only the checked unsigned ARM64 APK is retained; debug builds are unchanged.
 
 - The unsigned phone-preview package gate now refuses Android APK signing blocks as well as JAR signature material. Synthetic tests cover an unsigned package, both signature formats and another architecture. No real signing keys or phone data are used.
 
