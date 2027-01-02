@@ -496,7 +496,13 @@ def moving_in(desk):
     right(desk, "Copy the code: School portal, parent@mail.example. ", SCHOOL)
     desk.picture("123-moving-list")
     desk.press("Dashboard")
-    assert not desk.find("any", look), "they can move once more"
+    # The previous accessibility tree is disposed while the dashboard opens.
+    # A vanished node is not proof that the migration offer has gone away:
+    # wait for a complete fresh tree with the dashboard present and no offer.
+    def moved_from_dashboard():
+        names = [node.get_name() for _, node in desk.everything()]
+        return "Look for anything" in names and look not in names
+    desk.wait(moved_from_dashboard, "they can move once more, or the dashboard did not open")
     desk.press("Logins")
     desk.press("Town library, card 000-000")
     label(desk, LIBRARY, digits=8)
