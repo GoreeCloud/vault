@@ -1,0 +1,5 @@
+{
+  "id": "/", "start_url": "/", "scope": "/", "name": "Vault", "short_name": "Vault",
+  "display": "standalone", "theme_color": "#1B2A52", "background_color": "#EEF2FA",
+  "icons": [{"src":"/vault.svg","sizes":"any","type":"image/svg+xml"}]
+}
