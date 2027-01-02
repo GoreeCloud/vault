@@ -613,7 +613,7 @@ impl Vault {
         let own = both_own(&mine, &theirs);
         let more = own != mine.own();
         let filled = match Entry::account(filled, now).map(|entry| entry.with_own(own)) {
-            Ok(Ok(entry)) => Some(entry).filter(|_| more || !empty.is_empty()),
+            Ok(Ok(entry)) => (more || !empty.is_empty()).then_some(entry),
             _ => {
                 self.view.note = bad(TOO_MUCH);
                 return;
