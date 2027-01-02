@@ -2,11 +2,15 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.61 |
-| Last edited | 2027-01-02T02:47:06-06:00 |
+| Internal revision | rev.62 |
+| Last edited | 2027-01-02T06:21:12-06:00 |
 | External edition | Not assigned |
 
 There is no release, package or deployment. Everything below uses made-up data. The newest day comes first, and within a day the latest change.
+
+## 2027-01-02
+
+- The README shows real pictures of the previews for Android and Linux, with made-up data.
 
 ## 2027-01-01
 
