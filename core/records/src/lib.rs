@@ -62,6 +62,26 @@ pub struct Record {
     pub changed: u64,
 }
 
+/// A label from any text: `Security question 1` becomes `security-question-1`.
+pub fn label_of(text: &str) -> Option<String> {
+    let mut label = String::new();
+    for c in text.to_lowercase().chars() {
+        match c {
+            'a'..='z' | '0'..='9' => label.push(c),
+            _ if !label.is_empty() && !label.ends_with('-') => label.push('-'),
+            _ => {}
+        }
+    }
+    label.truncate(40);
+    let label = label.trim_matches('-');
+    // The first sign has to be a letter.
+    let label = match label.starts_with(|c: char| c.is_ascii_digit()) {
+        true => format!("field-{label}"),
+        false => label.to_owned(),
+    };
+    is_label(&label).then_some(label)
+}
+
 /// The form of a label, and of each part of a `vault://` name.
 pub fn is_label(text: &str) -> bool {
     let bytes = text.as_bytes();
@@ -275,5 +295,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn makes_a_label_of_any_text() {
+        for (text, made) in [
+            ("Security question 1", Some("security-question-1")),
+            ("  PIN!! ", Some("pin")),
+            ("2FA", Some("field-2fa")),
+            ("a--b", Some("a-b")),
+            ("\u{41f}\u{430}\u{440}\u{43e}\u{43b}\u{44c}", None),
+            ("", None),
+        ] {
+            assert_eq!(label_of(text).as_deref(), made, "{text}");
+        }
+        let long = label_of(&"x ".repeat(80)).unwrap();
+        assert!(is_label(&long));
     }
 }

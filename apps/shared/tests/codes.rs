@@ -1189,7 +1189,7 @@ impl Phone {
     }
 }
 
-const LEFT: [&str; 9] = [
+const LEFT: [&str; 8] = [
     "Counter",
     "Counter, more",
     "Example Mail",
@@ -1198,7 +1198,6 @@ const LEFT: [&str; 9] = [
     "Game, more",
     "Photo club",
     "School",
-    "School, more",
 ];
 
 #[test]
@@ -1206,10 +1205,10 @@ fn a_file_with_codes_opens_their_lock_before_anything_is_stored() {
     let (mut phone, _) = Phone::ready();
     phone.look_into(&export());
     let found = phone.view().found.clone().unwrap();
-    // Six logins, three that have more, and three codes.
-    assert_eq!((found.all, found.new, found.codes), (12, 12, 3));
+    // Six logins, two with a code that stays beside them, and three codes.
+    assert_eq!((found.all, found.new, found.codes), (11, 11, 3));
     assert_eq!(
-        phone.notes()[..3],
+        phone.notes(),
         [
             (
                 "3 codes get a lock of their own",
@@ -1219,16 +1218,11 @@ fn a_file_with_codes_opens_their_lock_before_anything_is_stored() {
                 "2 codes stay covered beside their logins",
                 "Game and Counter. Vault cannot make them."
             ),
-            (
-                "2 have more than a login of Vault holds",
-                "Extra fields are kept beside them, covered."
-            ),
         ]
     );
-    assert_eq!(phone.notes().len(), 3);
     phone.ask(Ask::BringIn(true));
     let waiting = Waiting::File {
-        things: 12,
+        things: 11,
         codes: 3,
         folders: true,
     };
@@ -1257,7 +1251,7 @@ fn a_file_with_codes_opens_their_lock_before_anything_is_stored() {
             phone.view().moved,
             phone.view().moved_codes
         ),
-        (Page::Moved, Some(12), 3),
+        (Page::Moved, Some(11), 3),
         "{:?}",
         phone.said()
     );
@@ -1284,13 +1278,13 @@ fn a_file_with_codes_opens_their_lock_before_anything_is_stored() {
         (Page::Found, (Tone::Plain, "All of it is here already."))
     );
     let found = phone.view().found.clone().unwrap();
-    assert_eq!((found.all, found.new, found.new_codes), (12, 0, 0));
+    assert_eq!((found.all, found.new, found.new_codes), (11, 0, 0));
     assert!(
         phone
             .notes()
             .contains(&("3 codes are at TOTP already", "They are not added again."))
     );
-    assert_eq!((phone.rows().len(), phone.view().total), (3, 9));
+    assert_eq!((phone.rows().len(), phone.view().total), (3, 8));
 }
 
 #[test]
@@ -1376,12 +1370,12 @@ fn covered_codes_get_their_own_lock() {
     assert_eq!(phone.names(), LEFT);
     assert_eq!(phone.services(), ["Example Mail", "Photo club", "School"]);
     assert_eq!(phone.says(LookAt::Codes), None);
-    // What had more keeps it, and the codes are those of the file.
-    let more = phone.id("School, more");
-    phone.ask(Ask::Pick(more));
-    let parts = &phone.view().picked.as_ref().unwrap().1.parts;
-    let labels: Vec<_> = parts.iter().map(|part| &*part.label).collect();
-    assert_eq!(labels, ["pin"]);
+    // What had more has it itself, and the codes are those of the file.
+    let school = phone.id("School");
+    phone.ask(Ask::Pick(school));
+    let own = &phone.view().picked.as_ref().unwrap().1.own;
+    let names: Vec<_> = own.iter().map(|own| (&*own.name, &own.text)).collect();
+    assert_eq!(names, [("pin", &None)]);
     let club = read(CLUB).ok().unwrap().at(NOON).now;
     assert_eq!(phone.rows()[1].now, club);
     phone.start();
@@ -1405,6 +1399,30 @@ fn one_that_is_at_its_place_is_not_there_twice() {
     assert_eq!(phone.view().page, Page::CodesMoved);
     assert_eq!((phone.rows().len(), phone.names()), (3, LEFT.to_vec()));
     assert_eq!(phone.rows()[0].login, Some(phone.id("Example Mail")));
+}
+
+/// What is too long for a login stays beside it, and somebody hears of it.
+#[test]
+fn what_does_not_fit_is_told_without_the_code() {
+    let (mut phone, _) = Phone::ready();
+    let long = "x".repeat(2_001);
+    phone.look_into(&format!(
+        "title,username,password,otpauth,Long,PIN\nMail,ada,made-Up-1,{MAIL},{long},0000\n"
+    ));
+    let notes = [
+        (
+            "1 code gets a lock of its own",
+            "It goes to TOTP, with its login.",
+        ),
+        (
+            "1 has more than a login of Vault holds",
+            "Extra fields are kept beside it, covered.",
+        ),
+    ];
+    assert_eq!(phone.notes(), notes);
+    phone.ask(Ask::BringIn(true));
+    phone.code(CodeAsk::Open(secret(PHRASE)));
+    assert_eq!(phone.names(), ["Mail", "Mail, more"]);
 }
 
 /// Wherever the phone stops, each code is somewhere, and doing it again is enough.

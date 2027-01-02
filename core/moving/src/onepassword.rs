@@ -202,7 +202,7 @@ fn item(item: &Value, vault: &str, now: u64) -> Raw {
         for site in list(&overview["urls"]) {
             let site = text(&site["url"]);
             if site != first {
-                raw.other("other website", site, false);
+                raw.other("Other website", site, false);
             }
         }
     }
@@ -218,7 +218,7 @@ fn item(item: &Value, vault: &str, now: u64) -> Raw {
         }
     }
     let tags: Vec<_> = list(&overview["tags"]).iter().map(text).collect();
-    raw.other("tags", &tags.join(", "), false);
+    raw.other("Tags", &tags.join(", "), false);
     if !list(&details["passkeys"]).is_empty() || details["passkey"].is_object() {
         raw.left(
             Why::Passkey,
@@ -229,7 +229,7 @@ fn item(item: &Value, vault: &str, now: u64) -> Raw {
         raw.left(Why::File, "The file in it was not brought along.");
     }
     if item["state"] == "archived" {
-        raw.other("archived", "Yes", false);
+        raw.other("Archived", "Yes", false);
     }
     raw
 }

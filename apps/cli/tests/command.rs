@@ -282,9 +282,19 @@ fn a_whole_day() {
             .contains("password: secret")
     );
     assert!(
-        desk.say("set home-router.pin --stdin", "1")
-            .bad()
-            .contains("add other")
+        desk.say("set home-router.front-door --stdin", "0042")
+            .good()
+            .contains("home-router.front-door is saved")
+    );
+    let shown = desk.say("show home-router", "").good();
+    assert!(
+        shown.contains("front-door: secret") && !shown.contains("0042"),
+        "{shown}"
+    );
+    assert_eq!(
+        desk.say("get home-router.front-door --stdin", PHRASE)
+            .good(),
+        "0042\n"
     );
     assert!(
         desk.say("remove home-router --stdin", "n")
@@ -1213,7 +1223,9 @@ fn the_app_opens_the_same_vault() {
     };
     app.handle(Ask::Edit(false));
     let parts = ["Named", "", "", ""].map(String::from);
-    app.handle(Ask::SaveWith(parts, vec![more("kept as it is")]));
+    let mut open = more("seen by a person");
+    (open.name, open.covered) = ("Login".into(), false);
+    app.handle(Ask::SaveWith(parts, vec![more("kept as it is"), open]));
     // What a person hides there is not on the list here.
     app.handle(Ask::NewFolder("Made up".into()));
     let diary = ["Diary", "", "", ""].map(String::from);
@@ -1264,7 +1276,13 @@ fn the_app_opens_the_same_vault() {
 
     desk.say("name Named named", "").good();
     desk.say("set named.login --open --stdin", "me").good();
-    assert!(!desk.say("show named", "").good().contains("kept as"));
+    // Here both are secrets: nobody said that a program may see the second.
+    let shown = desk.say("show named", "").good();
+    for label in ["made-up-field: secret", "login-2: secret", "login: me"] {
+        assert!(shown.contains(label), "{shown}");
+    }
+    assert!(!shown.contains("kept as") && !shown.contains("seen by"));
+    desk.say("set named.badge --open --stdin", "7").good();
     drop(helper);
     desk.say("lock", "").good();
     let mut app = Vault::new(
@@ -1279,6 +1297,16 @@ fn the_app_opens_the_same_vault() {
     app.handle(Ask::Pick(named.id));
     app.handle(Ask::ShowPart(Some("own-0".into())));
     assert_eq!(&*app.view().part.as_ref().unwrap().1, "kept as it is");
+    let own = &app.view().picked.as_ref().unwrap().1.own;
+    let own: Vec<_> = own.iter().map(|o| (&*o.name, o.text.as_deref())).collect();
+    assert_eq!(
+        own,
+        [
+            ("Made-up field", None),
+            ("Login", Some("seen by a person")),
+            ("Badge", Some("7"))
+        ]
+    );
 }
 
 #[test]
@@ -1312,6 +1340,10 @@ fn an_export_is_shown_first_and_then_brought_in() {
     assert_eq!(
         desk.say("get router.password --stdin", PHRASE).good(),
         "made-Up-1!\n"
+    );
+    assert_eq!(
+        desk.say("get router.wps-pin --stdin", PHRASE).good(),
+        "0000\n"
     );
     assert!(desk.say("history", "").good().contains("moved in 7 things"));
 
