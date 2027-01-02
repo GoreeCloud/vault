@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.12 |
-| Last edited | 2027-01-01T16:26:56-06:00 |
+| Internal revision | rev.13 |
+| Last edited | 2027-01-01T19:47:40-06:00 |
 | External edition | Not assigned |
 
 A preview of Vault's first app. **Made-up data only. It is not a password manager yet.**
@@ -40,7 +40,7 @@ It keeps its files in `~/.local/share/goreecloud-vault-preview`, or in the folde
 | Hidden Items | On no list and in no search. They want the passphrase again each time |
 | Generator | Passwords, passphrases, PINs, user names, Wi-Fi passwords, SSH keys and tokens |
 | Sharing a Wi-Fi | [A code that another phone scans](../../docs/ITEM-KINDS.md#what-they-do), and the name and the password to type in or to copy. The page closes by itself |
-| Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. Use made-up files only |
+| Move in | Under Settings. Looks into the [export of another password manager](../../docs/MOVING-IN.md), shows what is in it, stores it once you agree, and offers to delete the file. One-time codes in it [get a lock of their own](../../docs/ONE-TIME-CODES.md#moving-in), and so do those that came along before. Use made-up files only |
 | Backups | A sealed copy in the same folder. It is a page of the settings |
 | An old file | Noticed when somebody puts back an old vault file. The copies are compared, and a person picks one |
 | Settings | Five parts: security, your vault, AI, this app and GoreeCloud Labs, which has nothing to try yet. Locking after 1, 5 or 15 minutes, clearing the clipboard after 15, 30 or 60 seconds, light or dark, a new passphrase, and a page for support. Website icons and AI are off, and this app has no way to the internet |
@@ -83,7 +83,7 @@ cargo +1.99.1 test --locked --manifest-path ../shared/Cargo.toml
 cargo +1.99.1 build --locked && python3 -I -B tests/window.py target/debug/goreecloud-vault
 ```
 
-The first uses what both apps share, without a window. The second starts the real window on a screen that nobody sees and uses it with the keyboard and with what a screen reader is told. It needs `Xvfb`, `dbus-run-session`, `at-spi2-core` and the Python bindings for Atspi and GTK 3. With `VAULT_PICTURES=<folder>` it stores pictures of the window. `tests/moving.py` and `tests/codes.py` do the same for moving in, sharing a Wi-Fi and one-time codes.
+The first uses what both apps share, without a window. The second starts the real window on a screen that nobody sees and uses it with the keyboard and with what a screen reader is told. It needs `Xvfb`, `dbus-run-session`, `at-spi2-core` and the Python bindings for Atspi and GTK 3. With `VAULT_PICTURES=<folder>` it stores pictures of the window. `tests/moving.py` and `tests/codes.py` do the same for moving in, sharing a Wi-Fi and one-time codes. The last one needs `cargo +1.99.1 build --locked --manifest-path ../shared/Cargo.toml --example covered_codes` first.
 
 ```sh
 python3 -I -B tests/gnome.py target/debug/goreecloud-vault

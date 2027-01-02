@@ -2,8 +2,8 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal revision | rev.10 |
-| Last edited | 2027-01-01T17:21:16-06:00 |
+| Internal revision | rev.11 |
+| Last edited | 2027-01-01T19:47:40-06:00 |
 | External edition | Not assigned |
 
 Status: January 1, 2027. Built in the previews for Android and Linux, with made-up data only. Tested on an emulator and on a screen that nobody sees. The owner decided on December 25 that codes are [sealed apart from the passwords, with a key of their own](SCOPE.md#protected-apart), approved this way and its drawings for Android on December 27, and those for Linux on January 1, 2027.
@@ -153,7 +153,23 @@ The reading is done by [rqrr](https://github.com/WanzenBug/rqrr) in Rust, withou
 
 ## Moving in
 
-**Not built yet.** Codes that came along from another product lie in the record "Name, more", covered. Vault will offer to move them to their place, together with their login, and say that they stay in earlier backups. New imports will ask for the finger or the passphrase first, and then put the codes where they belong.
+Another password manager keeps the keys of its codes beside the passwords. Vault gives them their own place, as the owner approved the drawings on January 1, 2027.
+
+**From a file.** What was found names the codes as things of their own. If the codes are closed, Vault asks for the finger or the passphrase before it stores anything. Then the codes are stored first, each with the number that its login is about to get, and the logins after that. So a key that Vault can use never reaches the file of the passwords. If the logins cannot be stored, the new codes are taken out again. If the device goes off in between, the codes are there without their login. Bringing in the same file once more gives them their login.
+
+**Codes that came along before.** They lie covered in the record "Name, more". The dashboard says how many there are. A page shows which ones move, which are at their place already, and which stay. They are stored behind their own lock first, and only those that are there then are taken out of the record. A record that has nothing else goes. If it stops in between, a code is at both places, and Vault offers the same again. A vault that has no second lock yet makes it on the way.
+
+What Vault takes as a code: a secret field called `totp`, as each of the readers names it, or a secret field that begins with `otpauth://`. A key alone gets the name and user name of its login. A link keeps its own names, and what is missing comes from the login.
+
+What stays where it is, and is said:
+
+- **Kinds that Vault cannot make,** such as Steam and codes that count. They stay covered.
+- **Codes of a login that somebody hid.** Vault does not mention them, because a name at TOTP would give the login away.
+- **Earlier backups.** They still have the keys beside the passwords. Vault asks for a new backup.
+
+If two logins have the same name, the user name in the link decides. If that does not help, the code stands by itself. In a file the login is known, because it stands right before.
+
+The command line has no place for codes, so `gc-vault import` still keeps them covered. The apps offer to move them later.
 
 ## Accepted when
 
@@ -174,7 +190,7 @@ What was tested, and where:
 | `core/codes` | RFC 6238, links, typed keys, bytes, pictures, spoiled pictures |
 | `qualification/codes` | Compares 3,000 codes with those that Python works out by itself |
 | `core/chamber/tests/pair.rs` | Two chambers with the same secrets, stopped at each point of a change |
-| `apps/shared/tests/codes.rs` | The lock, the finger, a change that stops anywhere, backups, old files, a vault from before |
+| `apps/shared/tests/codes.rs` | The lock, the finger, a change that stops anywhere, backups, old files, a vault from before, and moving in, also stopped at each point |
 | `apps/linux`, in Rust | Which page each state has, when the next code counts, and pictures: dark ones, clear ones, too large ones, and files that are none |
 | `apps/linux/tests/codes.py` | The real window on X11 with the keyboard and what a screen reader is told: each page above, with codes that Python works out by itself |
 | `apps/android/tests/codes.py` | The real app on a phone that does not exist, whose camera sees a picture of a website |
@@ -186,7 +202,7 @@ Hosted Android 11 and 16 runs on December 28 passed the typed-key and incoming-l
 1. Done: `core/codes`, the second file in `apps/shared`, and the pages on Android.
 2. Done: [a page for one code](ONE-TIME-CODE-DETAIL.md): another name, another login, removing it.
 3. Done: the pages on Linux, with everything above except the camera.
-4. Moving in.
+4. Done: moving in, on both.
 
 ## Later
 

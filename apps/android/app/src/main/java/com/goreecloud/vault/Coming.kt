@@ -146,11 +146,11 @@ private fun Below(shown: Shown, buttons: @Composable RowScope.() -> Unit) = Colu
 }
 
 /** `3 codes`. */
-private fun codes(count: Int) = if (count == 1) "1 code" else "$count codes"
+private fun someCodes(count: Int) = if (count == 1) "1 code" else "$count codes"
 
 /** What goes on once the codes are open, as a button says it. */
 internal fun does(waiting: Waiting) =
-    if (waiting.things == null) "move ${codes(waiting.codes)}" else "bring in ${things(waiting.things)}"
+    if (waiting.things == null) "move ${someCodes(waiting.codes)}" else "bring in ${things(waiting.things)}"
 
 /** Why their lock has to be open for that. */
 internal fun why(waiting: Waiting) = when {
@@ -204,7 +204,7 @@ internal fun MoveCodesIn(keeper: Keeper, shown: Shown, codes: CodesIn) = Column(
             Press("Nothing can move. Go back", Modifier.weight(1f)) { keeper.go(Spot.Dashboard) }
         } else {
             Press("Not now", Modifier.weight(1f), loud = false) { keeper.go(Spot.Dashboard) }
-            val does = if (moving > 0) "Move ${codes(moving)}" else "Remove the copies"
+            val does = if (moving > 0) "Move ${someCodes(moving)}" else "Remove the copies"
             Press(if (keeper.busy) "Working" else does, Modifier.weight(2f), onClick = keeper::moveCodes)
         }
     }
