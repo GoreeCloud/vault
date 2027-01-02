@@ -36,6 +36,7 @@ use goreecloud_vault_chamber::roster::DeviceName;
 use goreecloud_vault_chamber::store::StoreError;
 use goreecloud_vault_chamber::unlock::{Passphrase, Proposal, RecoveryKey, Unlock};
 use goreecloud_vault_passwords::Kinds;
+pub use goreecloud_vault_passwords::Own;
 use goreecloud_vault_records::kinds::{Form, Kind};
 pub use passkeys::{Home, NewPasskey, Offer, PasskeyAsk, PasskeyRow, This};
 pub use sharing::{Code, Give, SHARED_FOR, Shared};
@@ -110,6 +111,9 @@ pub enum Ask {
     /// Name, user name, website and note. The password is the one that was made
     /// here: this preview has no way to give it a real one.
     Save([String; 4]),
+    /// The same, and the fields that a person added and named, in this order.
+    /// Without it, those that the login has already stay as they are.
+    SaveWith([String; 4], Vec<Own>),
     Remove,
     Passkey(PasskeyAsk),
     /// One-time codes, which have a lock of their own.
@@ -371,6 +375,8 @@ pub struct Picked {
     pub kind: Option<Kind>,
     /// Not for a password.
     pub parts: Vec<Part>,
+    /// The fields that a person added to a login and named.
+    pub own: Vec<Part>,
     pub hidden: bool,
     /// Only for a login. One with passkeys can do without.
     pub has_password: bool,
@@ -726,7 +732,10 @@ impl Vault {
             Ask::MakeAnother(length, kinds) if self.view.page == Page::Edit => {
                 self.make(length, kinds);
             }
-            Ask::Save(parts) if self.view.page == Page::Edit => self.save(&parts),
+            Ask::Save(parts) if self.view.page == Page::Edit => self.save(&parts, None),
+            Ask::SaveWith(parts, own) if self.view.page == Page::Edit => {
+                self.save(&parts, Some(own));
+            }
             Ask::Remove => self.remove_picked(sure),
             Ask::Passkey(ask) => self.passkey(ask, sure),
             Ask::Code(ask) => {

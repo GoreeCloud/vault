@@ -4,7 +4,7 @@
 use super::{Note, Tone};
 use goreecloud_vault_chamber::live::LiveError;
 use goreecloud_vault_chamber::store::StoreError;
-use goreecloud_vault_passwords::{Field, Problem};
+use goreecloud_vault_passwords::{Field, OwnProblem, Problem};
 use goreecloud_vault_records::Problem as RecordProblem;
 
 fn note(tone: Tone, text: impl Into<String>) -> Note {
@@ -97,6 +97,30 @@ pub(crate) fn uncertain(error: LiveError) -> bool {
         error,
         Interrupted | Moved | Stale | Unanchored | Unreadable | AnchorUnavailable
     )
+}
+
+/// `names` are those of all the fields, in their order.
+pub(super) fn own_problem(problem: OwnProblem, names: &[String]) -> String {
+    let name = |at: usize| format!("\u{201c}{}\u{201d}", names.get(at).map_or("", |name| name));
+    match problem {
+        OwnProblem::NoName(_) => "Give each of your own fields a name first.".into(),
+        OwnProblem::BadName(at) => format!(
+            "The name {} is too long, or has a character that nobody can see.",
+            name(at)
+        ),
+        OwnProblem::Twice(at) => {
+            format!(
+                "Two of your own fields are called {}. Rename one.",
+                name(at)
+            )
+        }
+        OwnProblem::TooLong(at) => format!("The text in {} is too long.", name(at)),
+        OwnProblem::Hidden(at) => format!(
+            "The text in {} has a character that nobody can see. Remove it.",
+            name(at)
+        ),
+        OwnProblem::TooMuch => "This is more than one login can hold.".into(),
+    }
 }
 
 pub(super) fn problem(problem: Problem) -> String {

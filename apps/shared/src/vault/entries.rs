@@ -2,13 +2,13 @@
 //! The passwords of an open vault.
 
 use super::looks::{SOON, weak};
-use super::words::{bad, good, plain, problem};
-use super::{Effect, Page, Picked, Row, Secret, Sure, Vault};
+use super::words::{bad, good, own_problem, plain, problem};
+use super::{Effect, Page, Part, Picked, Row, Secret, Sure, Vault};
 use crate::places::Places;
 use crate::when;
 use goreecloud_vault_catalog::RecordKind;
 use goreecloud_vault_chamber::contents::ItemId;
-use goreecloud_vault_passwords::{Entry, Field, Kinds, Unreadable, generate};
+use goreecloud_vault_passwords::{Entry, Field, Kinds, Own, Unreadable, generate};
 use goreecloud_vault_records::kinds::Kind;
 use goreecloud_vault_records::places::Place;
 use std::collections::{BTreeMap, BTreeSet};
@@ -73,6 +73,19 @@ impl Wanted {
     }
 }
 
+/// What the apps call a field that a person added to a login: its place.
+const OWN: &str = "own-";
+
+fn own_parts(entry: &Entry) -> Vec<Part> {
+    let part = |(at, own): (usize, &Own)| Part {
+        label: format!("{OWN}{at}"),
+        name: own.name.clone(),
+        text: (!own.covered).then(|| own.text.to_string()),
+        ending: None,
+    };
+    entry.own().iter().enumerate().map(part).collect()
+}
+
 impl Vault {
     pub(super) fn leave_page(&mut self) {
         self.view.password = None;
@@ -118,6 +131,12 @@ impl Vault {
 
     fn picked_entry(&self) -> Option<Entry> {
         self.read(self.picked_item()?).ok()
+    }
+
+    /// A field that a person added to the picked login.
+    pub(super) fn picked_own(&self, label: &str) -> Option<Own> {
+        let at: usize = label.strip_prefix(OWN)?.parse().ok()?;
+        self.picked_entry()?.own().get(at).cloned()
     }
 
     /// Everything that is on a list, and what a person should know about it.
@@ -263,6 +282,7 @@ impl Vault {
             picked.site = entry.get(Field::Site).into();
             picked.note = entry.get(Field::Note).into();
             picked.readable = true;
+            picked.own = own_parts(&entry);
             picked.has_password = !entry.get(Field::Password).is_empty();
             picked.passkeys = self.passkey_rows(item);
             picked.with = self.belongings(item);
@@ -352,7 +372,7 @@ impl Vault {
         }
     }
 
-    pub(super) fn save(&mut self, [name, user, site, note]: &[String; 4]) {
+    pub(super) fn save(&mut self, [name, user, site, note]: &[String; 4], own: Option<Vec<Own>>) {
         let Some(fresh) = &self.view.fresh else {
             return;
         };
@@ -360,7 +380,9 @@ impl Vault {
         let parts = [name, user, site, note.trim_end(), fresh];
         // A login that has passkeys only can stay that way.
         let old = self.picked_entry().filter(|_| self.view.editing);
-        let none = old.is_some_and(|old| old.get(Field::Password).is_empty());
+        let none = old
+            .as_ref()
+            .is_some_and(|old| old.get(Field::Password).is_empty());
         let make = match none {
             true => Entry::account,
             false => Entry::new,
@@ -369,6 +391,19 @@ impl Vault {
             Ok(entry) => entry,
             Err(why) => {
                 self.view.note = bad(problem(why));
+                return;
+            }
+        };
+        let kept = || old.map(|old| old.own().to_vec()).unwrap_or_default();
+        let mut own = own.unwrap_or_else(kept);
+        for own in &mut own {
+            own.name = own.name.trim().into();
+        }
+        let names: Vec<_> = own.iter().map(|own| own.name.clone()).collect();
+        let entry = match entry.with_own(own) {
+            Ok(entry) => entry,
+            Err(why) => {
+                self.view.note = bad(own_problem(why, &names));
                 return;
             }
         };

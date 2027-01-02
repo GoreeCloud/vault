@@ -4,7 +4,8 @@
 
 use goreecloud_vault_app::folder::{Counter, Folder};
 use goreecloud_vault_app::vault::{
-    Ask, Boot, Clock, Device, Effect, LookAt, Page, Place, Recipe, Row, Secret, Tone, Vault, View,
+    Ask, Boot, Clock, Device, Effect, LookAt, Own, Page, Place, Recipe, Row, Secret, Tone, Vault,
+    View,
 };
 use goreecloud_vault_catalog::{ChamberId, RecordKind};
 use goreecloud_vault_chamber::live::LiveChamber;
@@ -852,4 +853,107 @@ fn moving_in_makes_the_backup_old() {
     assert!(!backup(&phone), "looking changes nothing");
     phone.ask(Ask::BringIn(true));
     assert!(backup(&phone));
+}
+
+fn own(name: &str, text: &str, covered: bool) -> Own {
+    Own {
+        name: name.into(),
+        text: secret(text),
+        covered,
+    }
+}
+
+#[test]
+fn a_login_has_fields_that_a_person_named() {
+    let mut phone = Phone::ready();
+    phone.login("School portal");
+    let parts = || ["School portal", "me", "site.example", ""].map(String::from);
+    let shown = |phone: &Phone| {
+        let own = &phone.view().picked.as_ref().unwrap().1.own;
+        let show = |part: &goreecloud_vault_app::vault::Part| {
+            (part.label.clone(), part.name.clone(), part.text.clone())
+        };
+        own.iter().map(show).collect::<Vec<_>>()
+    };
+    assert!(shown(&phone).is_empty());
+
+    phone.ask(Ask::Edit(true));
+    let fields = vec![
+        own(" Student number ", "000-123", false),
+        own("PIN for pick-up", "0000", true),
+        own("Later", "", true),
+    ];
+    phone.ask(Ask::SaveWith(parts(), fields));
+    assert_eq!(phone.said(), "Saved.");
+    let expected = [
+        ("own-0", "Student number", Some("000-123")),
+        ("own-1", "PIN for pick-up", None),
+        ("own-2", "Later", None),
+    ];
+    let expected = expected.map(|(a, b, c)| (a.into(), b.into(), c.map(String::from)));
+    assert_eq!(shown(&phone), expected);
+
+    // A covered one is shown and copied only on purpose.
+    assert!(phone.view().part.is_none());
+    phone.ask(Ask::ShowPart(Some("own-1".into())));
+    let part = phone.view().part.clone().unwrap();
+    assert_eq!((&*part.0, &**part.1), ("own-1", "0000"));
+    phone.ask(Ask::ShowPart(None));
+    assert!(phone.view().part.is_none());
+    let copied = phone.ask(Ask::CopyPart("own-0".into()));
+    assert!(matches!(copied, Effect::Copy(text, _) if *text == "000-123"));
+    assert!(phone.said().starts_with("Student number copied."));
+    assert!(matches!(
+        phone.ask(Ask::CopyPart("own-2".into())),
+        Effect::None
+    ));
+    assert!(phone.said().starts_with("There is nothing in"));
+    for wrong in ["own-3", "own-", "own-x", "password"] {
+        assert!(matches!(
+            phone.ask(Ask::CopyPart(wrong.into())),
+            Effect::None
+        ));
+    }
+
+    // No search looks into one, covered or not.
+    for word in ["0000", "000-123"] {
+        phone.ask(Ask::Search(word.into()));
+        assert!(phone.names().is_empty());
+    }
+    phone.ask(Ask::Search(String::new()));
+
+    // A form that does not know them leaves them alone, and so does a restart.
+    phone.pick("School portal");
+    phone.ask(Ask::Edit(true));
+    phone.ask(Ask::Save(parts()));
+    phone.start();
+    phone.open();
+    phone.pick("School portal");
+    assert_eq!(shown(&phone), expected);
+
+    // What cannot be stored is said, and nothing is changed.
+    for (fields, said) in [
+        (vec![own(" ", "1", false)], "Give each of your own fields"),
+        (
+            vec![own("PIN", "1", true), own("pin", "2", true)],
+            "Two of your own fields are called \u{201c}pin\u{201d}.",
+        ),
+        (
+            vec![own("PIN", "1\u{200b}", true)],
+            "The text in \u{201c}PIN\u{201d}",
+        ),
+    ] {
+        phone.ask(Ask::Edit(true));
+        phone.ask(Ask::SaveWith(parts(), fields));
+        assert!(phone.said().starts_with(said), "{}", phone.said());
+        assert_eq!(phone.view().page, Page::Edit);
+        phone.ask(Ask::Go(Page::Passwords));
+    }
+    phone.pick("School portal");
+    assert_eq!(shown(&phone), expected);
+
+    // And they can be taken away again.
+    phone.ask(Ask::Edit(true));
+    phone.ask(Ask::SaveWith(parts(), Vec::new()));
+    assert!(shown(&phone).is_empty());
 }

@@ -910,7 +910,7 @@ fn leaves_alone_what_it_cannot_read() {
     desk.vault = None;
     let mut live = desk.behind_the_window();
     live.change(|draft| {
-        draft.add_record(RecordKind::Password, b"GCVP\x02later".to_vec().into())?;
+        draft.add_record(RecordKind::Password, b"GCVP\x03later".to_vec().into())?;
         // It looks like a password entry, but the chamber says that it is not one.
         let note = Entry::new(["Not a password", "", "", "", "x"], 0);
         draft.add_record(RecordKind::SecureNote, note.ok().unwrap().to_bytes())

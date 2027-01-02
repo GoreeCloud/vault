@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Items that are no passwords: cards, networks, documents and all the others.
 
-use super::words::{bad, good, record_problem};
+use super::words::{bad, good, plain, record_problem};
 use super::{Blank, Effect, Page, Part, Secret, Vault};
 use crate::{ssh, when};
 use goreecloud_vault_chamber::contents::ItemId;
@@ -105,11 +105,20 @@ impl Vault {
     }
 
     pub(super) fn show_part(&mut self, label: Option<&str>) {
-        let field = label.and_then(|label| self.picked_field(label));
-        self.view.part = field.map(|field| (field.label, field.text));
+        let own = label.and_then(|label| Some((label.to_owned(), self.picked_own(label)?.text)));
+        let field = || label.and_then(|label| self.picked_field(label));
+        self.view.part = own.or_else(|| field().map(|field| (field.label, field.text)));
     }
 
     pub(super) fn copy_part(&mut self, label: &str) -> Effect {
+        if let Some(own) = self.picked_own(label) {
+            if own.text.is_empty() {
+                self.view.note =
+                    plain(format!("There is nothing in \u{201c}{}\u{201d}.", own.name));
+                return Effect::None;
+            }
+            return self.copy(&own.name, own.text);
+        }
         let kind = self.picked_item().and_then(|item| self.record(item));
         match (kind, self.picked_field(label)) {
             (Some((kind, _)), Some(field)) => self.copy(&name(kind, label), field.text),
