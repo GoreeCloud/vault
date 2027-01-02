@@ -826,10 +826,10 @@ def own_fields(phone, passed):
     # Use the supported 60-second setting for the positive paste test, because
     # visiting the list and search through UI automation can take over 15 seconds.
     phone.place("Settings")
-    phone.see("15 seconds")
+    phone.find("15 seconds")
     phone.tap("Clear the clipboard")
     phone.tap("Clear the clipboard")
-    phone.see("60 seconds")
+    phone.find("60 seconds")
     back()
     phone.logins()
     phone.tap("School portal")
@@ -900,7 +900,7 @@ def own_fields(phone, passed):
     # Restore the setting used by the rest of the suite.
     phone.place("Settings")
     phone.tap("Clear the clipboard")
-    phone.see("15 seconds")
+    phone.find("15 seconds")
     back()
     phone.logins()
 
